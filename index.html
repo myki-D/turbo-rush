@@ -296,6 +296,17 @@ body.land #results .result { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1
 .rank div.me { outline: 0; box-shadow: inset 0 0 0 1.5px var(--amber), 0 10px 24px -14px rgba(232,120,78,.8); }
 #pauseBtn { -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); background: rgba(14,17,20,.45); box-shadow: inset 0 1px 0 rgba(255,255,255,.25); }
 
+/* balade : bande de véhicules, posée sous le bouton du véhicule */
+#carPick { position: absolute; z-index: 2; display: flex; gap: 4px; padding: 5px; border-radius: 16px; overflow-x: auto; scrollbar-width: none; touch-action: pan-x pan-y; box-sizing: border-box;
+  background: rgba(12,15,20,.5); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); animation: pickIn .22s ease-out; }
+#carPick::-webkit-scrollbar { display: none; }
+#carPick button { flex: none; width: 86px; padding: 3px 4px 6px; border: 0; border-radius: 12px; background: transparent; color: rgba(245,243,239,.72); font: 600 10px/1.2 var(--display); display: grid; justify-items: center; gap: 1px; }
+#carPick button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#carPick canvas { width: 68px; height: 38px; }
+#carPick button:hover { background: rgba(255,255,255,.07); } #carPick button[aria-pressed="true"] { background: rgba(255,255,255,.14); color: var(--fg); }
+@keyframes pickIn { from { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { #carPick { animation: none; } }
+
 /* aide repliable */
 details summary { list-style: none; display: flex; align-items: center; justify-content: space-between; padding: 2px 2px; }
 details summary::-webkit-details-marker { display: none; }
@@ -403,6 +414,7 @@ body.land #menu h1 { font-size: 2.6rem; } body.land #menu .wrap { padding-bottom
 <canvas id="c3" hidden aria-hidden="true"></canvas>
 <canvas id="c" aria-label="Piste de course"></canvas>
 <button id="pauseBtn" hidden aria-label="Pause">II</button>
+<div id="carPick" role="group" aria-label="Changer de véhicule" hidden></div>
 
 <div id="menu" class="screen">
   <canvas id="menuFx" aria-hidden="true"></canvas>
@@ -498,6 +510,7 @@ body.land #menu h1 { font-size: 2.6rem; } body.land #menu .wrap { padding-bottom
         <p>Roule sur les cubes « ? » pour gagner un objet. Plus tu es loin dans le classement, meilleurs sont les objets. Les pièces augmentent ta vitesse max (10 au maximum) et tu en perds 3 quand tu te fais toucher. Évite les flaques d'huile et les herses posées sur la piste. Les flèches jaunes au sol donnent un turbo.</p>
         <p><b>Sur ordinateur, seul :</b> ZQSD ou les flèches pour conduire, Espace frein à main (dérapage), Maj nitro, en plein saut : gauche/droite pour guider la voiture et deux appuis rapides sur le frein pour un 360°, E ou Entrée pour l'objet, C pour changer de caméra, R pour revenir sur la piste, Échap pour la pause.</p>
         <p><b>À deux sur un ordinateur :</b> J1 joue avec ZQSD (Espace dérapage, Maj gauche nitro, E objet, C caméra) et J2 avec les flèches (Ctrl droit dérapage, Maj droite nitro, Entrée objet, Fin caméra).</p>
+        <p><b>Changer de véhicule en Balade :</b> touche le nom du véhicule en haut à gauche (ou V au clavier, Page bas pour J2).</p>
         <p><b>Balade :</b> ni adversaires, ni tours, ni chrono. Les 15 quartiers forment une seule grande ville, reliée par des boulevards (en blanc sur la minicarte). Choisis ton quartier de départ, puis roule où tu veux : découvre tous les quartiers, cherche les tremplins (triangles orange) et ramasse les pièces. Mets en pause pour voir le plan entier. Le bouton ↺ (ou R au clavier) te remet sur la route.</p>
         <p><b>Nitro :</b> la jauge bleue se remplit en roulant et surtout en dérapant. Sur écran tactile, touche le bouton N2O ; en solo, touche la minicarte pour changer de caméra.</p>
       </details>
@@ -1617,7 +1630,7 @@ function resize() {
   document.body.classList.toggle("land", VW >= 540 && VH <= 560 && VW > VH);
   cv.width = Math.round(VW * DPR); cv.height = Math.round(VH * DPR);
   if (R3) { R3.setPixelRatio(Math.min(quality.r3, window.devicePixelRatio || 1)); R3.setSize(VW, VH, false); }
-  if (game) game.layout();
+  if (game) game.layout(); if (PICK.pi >= 0) pickCars(-1);
 }
 window.addEventListener("resize", resize);
 window.addEventListener("orientationchange", () => setTimeout(resize, 120));
@@ -2219,6 +2232,38 @@ class Game {
     ctx.fillStyle = gr; ctx.fillRect(0, 0, v.w, v.h);
     ctx.restore();
   }
+  // balade : une capsule fine (quartier, distance, pièces), un filet bleu pour la nitro, et le bouton du véhicule
+  drawCruise(v, car, pi, s, lx) {
+    const F = (w, z) => `${w} ${z * s}px 'Plus Jakarta Sans', sans-serif`, km = ((car.dist || 0) / 10000).toFixed(1).replace(".", ",") + " km", x = 10, y = 10, h = 26 * s, p = 12 * s, g = 9 * s, my = y + h / 2 + 0.5;
+    const tw = (t, f) => { ctx.font = f; return ctx.measureText(t).width; }, fa = F(700, 12), fb = F(600, 12), max = v.w * 0.72 - lx - 20, many = this.humans.length > 1;
+    const wk = tw(km, fb), wc = tw(String(car.coins), fb), rest = p * 2 + wk + g * 2 + 11 * s + wc + (many ? 12 * s : 0); let pl = car.place || "", wp = pl ? tw(pl, fa) : 0;
+    if (wp && rest + wp + g * 2 > max) { pl = ""; wp = 0; }
+    const W = rest + (pl ? wp + g * 2 : 0), M = this.hudW || (this.hudW = []), w = M[pi] = M[pi] ? M[pi] + (W - M[pi]) * 0.18 : W; // la capsule s'étire en douceur quand le quartier change
+    const pill = (X, Y, L, H, a) => { ctx.fillStyle = `rgba(12,15,20,${a})`; rr(ctx, X, Y, L, H, H / 2); ctx.fill(); ctx.strokeStyle = "rgba(255,255,255,.13)"; ctx.lineWidth = 1; ctx.stroke(); };
+    pill(x, y, w, h, 0.54); ctx.save(); rr(ctx, x, y, w, h, h / 2); ctx.clip(); ctx.textBaseline = "middle"; let q = x + p;
+    const sep = () => { q += g; ctx.fillStyle = "rgba(255,255,255,.22)"; ctx.fillRect(q - 0.5, my - 5 * s, 1, 10 * s); q += g; };
+    if (many) { ctx.fillStyle = PCOLORS[pi]; ctx.beginPath(); ctx.arc(q + 3 * s, my, 3.2 * s, 0, 7); ctx.fill(); q += 12 * s; }
+    if (pl) { ctx.font = fa; ctx.fillStyle = "#F5F3EF"; ctx.fillText(pl, q, my); q += wp; sep(); }
+    ctx.font = fb; ctx.fillStyle = "rgba(245,243,239,.86)"; ctx.fillText(km, q, my); q += wk; sep();
+    ctx.fillStyle = "#F0C24B"; ctx.beginPath(); ctx.arc(q + 3.5 * s, my - 0.5, 3.5 * s, 0, 7); ctx.fill(); ctx.fillStyle = "rgba(245,243,239,.86)"; ctx.fillText(String(car.coins), q + 11 * s, my);
+    ctx.restore();
+    // nitro : un simple filet sous la capsule
+    const ny = y + h + 5 * s, nx = x + p, nw = w - p * 2, on = car.nitroOn && car.nitro > 0; ctx.fillStyle = "rgba(12,15,20,.42)"; rr(ctx, nx, ny, nw, 3.5 * s, 1.75 * s); ctx.fill();
+    ctx.fillStyle = on ? "#CFE9FF" : "#4F9BEA"; rr(ctx, nx, ny, Math.max(3.5 * s, nw * car.nitro), 3.5 * s, 1.75 * s); ctx.fill();
+    // véhicule : petite photo et nom, touche pour en changer
+    const cy = ny + 9 * s, ch = 24 * s, nm = car.m.name, fc = F(600, 11), wn = tw(nm, fc), iw = SHOTS[car.model] ? 34 * s : 0, cw = 10 * s + iw + (iw ? 5 * s : 0) + wn + 22 * s, open = PICK.pi === pi;
+    pill(x, cy, cw, ch, open ? 0.64 : 0.46); let cx = x + 10 * s; ctx.globalAlpha = 0.92; if (iw) { ctx.imageSmoothingQuality = "high"; ctx.drawImage(SHOTS[car.model], cx - 2 * s, cy + (ch - iw * 0.561) / 2, iw, iw * 0.561); cx += iw + 5 * s; }
+    ctx.textBaseline = "middle"; ctx.font = fc; ctx.fillStyle = "#F5F3EF"; ctx.fillText(nm, cx, cy + ch / 2 + 0.5); cx += wn + 7 * s; ctx.strokeStyle = "rgba(245,243,239,.75)"; ctx.lineWidth = 1.5 * s; ctx.lineCap = ctx.lineJoin = "round"; const d = open ? -1 : 1, ay = cy + ch / 2 - d * 1.5 * s;
+    ctx.beginPath(); ctx.moveTo(cx, ay); ctx.lineTo(cx + 3.5 * s, ay + d * 3.5 * s); ctx.lineTo(cx + 7 * s, ay); ctx.stroke(); ctx.lineCap = "butt"; ctx.lineJoin = "miter"; ctx.globalAlpha = 1; ctx.textBaseline = "top";
+    (this.carRect || (this.carRect = []))[pi] = { x: v.x + lx + x, y: v.y + cy, w: cw, h: ch };
+  }
+  // change de véhicule sans s'arrêter
+  swapCar(pi, model) {
+    const c = this.humans[pi]; if (!c || !this.o.drive || !CARS[model] || c.model === model) return;
+    c.m = CARS[model]; c.model = model; c.color = c.m.color; if (this.r3) this.r3.swapCar(c);
+    for (let k = 0; k < 10; k++) this.parts.push({ kind: "smoke", x: c.x + rnd(-16, 16), y: c.y + rnd(-16, 16), vx: c.vx * 0.6 + rnd(-40, 40), vy: c.vy * 0.6 + rnd(-40, 40), life: rnd(0.25, 0.5), max: 0.5, size: 7, grow: 0, color: "#dfe3e8" });
+    cfg.cars[pi] = model; saveCfg();
+  }
   drawHud(v, car, pi) {
     const s = clamp(Math.min(v.w, v.h) / 380, 0.7, 1.2), col = PCOLORS[pi];
     ctx.save(); ctx.translate(v.x, v.y);
@@ -2227,23 +2272,20 @@ class Game {
     // le bouton pause est au milieu en haut : la vue juste à sa droite décale ses compteurs pour ne pas passer dessous
     const lx = v.y === 0 && Math.abs(v.x - VW / 2) < 2 ? 22 : 0;
     ctx.save(); ctx.translate(lx, 0);
+    const rank = this.rankOf(car), drive = this.o.drive;
+    if (drive) this.drawCruise(v, car, pi, s, lx);
+    else {
     // place et tour
     ctx.fillStyle = "rgba(10,8,22,.62)"; rr(ctx, 8, 8, 128 * s, 62 * s, 10); ctx.fill();
     ctx.fillStyle = col; ctx.fillRect(8, 8, 5, 62 * s);
-    const rank = this.rankOf(car), drive = this.o.drive;
-    if (drive) {
-      const km = (car.dist || 0) / 10000;
-      ctx.font = `800 ${28 * s}px 'Plus Jakarta Sans', Impact, sans-serif`; ctx.fillStyle = "#F5F3EF"; ctx.fillText(km.toFixed(1).replace(".", ",") + " km", 20, 14);
-      ctx.font = `700 ${12 * s}px 'Plus Jakarta Sans', sans-serif`; ctx.fillStyle = "#CDD2D8"; ctx.fillText(car.place || "", 20, 12 + 40 * s, 128 * s - 20);
-    } else {
     ctx.font = `800 ${34 * s}px 'Plus Jakarta Sans', Impact, sans-serif`; ctx.fillStyle = rank === 1 ? "#ffd23c" : "#F5F3EF"; ctx.fillText(ordinal(rank), 20, 12);
     ctx.font = `700 ${14 * s}px 'Plus Jakarta Sans', sans-serif`; ctx.fillStyle = "#CDD2D8";
     ctx.fillText(`${car.name} · Tour ${Math.min(car.lap + 1, this.o.laps)}/${this.o.laps}`, 20, 12 + 40 * s);
-    }
     // pièces
     ctx.fillStyle = "rgba(10,8,22,.62)"; rr(ctx, 8, 76 * s, 78 * s, 28 * s, 8); ctx.fill();
     ctx.fillStyle = "#ffd23c"; ctx.beginPath(); ctx.arc(8 + 16 * s, 90 * s, 8 * s, 0, 7); ctx.fill();
     ctx.fillStyle = "#F5F3EF"; ctx.font = `700 ${16 * s}px 'Plus Jakarta Sans', sans-serif`; ctx.fillText(`× ${car.coins}`, 8 + 30 * s, 81 * s);
+    }
     ctx.restore();
     if (this.r3) { // compteur de vitesse (en haut quand les pédales occupent le bas de l'écran)
       ctx.save(); if (ctrlMode() !== "joy") ctx.translate(0, -(v.h - 22 * s) + 50 * s + (v.y === 0 && v.x < VW / 2 - 40 && v.x + v.w > VW / 2 + 40 ? 30 : 0));
@@ -2267,7 +2309,7 @@ class Game {
     this.drawMini(v.w - mini.width * ms - 8 - inset, 8, ms, car);
     (this.miniRect || (this.miniRect = []))[pi] = { x: v.x + v.w - mini.width * ms - 8 - inset, y: v.y + 8, w: mini.width * ms, h: mini.height * ms };
     // jauge de nitro
-    { const nw = 110 * s, nx = 8 + lx, ny = 110 * s;
+    if (!drive) { const nw = 110 * s, nx = 8 + lx, ny = 110 * s;
       ctx.fillStyle = "rgba(10,8,22,.62)"; rr(ctx, nx, ny, nw + 36 * s, 20 * s, 8); ctx.fill();
       ctx.fillStyle = "#2f8cff"; if (car.nitroOn && car.nitro > 0) ctx.fillStyle = Math.floor(this.t * 12) % 2 ? "#bfe9ff" : "#2f8cff";
       rr(ctx, nx + 34 * s, ny + 5 * s, Math.max(2, nw * car.nitro - 4), 10 * s, 4); ctx.fill();
@@ -3156,7 +3198,7 @@ class Scene3D {
     const brakeMat = basic({ map: glowT, color: 0xff2a1a, transparent: true, depthWrite: false, blending: T.AdditiveBlending });
     const headMat = basic({ map: glowT, color: 0xfff4d8, transparent: true, depthWrite: false, blending: T.AdditiveBlending });
     const shieldMat = basic({ color: 0x50dcff, transparent: true, opacity: 0.28, blending: T.AdditiveBlending, depthWrite: false });
-    this.cars = game.cars.map(car => {
+    this.mkCar = car => {
       const G = carGeometry(car.model), root = new T.Group(); root.rotation.order = "YXZ";
       const tint = carTint(car.color), paintM = paintMat(tint, 0.42), accM = paintMat(car.m.accent, 0.42), gl = glass.clone(), chr = chromeM.clone(); keep(gl); keep(chr);
       const lift = new T.Group(); lift.position.y = 0; root.add(lift);
@@ -3176,7 +3218,8 @@ class Scene3D {
       }
       root.traverse(o => { if (!o.isLight) o.layers.set(1); }); sc.add(root);
       return { env: [[paintM, 0.75, 1.25], [accM, 0.75, 1.25], [gl, 1.6, 1.15], [chr, 1.2, 1.2]], car, root, wheels, G, paintM, base: tint, shield, lift, r: G.r, roll: 0, pitch: 0, vf: 0, brakes, sh, slope: 0 };
-    });
+    };
+    this.cars = game.cars.map(this.mkCar); this.cars.forEach(o => { o.G.mi = o.car.model; }); this.garage = new Map(); // voitures déjà construites, gardées pour un échange immédiat
 
     // ----- traces de pneus -----
     {
@@ -3214,9 +3257,15 @@ class Scene3D {
       this.post = new Post(this.r, this.lv); this.post.G.uFog.value = this.fogK * (this.night ? 0.4 : 1); this.post.G.uFogC.value.set(this.skyHor); this.post.G.uMir.value = this.night || this.g.world.th.ice ? 0 : 1; this.post.sun = this.night ? 0 : 1.1;
       for (const c of this.cams) { c.rip = new Ripples(this.r, F.rip); const rt = new T.WebGLCubeRenderTarget(F.cube, { generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }); c.cube = new T.CubeCamera(6, 16000, rt); c.cube.children.forEach(k => { k.layers.set(0); k.layers.enable(2); }); c.cube.rt = rt; c.cube.n = 0; c.prev = null; }
     }
-    this.cars.forEach(o => { const q = this.lv > 1 ? this.cams[Math.max(0, o.car.pi)] || this.cams[0] : null; for (const [m, k, k2] of o.env) { m.envMap = q ? q.cube.rt.texture : this.envPB; m.envMapIntensity = q ? k2 : k; m.needsUpdate = true; }
-      const gl = o.env[2][0]; gl.color.set(q ? 0x4d5a68 : 0x0a0f18); gl.metalness = q ? 0.92 : 0.1; }); // vitres et toit laqué : la ville s’y reflète
+    this.cars.forEach(o => this.envCar(o));
     this.setShadows();
+  }
+  envCar(o) { const q = this.lv > 1 ? this.cams[Math.max(0, o.car.pi)] || this.cams[0] : null; for (const [m, k, k2] of o.env) { m.envMap = q ? q.cube.rt.texture : this.envPB; m.envMapIntensity = q ? k2 : k; m.needsUpdate = true; }
+      const gl = o.env[2][0]; gl.color.set(q ? 0x4d5a68 : 0x0a0f18); gl.metalness = q ? 0.92 : 0.1; } // vitres et toit laqué : la ville s’y reflète
+  swapCar(car) {
+    const i = this.cars.findIndex(o => o.car === car); if (i < 0) return; const old = this.cars[i], key = m => car.pi + "/" + m;
+    this.garage.set(key(old.G.mi), old); this.scene.remove(old.root); let o = this.garage.get(key(car.model)); if (o) this.scene.add(o.root); else { o = this.mkCar(car); }
+    o.G.mi = car.model; this.envCar(o); o.root.position.copy(old.root.position); o.root.rotation.copy(old.root.rotation); this.cars[i] = o;
   }
   dropFx() { if (this.post) this.post.dispose(); this.post = null; for (const c of this.cams) { if (c.rip) c.rip.dispose(); if (c.cube) c.cube.rt.dispose(); c.rip = c.cube = null; } FU.uCube.value = this.noCube(); FU.uCubeOn.value = 0; FU.uRip.value = FU.uNoise.value; FU.uRipO.value.set(1e7, 1e7, 1); }
   setShadows() {
@@ -3828,6 +3877,19 @@ function itemBtn(v) {
   if (ctrlMode() !== "joy") { const P = padLayout(v), r2 = r * 0.78; return { x: P.gas.x + P.gas.w - r2, y: P.gas.y - r2 - 12 * P.s, r: r2 }; }
   return { x: v.x + v.w - r - 18, y: v.y + v.h - r - 18, r };
 }
+// balade : choix du véhicule en roulant. La bande se referme seule après quelques secondes.
+const PICK = { pi: -1, t: 0, ms: 5000 };
+function pickCars(pi) {
+  const el = $("carPick"); clearTimeout(PICK.t); if (pi < 0 || !game || !game.o.drive || !game.carRect || !game.carRect[pi]) { PICK.pi = -1; el.hidden = true; return; }
+  if (!el.children.length) CARS.forEach((m, i) => {
+    const b = document.createElement("button"), t = document.createElement("span"), c = document.createElement("canvas"); b.type = "button"; b.setAttribute("aria-label", m.name); t.textContent = m.name; carPicture(c, i, 136, 76); b.append(c, t);
+    b.onclick = () => { if (!game) return; game.swapCar(PICK.pi, i); tink(true); b.blur(); pickCars(PICK.pi); }; el.append(b);
+  });
+  const v = game.views[pi], q = game.carRect[pi], mm = game.miniRect && game.miniRect[pi], y = q.y + q.h + 6, right = mm && y < mm.y + mm.h + 6 ? mm.x - 10 : v.x + v.w - 10, open = PICK.pi === pi; PICK.pi = pi; el.hidden = false;
+  el.style.left = q.x + "px"; el.style.top = y + "px"; el.style.maxWidth = Math.max(150, right - q.x) + "px";
+  [...el.children].forEach((b, i) => { const on = i === game.humans[pi].model; b.setAttribute("aria-pressed", on); if (on) el.scrollTo({ left: b.offsetLeft - (el.clientWidth - b.offsetWidth) / 2, behavior: open && !REDUCE ? "smooth" : "auto" }); });
+  const wait = () => { clearTimeout(PICK.t); PICK.t = setTimeout(() => pickCars(-1), PICK.ms); }; el.onscroll = el.onpointerdown = () => { if (PICK.pi >= 0) wait(); }; wait();
+}
 const inBox = (b, x, y, e = 10) => x > b.x - e && x < b.x + b.w + e && y > b.y - e && y < b.y + b.h + e;
 function padRole(v, x, y) {
   const P = padLayout(v);
@@ -3851,6 +3913,7 @@ cv.addEventListener("pointerdown", e => {
   const v = game.views[pi], b = itemBtn(v);
   e.preventDefault();
   if (Math.hypot(X - b.x, Y - b.y) < b.r + 14) { if (game.o.drive) game.rescue(game.humans[pi]); else game.useItem(game.humans[pi]); return; }
+  if (game.o.drive && game.carRect && game.carRect[pi] && inBox(game.carRect[pi], X, Y, 9)) { pickCars(PICK.pi === pi ? -1 : pi); return; }
   const nb = nitroBtn(v);
   if (Math.hypot(X - nb.x, Y - nb.y) < nb.r + 10) { nitroTouch.set(pi, e.pointerId); nitroPtr.set(e.pointerId, pi); return; }
   if (game.humans.length === 1) {
@@ -3892,14 +3955,14 @@ cv.addEventListener("pointerup", endPtr); cv.addEventListener("pointercancel", e
 cv.addEventListener("contextmenu", e => e.preventDefault());
 // touches de chaque pilote au clavier : seul, ZQSD et flèches pilotent la même voiture
 function keyMap(pi, n) {
-  const A = { up: ["KeyW"], down: ["KeyS"], left: ["KeyA"], right: ["KeyD"], hand: ["Space"], nitro: ["ShiftLeft"], item: ["KeyE"], cam: ["KeyC"], reset: ["KeyR"] };
-  const B = { up: ["ArrowUp"], down: ["ArrowDown"], left: ["ArrowLeft"], right: ["ArrowRight"], hand: ["ControlRight", "Numpad0"], nitro: ["ShiftRight"], item: ["Enter", "NumpadEnter"], cam: ["End", "Numpad1"], reset: ["Backspace"] };
+  const A = { up: ["KeyW"], down: ["KeyS"], left: ["KeyA"], right: ["KeyD"], hand: ["Space"], nitro: ["ShiftLeft"], item: ["KeyE"], cam: ["KeyC"], reset: ["KeyR"], car: ["KeyV"] };
+  const B = { up: ["ArrowUp"], down: ["ArrowDown"], left: ["ArrowLeft"], right: ["ArrowRight"], hand: ["ControlRight", "Numpad0"], nitro: ["ShiftRight"], item: ["Enter", "NumpadEnter"], cam: ["End", "Numpad1"], reset: ["Backspace"], car: ["PageDown", "Numpad3"] };
   if (n === 1 && pi === 0) { const o = {}; for (const k in A) o[k] = A[k].concat(B[k], k === "nitro" ? ["ShiftRight"] : []); return o; }
   return pi === 0 ? A : pi === 1 ? B : null;
 }
 const keyOn = list => list.some(k => keys[k]);
 addEventListener("keydown", e => {
-  if (game && game.phase !== "done" && /^(Arrow|Space)/.test(e.code)) e.preventDefault(); // la page ne défile pas
+  if (game && game.phase !== "done" && /^(Arrow|Space|Page)/.test(e.code)) e.preventDefault(); // la page ne défile pas
   const first = !keys[e.code]; keys[e.code] = true;
   if (!game || game.phase === "done" || !first) return;
   if (e.code === "Escape" || e.code === "KeyP") { togglePause(!game.paused); return; }
@@ -3909,6 +3972,7 @@ addEventListener("keydown", e => {
     if (km.item.includes(e.code) && !game.o.drive) game.useItem(car);
     if (km.cam.includes(e.code)) game.nextCam(pi);
     if (km.reset.includes(e.code)) game.rescue(car);
+    if (km.car.includes(e.code) && game.o.drive) { if (PICK.pi === pi) game.swapCar(pi, (car.model + 1) % CARS.length); pickCars(pi); } // V ouvre la bande, puis passe au véhicule suivant
   });
 });
 addEventListener("keyup", e => { keys[e.code] = false; });
@@ -4497,15 +4561,15 @@ function startRace(opts) {
   try { if (document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock("landscape").catch(() => {})).catch(() => {}); } catch (e) {}
   sticks.fill(null); pointers.clear(); padPtr.clear(); nitroTouch.clear(); nitroPtr.clear(); for (let i = 0; i < 4; i++) padSync(i), pads[i].wheel = 0;
   if (game && game.r3) game.r3.dispose();
-  SND.stop();
+  SND.stop(); pickCars(-1); if (opts ? opts.drive : cfg.mode === "drive") shootCars(CARS.map((_, i) => i)); // photos prêtes avant de rouler
   game = new Game(opts || { humans: cfg.humans, drive: cfg.mode === "drive", bots: cfg.mode === "drive" ? cfg.traffic : cfg.bots, laps: cfg.laps, track: cfg.track, cars: cfg.cars.slice() });
   cv3.hidden = !game.r3;
   resize();
   SND.start(game.humans.length);
   $("menu").hidden = true; $("results").hidden = true; $("pause").hidden = true; $("scene").hidden = true; $("pauseBtn").hidden = false;
 }
-function toMenu() { SND.stop(); if (game && game.r3) game.r3.dispose(); cv3.hidden = true; game = null; resize(); $("results").hidden = true; $("pauseBtn").hidden = true; $("menu").hidden = false; renderMenu(); mapResize(); }
-function togglePause(on) { if (!game) return; game.paused = on; if (game) SND.update(game); $("pause").hidden = !on; $("pQuit").textContent = game.o.drive ? "Quitter la balade" : "Quitter la course"; cityPlan(on); }
+function toMenu() { SND.stop(); pickCars(-1); if (game && game.r3) game.r3.dispose(); cv3.hidden = true; game = null; resize(); $("results").hidden = true; $("pauseBtn").hidden = true; $("menu").hidden = false; renderMenu(); mapResize(); }
+function togglePause(on) { if (!game) return; pickCars(-1); game.paused = on; if (game) SND.update(game); $("pause").hidden = !on; $("pQuit").textContent = game.o.drive ? "Quitter la balade" : "Quitter la course"; cityPlan(on); }
 function cityPlan(on) { // plan entier de la ville, affiché pendant la pause de la balade
   const w = game.world, el = $("cityMap"); el.hidden = !on || !w.city; if (el.hidden) return;
   el.width = w.map.width; el.height = w.map.height; const c = el.getContext("2d"); c.drawImage(w.map, 0, 0);
