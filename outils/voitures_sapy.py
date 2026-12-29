@@ -1,5 +1,5 @@
 # ============================================================================
-# SAPY RUSH — les 11 véhicules en 3D, entièrement construits par script (testé sur Blender 4.5 et 5.3)
+# LOMÉ DRIVING — les 11 véhicules en 3D, entièrement construits par script (testé sur Blender 4.5 et 5.3)
 #
 # Dans Blender : onglet « Scripting » > Open > ce fichier > choisir MODELE ci-dessous > Run Script (▶)
 # Sans fenêtre : blender -b -P voitures_sapy.py -- --modele tous --sortie dossier [--rendu]
@@ -14,10 +14,10 @@ from math import sin, cos, pi, radians
 from mathutils import Vector, Matrix
 
 # ---------------------------------------------------------------- réglages
-COULEUR = "#c9b48a"      # peinture (beige du jeu Sapy Rush)
+COULEUR = "#c9b48a"      # peinture (beige du jeu Lomé Driving)
 TOIT_NOIR = True         # toit noir ou couleur carrosserie
 JANTES = "#2b2d31"       # gris foncé
-PLAQUE = "SAPY RUSH"
+PLAQUE = "LOMÉ DRIVING"
 JANTE = dict(n=6, double=True, larg=1., tordu=0., toutchemin=True)   # dessin des roues
 T1 = False               # la T1 partage la base de la T2
 
@@ -370,7 +370,7 @@ def bouclier(X):
         barre(f"Crochet_{c}", P, .012, "etrier")
     prisme("Sabot_av", [(2.10, .30), (2.13, .295), (2.285, .43), (2.295, .515), (2.27, .52), (2.24, .44)], "y", -.33, .33, "alu", .008)
     for y in (-.2, 0, .2): boite("Sabot_nervure", (2.222, y, .367), (.17, .025, .012), "plastique", .004, (0, -radians(41), 0))
-    boite("Plaque_av", (2.312, 0, .655), (.012, .50, .105), "plaque", .004); texte("Plaque_av_texte", PLAQUE, .075, (2.319, 0, .655), FACE_AV, "noir", .001, 1.05)
+    boite("Plaque_av", (2.312, 0, .655), (.012, .50, .105), "plaque", .004); texte("Plaque_av_texte", PLAQUE, .075, (2.319, 0, .655), FACE_AV, "noir", .001, .82)
 
 # ---------------------------------------------------------------- arrière
 def arriere():
@@ -387,7 +387,7 @@ def arriere():
     for s, c in ((1, "G"), (-1, "D")):
         boite(f"Reflecteur_{c}", (-2.343, s * .66, .575), (.010, .16, .035), "rouge", .004)
         o = tour(f"Echappement_{c}", [(.034, -.06), (.034, .07), (.028, .07), (.028, -.06)], (-2.30, s * .52, .385), "chrome", "x", 28)
-    boite("Plaque_ar", (-2.346, 0, .575), (.012, .50, .105), "plaque", .004); texte("Plaque_ar_texte", PLAQUE, .075, (-2.353, 0, .575), FACE_AR, "noir", .001, 1.05)
+    boite("Plaque_ar", (-2.346, 0, .575), (.012, .50, .105), "plaque", .004); texte("Plaque_ar_texte", PLAQUE, .075, (-2.353, 0, .575), FACE_AR, "noir", .001, .82)
     boite("Poignee_hayon", (-2.285, -.55, 1.03) if not T1 else (-2.283, 0, .80), (.03, .06, .20) if not T1 else (.02, .30, .03), "laque", .01)
     texte("Badge", "T1" if T1 else "T2", .075, (-2.281, .56, .74), FACE_AR, "chrome", .003, 1.3, .001)
     barre("Essuie_glace_ar", [(-2.262, .0, 1.225), (-2.262, .18, 1.25), (-2.258, .38, 1.28)], .008, "noir", 6)
@@ -733,7 +733,7 @@ def cv_avant():
     t, taille, z, m, etire = f["lettres"]; dans = min(p[1] for p in G) < z < max(p[1] for p in G); cal = bpy.data.objects["Calandre"]
     coller(texte("Lettres_avant", t, taille, (3, 0, z), FACE_AV, m, .005, etire, .001), [cal] if dans else [o], 1, .010 if dans else 0)
     zp = f.get("plaque", .46); x = max(devant(o, y, zp + e) for y in (0, .24) for e in (-.05, .05))
-    boite("Plaque_av", (x + .026, 0, zp), (.014, .50, .105), "plaque", .004); texte("Plaque_av_texte", PLAQUE, .075, (x + .0345, 0, zp), FACE_AV, "noir", .001, 1.05)
+    boite("Plaque_av", (x + .026, 0, zp), (.014, .50, .105), "plaque", .004); texte("Plaque_av_texte", PLAQUE, .075, (x + .0345, 0, zp), FACE_AV, "noir", .001, .82)
 
 def cv_arriere():
     f = V["dos"]; XQ = V["XQ"]; o = V["o"]
@@ -746,7 +746,7 @@ def cv_arriere():
     coller(texte("Lettres_arriere", t, taille, (-3, 0, z), FACE_AR, m, .004, etire, .001), S, -1)
     t, y, z = f["badge"]; coller(texte("Badge", t, .06, (-3, y, z), FACE_AR, "chrome", .003, 1.25, .001), [o], -1)
     zp = f.get("plaque", .50); x = min(devant(q, y, zp + e, -1) for y in (0, .24) for e in (-.05, .05) for q in list(COL.objects) + [o] if q.type == "MESH" and q.name.startswith(("Bouclier", "Caisse")))
-    boite("Plaque_ar", (x - .008, 0, zp), (.014, .50, .105), "plaque", .004); texte("Plaque_ar_texte", PLAQUE, .075, (x - .0165, 0, zp), FACE_AR, "noir", .001, 1.05)
+    boite("Plaque_ar", (x - .008, 0, zp), (.014, .50, .105), "plaque", .004); texte("Plaque_ar_texte", PLAQUE, .075, (x - .0165, 0, zp), FACE_AR, "noir", .001, .82)
     if V.get("benne"):   # fond de benne nervuré, arceau
         a, b = V["benne"]; z = ceinture(b) - .50
         for i in range(9): boite("Fond_benne", ((a + b) / 2, -.6 + i * .15, z + .006), (b - a - .08, .05, .014), "plastique", .004)
