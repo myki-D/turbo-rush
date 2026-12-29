@@ -3,7 +3,7 @@ extends Node3D
 const HEURES := {
 	"Jour": {soleil = Vector3(-46, 128, 0), force = 1.55, couleur = Color("#fff3df"), haut = Color("#2f6fb8"), bas = Color("#bcd2e2"), halo = Color("#ffe9c9"), ciel = 1.0, ambiant = 1.0, brume = Color("#c3d2dc"), nuit = 0.0},
 	"Soir": {soleil = Vector3(-11, 118, 0), force = 1.5, couleur = Color("#ffb070"), haut = Color("#3a5a94"), bas = Color("#f0b88c"), halo = Color("#ff8a3c"), ciel = 0.85, ambiant = 0.9, brume = Color("#e0a57c"), nuit = 0.55},
-	"Nuit": {soleil = Vector3(-38, 60, 0), force = 0.10, couleur = Color("#9db8ff"), haut = Color("#0a1024"), bas = Color("#2a2f4a"), halo = Color("#6f7fb8"), ciel = 0.16, ambiant = 0.6, brume = Color("#1a2038"), nuit = 1.0},
+	"Nuit": {soleil = Vector3(-38, 60, 0), force = 0.10, couleur = Color("#9db8ff"), haut = Color("#0a1024"), bas = Color("#2a2f4a"), halo = Color("#6f7fb8"), ciel = 0.42, ambiant = 0.85, brume = Color("#1a2038"), nuit = 1.0},
 }
 const QUALITES := ["Léger", "Beau", "Ultra"]
 const REGLAGES := "user://reglages.cfg"
@@ -66,9 +66,9 @@ func appliquer() -> void:
 	env.sdfgi_enabled = plein and qualite == 2; env.sdfgi_cascades = 4; env.sdfgi_min_cell_size = 0.3; env.sdfgi_use_occlusion = true; env.sdfgi_energy = 0.9
 	env.volumetric_fog_enabled = plein and qualite > 0; env.volumetric_fog_density = 0.0045 if heure == "Soir" else 0.0022; env.volumetric_fog_albedo = h.brume.lightened(0.4); env.volumetric_fog_length = 180; env.volumetric_fog_anisotropy = 0.7; env.volumetric_fog_ambient_inject = 0.15; env.volumetric_fog_sky_affect = 0.25
 	if rd == "gl_compatibility": # vieux téléphones : lumière ambiante simple, sans sonde de reflets
-		sonde.visible = false; env.sky.process_mode = Sky.PROCESS_MODE_QUALITY; env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = h.haut.lerp(h.bas, 0.75); env.ambient_light_energy = [0.55, 0.5, 0.9][HEURES.keys().find(heure)]
+		sonde.visible = false; env.sky.process_mode = Sky.PROCESS_MODE_QUALITY; env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = h.haut.lerp(h.bas, 0.75); env.ambient_light_energy = [0.6, 0.55, 1.7][HEURES.keys().find(heure)]
 	Matieres.nuit(h.nuit); Matieres.shader("sol").set_shader_parameter("pas", [0, 16, 32][qualite] if not (web or doigts()) else [0, 0, 12][qualite])
-	quartier.portee([0.5, 1.0, 1.4][qualite]); var peu := 0.6 if web or doigts() else 1.0; vie.nombre(int([14, 26, 34][qualite] * peu), int([46, 100, 140][qualite] * peu)); Matieres.shader("feuillage").set_shader_parameter("nuit", h.nuit)
+	quartier.portee([0.5, 1.0, 1.4][qualite]); var peu := 0.65 if web or doigts() else 1.0; vie.nombre(int([18, 30, 38][qualite] * (0.5 + peu * 0.5)), int([46, 100, 140][qualite] * peu)); Matieres.shader("sol").set_shader_parameter("nuit", h.nuit)
 	voiture.phares(heure != "Jour")
 	for l in _lampes: l.visible = heure != "Jour"
 	get_viewport().scaling_3d_scale = [0.7, 0.9, 1.0][qualite] if doigts() else 1.0

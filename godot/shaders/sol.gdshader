@@ -10,7 +10,7 @@ uniform sampler2D terre : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform vec2 origine; uniform vec2 etendue;
 uniform vec3 laterite : source_color = vec3(0.66, 0.47, 0.32); uniform vec3 orange : source_color = vec3(0.68, 0.40, 0.23); uniform vec3 herbe : source_color = vec3(0.40, 0.43, 0.22); uniform vec3 plage : source_color = vec3(0.86, 0.77, 0.60);
-uniform int pas = 0; uniform float humide = 1.0;
+uniform float nuit = 0.0; uniform int pas = 0; uniform float humide = 1.0;
 varying vec3 monde;
 void vertex() { monde = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 const float RELIEF = 48.0; const float PROF = 0.10;
@@ -39,7 +39,7 @@ void fragment() {
 				if (loin > 0.0 && pas > 0) { float s = 1.0 / float(pas), hh = 0.0; vec2 st = -v.xz / max(v.y, 0.14) * PROF * loin * s; float a = creux(q, l, k), b = a; for (int i = 0; i < pas; i++) { if (a <= hh) { break; } b = a; hh += s; q += st; a = creux(q, l, k); } if (hh > 0.0) { float u = a - hh, w = b - hh + s, y = w / max(1e-4, w - u); q += st * (y - 1.0); cr = hh + s * (y - 1.0); } }
 				vec4 r = textureLod(relief, q / RELIEF, l), b1 = texture(bitume, q / 1.7), b2 = texture(bitume, q / 11.0); float eps = max(0.04, exp2(l) * 0.03);
 				vec2 g = loin > 0.0 ? vec2(creux(q + vec2(eps, 0.0), l, k) - creux(q - vec2(eps, 0.0), l, k), creux(q + vec2(0.0, eps), l, k) - creux(q - vec2(0.0, eps), l, k)) * PROF / (2.0 * eps) * loin : vec2(0.0);
-				as = lin(vec3(0.43, 0.42, 0.41)) * (0.62 + 0.75 * b1.b) * (0.78 + 0.44 * b2.a) * (0.88 + 0.26 * g2); float voie = ty == 0 ? abs(fract((am - 1.5) / 5.6) - 0.5) : abs(am / 4.0 - 1.0); as *= 1.0 - 0.13 * smoothstep(0.30, 0.10, abs(voie - 0.17)); // traces des roues
+				as = lin(vec3(0.50, 0.485, 0.47)) * (0.62 + 0.75 * b1.b) * (0.78 + 0.44 * b2.a) * (0.88 + 0.26 * g2); float voie = ty == 0 ? abs(fract((am - 1.5) / 5.6) - 0.5) : abs(am / 4.0 - 1.0); as *= 1.0 - 0.13 * smoothstep(0.30, 0.10, abs(voie - 0.17)); // traces des roues
 				as = mix(as, as * 0.8, smoothstep(0.64, 0.67, bruit(grain, p / 13.0 + 40.0)) * 0.6); as = mix(as, laterite * (0.55 + 0.6 * t1.b), poussiere * 0.6);
 				float us = 0.45 + 0.55 * smoothstep(0.32, 0.6, b1.b + g2 - 0.45), li = 0.0;
 				if (aut > 1.0) {
@@ -68,5 +68,7 @@ void fragment() {
 		vec3 w = mix(mix(lin(vec3(0.42, 0.44, 0.34)), lin(vec3(0.25, 0.32, 0.27)), f), mix(lin(vec3(0.42, 0.62, 0.60)), lin(vec3(0.07, 0.27, 0.38)), f), mer); float ec = mer * (smoothstep(0.55, 0.8, g3 + 0.35 * smoothstep(-5.0, 0.0, dw + va)) * smoothstep(-9.0, -0.5, dw + va) + smoothstep(0.72, 0.85, sin((dw + va) * 0.33 + TIME * 0.55) * 0.5 + 0.35 + 0.35 * g3) * smoothstep(-42.0, -12.0, dw) * 0.8);
 		w = mix(w, vec3(0.82), clamp(ec, 0.0, 1.0)); col = mix(col, w, q); rug = mix(rug, mix(0.06, 0.6, clamp(ec, 0.0, 1.0)), q); spec = mix(spec, 0.6, q); n = normalize(mix(n, vec3(o.x, 1.0, o.y), q)); om = mix(om, 1.0, q);
 	}
+	if (nuit > 0.0 && e < 12.0 && ty != 4) { // halos des lampadaires, posés tous les 39 m sur le terre-plein, tous les 26 à 34 m ailleurs
+		float pl = ty == 0 ? 39.0 : ty == 1 ? 26.0 : 34.0, u = (fract((c.g - 10.0) / pl + 0.5) - 0.5) * pl, w = ty == 0 ? am - 4.0 : ty == 3 ? 99.0 : am * 0.7; EMISSION = col * vec3(1.0, 0.66, 0.34) * exp(-(u * u + w * w) / 62.0) * 1.7 * nuit; }
 	ALBEDO = col; ROUGHNESS = rug; SPECULAR = spec; AO = om; AO_LIGHT_AFFECT = 0.7; NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 }

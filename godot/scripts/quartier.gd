@@ -1,7 +1,7 @@
 class_name Quartier extends Node3D
 ## La ville : le sol et ses routes, les bâtiments, les plantes et le mobilier, regroupés par carrés pour rester fluide.
 ## Tout vient de donnees/lome.json et donnees/lome.bin, écrits par outils/ville_lome.py d'après le plan de Lomé.
-const CARRE := 230.0
+const CARRE := 300.0
 const TEINTES := ["#f3e3c3", "#e9c9a0", "#d6e0d4", "#f0cfbf", "#ece8dc", "#cfdce4", "#efe0ac", "#dda68a", "#f7f4ec", "#d8c3a5", "#e8d5c0", "#c9b795"]
 const LOINTAINS := ["tour_bceao", "tour_cedeao", "banque_lames", "aerogare", "lions", "colombe", "grue", "avion", "immeuble_3", "immeuble_2"]
 var nom := "Lomé"
@@ -120,4 +120,4 @@ func retour(p: Vector3, cap: Vector3) -> Transform3D:
 
 ## Distance d'affichage du décor, selon la qualité d'image.
 func portee(k: float) -> void:
-	for mi in _visibles: mi.visibility_range_end = mi.get_meta("portee") * k + CARRE * 0.5
+	for mi in _visibles: mi.visibility_range_end = mi.get_meta("portee") * k + CARRE * 0.35

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Lomé Driving 3D</title>
-<meta name="claude:search" content="Jeu de conduite libre en 3D dans les rues de Lomé, au Togo, fait avec Godot. On choisit une voiture, on roule au clavier, à la manette ou au doigt, de jour, le soir ou la nuit. Balade en ville, dérapages, nitro, sauts. Open world car driving game, GTA-like free roam.">
+<meta name="claude:search" content="Jeu de conduite libre en 3D dans les rues de Lomé, au Togo, fait avec Godot. On choisit une voiture, on roule au clavier, à la manette ou au doigt, de jour, le soir ou la nuit. Balade en ville, dérapages, nitro, circulation, passants, plage et boulevards. Open world car driving game, GTA-like free roam.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <style>
 html,body{margin:0;height:100%;background:#0d1420;color:#f6f1e8;overflow:hidden;touch-action:none;font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none}
@@ -14,7 +14,7 @@ h1{margin:0;font-size:clamp(38px,9vw,76px);line-height:1;font-weight:800;letter-
 p{margin:0;max-width:34em;color:#ffe9d6}
 #barre{width:min(340px,78vw);height:8px;border-radius:9px;background:#0003;overflow:hidden}
 #barre i{display:block;height:100%;width:0;background:#f7c948;transition:width .2s}
-button{font:700 20px/1 inherit;font-family:inherit;padding:17px 46px;border:0;border-radius:99px;background:#f7c948;color:#2a1608;cursor:pointer}
+button{font-family:inherit;font-weight:700;font-size:20px;line-height:1;padding:17px 46px;border:0;border-radius:99px;background:#f7c948;color:#2a1608;cursor:pointer}
 button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 button[hidden]{display:none}
 small{color:#ffe2cc;font-size:14px}
@@ -30,7 +30,7 @@ $GODOT_HEAD_INCLUDE
 <p id="mot">Chargement de la ville…</p>
 <div id="barre"><i></i></div>
 <button id="go" hidden>Jouer</button>
-<small>Clavier : flèches, Maj nitro, Espace dérapage, C vue, V voitures, Échap menu.<br>Téléphone : commandes à l'écran.</small>
+<small>Clavier : flèches, Maj nitro, Espace dérapage, K klaxon, C vue, V voitures, Échap menu.<br>Téléphone : commandes à l'écran.</small>
 </div>
 <div id="tourne">Tourne ton téléphone</div>
 <script>
@@ -41,6 +41,8 @@ self.fetch=(u,o)=>{
   if(!f)return vrai(u,o);
   return vrai(f[0]).then(r=>{if(!r.ok)throw Error(f[0]+' '+r.status);return new Response(r.body.pipeThrough(new DecompressionStream('gzip')),{headers:{'Content-Type':f[1]}})});
 };
+// Les autres voitures arrivent quand on les choisit.
+self.chargerVoiture=(cle,rappel)=>vrai('voiture-'+cle+'.bin').then(r=>{if(!r.ok)throw Error(r.status);return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()}).then(rappel,e=>console.warn('voiture',cle,e));
 </script>
 <script src="$GODOT_URL"></script>
 <script>

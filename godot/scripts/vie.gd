@@ -86,7 +86,7 @@ func _suite(v: Vehicule) -> void: # choisit la rue suivante et arrondit le virag
 
 func _naitre(v: Vehicule, mini_: float, maxi_: float) -> bool: # pose un véhicule sur une rue, ni trop près ni trop loin du joueur
 	var j := Vector2(voiture.global_position.x, voiture.global_position.z); var av := Vector2(-voiture.global_basis.z.x, -voiture.global_basis.z.z)
-	for _e in 24:
+	for _e in 40:
 		var k := _rng.randi() % quartier.troncons.size(); var t: Dictionary = quartier.troncons[k]; if t.t > 1 and _rng.randf() < 0.55 or (v.demi > 4 and t.t > 1): continue
 		var s := 1 if _rng.randf() < 0.5 else -1; var voie := _rng.randi() % 2; var l := _ligne(k, s, voie); var i := _rng.randi() % maxi(1, l.size() - 1); var d := l[i].distance_to(j)
 		if d < mini_ or d > maxi_ or (d < 120 and mini_ > 40 and av.dot((l[i] - j) / d) > 0.5): continue
@@ -98,7 +98,7 @@ func _naitre(v: Vehicule, mini_: float, maxi_: float) -> bool: # pose un véhicu
 func _rouler(dt: float) -> void:
 	var j := Vector2(voiture.global_position.x, voiture.global_position.z); var jv := Vector2(voiture.velocity.x, voiture.velocity.z)
 	for v in _autos:
-		if v.pos.distance_to(j) > 330: _naitre(v, 130, 300)
+		if v.pos.distance_to(j) > 250: _naitre(v, 110, 235)
 		var but := v.vits[mini(v.i + 1, v.vits.size() - 1)]; v.force = maxf(0, v.force - dt); v.arret = maxf(0, v.arret - dt)
 		if v.i + 3 < v.vits.size(): but = minf(but, v.vits[v.i + 3] + 2.0)
 		if v.force <= 0:
@@ -139,11 +139,11 @@ func _placer(g: Passant, loin: float) -> void:
 	if g.modele in ["p_femme", "p_homme"] and _rng.randf() < 0.45: # au bord d'un étal
 		for _e in 14:
 			var o: Array = quartier.objets[_rng.randi() % quartier.objets.size()]; var p := Vector2(o[1], o[2]); var d := p.distance_to(j)
-			if not o[0].begins_with("parasol") or d < loin or d > 170: continue
+			if not o[0].begins_with("parasol") or d < loin or d > 130: continue
 			var a: float = o[3] + (PI if _rng.randf() < 0.6 else 0.0) + _rng.randf_range(-0.5, 0.5); g.pos = p + Vector2(sin(a), cos(a)) * 1.25; if _gens.any(func(x: Passant) -> bool: return x != g and x.pos.distance_to(g.pos) < 0.8): continue
 			g.cap = atan2((g.pos - p).x, (g.pos - p).y); g.ancre = true; g.troncon = 0; return
-	for _e in 30:
-		var k := _rng.randi() % quartier.troncons.size(); var t: Dictionary = quartier.troncons[k]; var i: int = _rng.randi() % (t.p.size() - 1); var d: float = t.p[i].distance_to(j); if d < loin or d > 190: continue
+	for _e in 50:
+		var k := _rng.randi() % quartier.troncons.size(); var t: Dictionary = quartier.troncons[k]; var i: int = _rng.randi() % (t.p.size() - 1); var d: float = t.p[i].distance_to(j); if d < loin or d > 140: continue
 		g.troncon = k; g.seg = i; g.sens = 1 if _rng.randf() < 0.5 else -1; g.cote = 1.0 if _rng.randf() < 0.5 else -1.0; g.large = _rng.randf_range(1.0, 2.6); g.pos = _bord(g, i); return
 	g.troncon = -1
 
@@ -153,7 +153,7 @@ func _bord(g: Passant, i: int) -> Vector2:
 func _marcher(dt: float) -> void:
 	var o := voiture.global_position; var j := Vector2(o.x, o.z); var jv := Vector2(voiture.velocity.x, voiture.velocity.z); var vit := jv.length(); var av := jv / vit if vit > 1.5 else Vector2(-voiture.global_basis.z.x, -voiture.global_basis.z.z); var dr := Vector2(-av.y, av.x)
 	for g in _gens:
-		if g.troncon < 0 or g.pos.distance_to(j) > 215: _placer(g, 90.0); if g.troncon < 0: continue
+		if g.troncon < 0 or g.pos.distance_to(j) > 155: _placer(g, 75.0); if g.troncon < 0: continue
 		var al := 0.0
 		if not g.ancre:
 			g.pause -= dt
@@ -197,8 +197,8 @@ func _process(dt: float) -> void:
 			for m: String in VEHICULES: r -= VEHICULES[m][0]; if r < 0: v.modele = m; break
 			if v.modele == "": v.modele = "v_zem"
 			v.demi = VEHICULES[v.modele][1]; v.teinte = Color(PEINTURES[_rng.randi() % PEINTURES.size()]).srgb_to_linear(); v.teinte.a = 0.0; v.teinte.a = _rng.randf() * 0.99
-			if _naitre(v, 28.0 if _t < 1.0 else 130.0, 220.0): _autos.append(v); neuf = true
+			if _naitre(v, 28.0 if _t < 1.0 else 110.0, 220.0): _autos.append(v); neuf = true
 		if _gens.size() < gens_max:
-			var g := Passant.new(); g.modele = GENS[[0, 0, 0, 1, 1, 1, 2, 3, 4, 4][_rng.randi() % 10]]; g.graine = _rng.randf(); g.phase = _rng.randf(); g.teint = _rng.randf(); g.allure = _rng.randf_range(0.8, 1.15); _placer(g, 8.0 if _t < 1.5 else 90.0); if g.troncon >= 0: _gens.append(g); neuf = true
+			var g := Passant.new(); g.modele = GENS[[0, 0, 0, 1, 1, 1, 2, 3, 4, 4][_rng.randi() % 10]]; g.graine = _rng.randf(); g.phase = _rng.randf(); g.teint = _rng.randf(); g.allure = _rng.randf_range(0.8, 1.15); _placer(g, 8.0 if _t < 1.5 else 75.0); if g.troncon >= 0: _gens.append(g); neuf = true
 	if neuf: _ranger()
 	_rouler(dt); _marcher(dt)
