@@ -1,0 +1,218 @@
+class_name Voiture extends CharacterBody3D
+## Conduite reprise du jeu web : boîte à six rapports, nitro, dérapage, sauts. Unités : mètres et secondes.
+signal choc(force: float)
+
+const VMAX := 70.0            # environ 250 km/h
+const ACCEL := 52.0
+const ADHERENCE := 7.5
+const BRAQUAGE := 3.1
+const RAPPORTS := [0.2, 0.36, 0.53, 0.7, 0.86, 1.0]
+const PESANTEUR := 17.0
+const RAYON := 0.395
+
+var quartier: Quartier
+var gaz := 0.0
+var frein := false
+var volant := 0.0
+var frein_main := false
+var nitro_on := false
+
+var nitro := 0.6
+var rapport := 0
+var regime := 0.25
+var passage := 0.0
+var distance := 0.0
+var derape := false
+var glisse := 0.0
+var sur_route := true
+var en_air := false
+var temps_air := 0.0
+var teinte := Color("#c9b48a"): set = peindre
+
+var _braq := 0.0
+var _tangage := 0.0
+var _roulis := 0.0
+var _av := 0.0
+var _montee := 0.0
+var _envol := false
+var _haut := 0.0
+var _nez := 0.0
+var _devers := 0.0
+var _rot := 0.0
+var _roues: Array[Node3D] = []
+var _caisse: Node3D
+var _peinture: ShaderMaterial
+var _stop: StandardMaterial3D
+var _phares: Array[SpotLight3D] = []
+var _fumees: Array[GPUParticles3D] = []
+var _traces: MultiMesh
+var _trace_n := 0
+var _trace_p: Array = [Vector3.INF, Vector3.INF]
+var _son := {}
+
+func _ready() -> void:
+	collision_layer = 4; collision_mask = 3
+	floor_max_angle = deg_to_rad(42); floor_snap_length = 0.35; safe_margin = 0.04; max_slides = 5; wall_min_slide_angle = 0.0
+	var s := CollisionShape3D.new(); var f := ConvexPolygonShape3D.new(); var p := PackedVector3Array()
+	for x in [-0.93, 0.93]: # avant et arrière relevés pour monter sur les tremplins
+		for q in [Vector2(-1.6, 0), Vector2(1.6, 0), Vector2(-2.35, 0.45), Vector2(2.35, 0.45), Vector2(-2.3, 1.1), Vector2(2.3, 1.1), Vector2(-0.6, 1.8), Vector2(1.9, 1.8)]: p.append(Vector3(x, q.y, q.x))
+	f.points = p; s.shape = f; add_child(s)
+	_modele(); _effets(); _sons()
+
+func _modele() -> void:
+	var scene: Node3D = load("res://modeles/jetour_t2.glb").instantiate()
+	_caisse = Node3D.new(); _caisse.name = "Caisse"; add_child(_caisse)
+	_peinture = Matieres.shader("peinture").duplicate(); peindre(teinte)
+	var vernis := func(c: Color, r := 0.12, m := 0.1) -> StandardMaterial3D:
+		var x := Matieres.couleur(c, r, m); x.clearcoat_enabled = true; x.clearcoat = 1.0; x.clearcoat_roughness = 0.03; return x
+	var lum := func(c: Color, e: float) -> StandardMaterial3D:
+		var x := Matieres.couleur(c, 0.2); x.emission_enabled = true; x.emission = c; x.emission_energy_multiplier = e; return x
+	_stop = lum.call(Color("#ff1c1c"), 0.8)
+	var vitre := Matieres.couleur(Color(0.02, 0.025, 0.03), 0.03, 0.0); vitre.metallic_specular = 0.9; vitre.clearcoat_enabled = true; vitre.clearcoat_roughness = 0.0
+	Matieres.habiller(scene, {"peinture": _peinture, "toit": vernis.call(Color(0.02, 0.02, 0.023)), "laque": vernis.call(Color(0.015, 0.016, 0.018)), "vitre": vitre, "feu_rouge": _stop, "feu_blanc": lum.call(Color("#eef4ff"), 2.2), "chrome": Matieres.couleur(Color("#e4e8ee"), 0.07, 1.0), "optique": Matieres.couleur(Color("#aab4c2"), 0.08, 0.7),
+		"alu": Matieres.couleur(Color("#b8bdc4"), 0.3, 0.9), "jante": Matieres.couleur(Color("#2b2d31"), 0.28, 0.8), "jante_usinee": Matieres.couleur(Color("#c8ccd4"), 0.2, 0.95), "pneu": Matieres.couleur(Color("#121213"), 0.86), "plastique": Matieres.couleur(Color("#161617"), 0.62), "noir": Matieres.couleur(Color("#08080a"), 0.7)})
+	for n: Node3D in scene.find_children("*", "MeshInstance3D", true, false):
+		n.owner = null
+		n.get_parent().remove_child(n)
+		(n as VisualInstance3D).layers = 2 # invisible pour la sonde de reflets
+		if n.name.begins_with("Roue"):
+			var pivot := Node3D.new(); pivot.position = n.position; n.position = Vector3.ZERO
+			pivot.set_meta("base", pivot.position); pivot.add_child(n); add_child(pivot); _roues.append(pivot)
+		else: _caisse.add_child(n)
+	scene.free()
+
+func peindre(c: Color) -> void:
+	teinte = c
+	if _peinture: _peinture.set_shader_parameter("teinte", c)
+
+func _effets() -> void:
+	var boule := StandardMaterial3D.new()
+	boule.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; boule.vertex_color_use_as_albedo = true; boule.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; boule.proximity_fade_enabled = true; boule.proximity_fade_distance = 0.7; boule.roughness = 1.0; boule.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	var grad := Gradient.new(); grad.set_color(0, Color(1, 1, 1, 0.55)); grad.set_color(1, Color(1, 1, 1, 0)); grad.add_point(0.45, Color(1, 1, 1, 0.28))
+	var tex := GradientTexture2D.new(); tex.gradient = grad; tex.fill = GradientTexture2D.FILL_RADIAL; tex.fill_from = Vector2(0.5, 0.5); tex.fill_to = Vector2(0.98, 0.5); tex.width = 96; tex.height = 96
+	boule.albedo_texture = tex
+	for x in [-0.85, 0.85]:
+		var g := GPUParticles3D.new(); var m := ParticleProcessMaterial.new(); var q := QuadMesh.new(); q.material = boule
+		m.direction = Vector3(0, 1, 0.6); m.spread = 28; m.initial_velocity_min = 0.6; m.initial_velocity_max = 2.4; m.gravity = Vector3(0, 0.7, 0); m.damping_min = 0.6; m.damping_max = 1.4; m.scale_min = 0.9; m.scale_max = 1.7; m.angle_max = 360; m.angular_velocity_max = 40
+		var cs := Curve.new(); cs.add_point(Vector2(0, 0.35)); cs.add_point(Vector2(1, 1)); cs.max_value = 2.6; cs.set_point_value(1, 2.6); var ct := CurveTexture.new(); ct.curve = cs; m.scale_curve = ct
+		var ga := Gradient.new(); ga.set_color(0, Color(1, 1, 1, 0.75)); ga.set_color(1, Color(1, 1, 1, 0)); var gt := GradientTexture1D.new(); gt.gradient = ga; m.color_ramp = gt
+		g.process_material = m; g.draw_pass_1 = q; g.amount = 48; g.lifetime = 1.3; g.local_coords = false; g.emitting = false; g.position = Vector3(x, 0.25, 1.5); g.visibility_aabb = AABB(Vector3(-20, -5, -20), Vector3(40, 20, 40)); g.layers = 2; add_child(g); _fumees.append(g)
+	_traces = MultiMesh.new(); _traces.transform_format = MultiMesh.TRANSFORM_3D; var pm := PlaneMesh.new(); pm.size = Vector2(0.24, 1.0)
+	var tm := StandardMaterial3D.new(); tm.albedo_color = Color(0.02, 0.02, 0.02, 0.5); tm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; tm.roughness = 0.7; tm.render_priority = -1; pm.material = tm
+	_traces.mesh = pm; _traces.instance_count = 900; _traces.visible_instance_count = 0; _traces.custom_aabb = AABB(Vector3(-2000, -5, -2000), Vector3(4000, 20, 4000))
+	var tr := MultiMeshInstance3D.new(); tr.multimesh = _traces; tr.top_level = true; tr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(tr)
+	for x in [-0.66, 0.66]:
+		var l := SpotLight3D.new(); l.position = Vector3(x, 0.95, -2.3); l.rotation.x = deg_to_rad(-4); l.spot_range = 70; l.spot_angle = 32; l.spot_attenuation = 0.8; l.light_energy = 34; l.light_color = Color("#fff2d8"); l.visible = false; add_child(l); _phares.append(l)
+
+func _sons() -> void:
+	for n in ["moteur", "pneus", "vent", "choc"]:
+		var a := AudioStreamPlayer.new(); var w: AudioStreamWAV = load("res://sons/%s.wav" % n)
+		if n != "choc": w = w.duplicate(); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_end = int(w.get_length() * w.mix_rate)
+		a.stream = w; a.volume_db = -60; add_child(a); _son[n] = a
+		if n != "choc": a.play()
+
+func phares(on: bool) -> void:
+	for l in _phares: l.visible = on
+
+func vitesse_kmh() -> float: return Vector2(velocity.x, velocity.z).length() * 3.6
+
+func placer(t: Transform3D) -> void:
+	global_transform = t; velocity = Vector3.ZERO; rapport = 0; regime = 0.25; _haut = 0; reset_physics_interpolation()
+
+func _physics_process(dt: float) -> void:
+	var av := -global_basis.z; var dr := global_basis.x
+	var vh := Vector3(velocity.x, 0, velocity.z); var vf := vh.dot(av); var vl := vh.dot(dr); var vf0 := vf
+	_braq = move_toward(_braq, volant, dt * (5.0 if absf(volant) > absf(_braq) else 8.0))
+	en_air = not is_on_floor() or _envol
+	if en_air:
+		temps_air += dt; rotate_y(-_braq * 1.1 * dt); velocity.y -= PESANTEUR * dt
+		if nitro_on and nitro > 0: velocity += av * 9.0 * dt; nitro = maxf(0, nitro - dt * 0.3)
+		regime = lerpf(regime, 1.02, minf(1, dt * 3)); derape = false; glisse = 0
+	else:
+		if temps_air > 0.45: choc.emit(temps_air * 8.0); nitro = minf(1, nitro + temps_air * 0.12)
+		temps_air = 0
+		sur_route = quartier == null or quartier.sur_route(global_position)
+		var vmax := VMAX; var acc := ACCEL; var adh := ADHERENCE
+		if not sur_route: vmax *= 0.8; adh *= 0.72; vf -= vf * 0.12 * dt
+		if nitro_on and nitro > 0: vmax *= 1.28; acc *= 2.0; nitro = maxf(0, nitro - dt * 0.3)
+		else: nitro = minf(1, nitro + dt * (0.05 + (0.16 if derape else 0.0)))
+		# boîte : la poussée dépend du rapport et du régime, avec une courte coupure à chaque passage
+		var haut := func(i: int) -> float: return RAPPORTS[i] * VMAX * 1.02
+		if passage > 0: passage -= dt
+		elif rapport < 5 and vf > haut.call(rapport) * 0.97: rapport += 1; passage = 0.2
+		elif rapport > 0 and vf < haut.call(rapport - 1) * 0.62: rapport -= 1
+		var bas: float = haut.call(rapport - 1) * 0.6 if rapport else 0.0; var r := clampf((vf - bas) / (haut.call(rapport) - bas), 0, 1)
+		regime += (0.25 + 0.75 * clampf(absf(vf) / haut.call(rapport), 0, 1.04) - regime) * minf(1, dt * 12)
+		var pousse := acc * 0.46 * pow(RAPPORTS[0] / RAPPORTS[rapport], 0.62) * (0.72 + 0.55 * r - 0.45 * r * r)
+		if gaz > 0 and vf >= 0 and passage <= 0: vf += pousse * gaz * dt
+		elif gaz > 0 and vf < 0: vf += acc * 0.8 * dt
+		if frein:
+			if vf > 3: vf -= (24 + 0.4 * vf) * dt
+			elif vf > -vmax * 0.18: vf -= acc * 0.3 * dt
+		if gaz <= 0 and not frein: vf -= vf * 0.32 * dt
+		if vf > vmax: vf -= (vf - vmax) * 2.5 * dt
+		vf -= signf(vf) * vf * vf / (VMAX * VMAX) * acc * 0.1 * dt
+		if frein_main: adh *= 0.35; vf -= vf * 0.25 * dt
+		var tient := ADHERENCE * 12.5 * (1.3 if frein_main else 1.0) * (1.0 if sur_route else 0.8)
+		rotate_y(-_braq * (1.15 if frein_main else 1.0) * clampf(vf / 11.0, -1, 1) * minf(BRAQUAGE, tient / maxf(6, absf(vf))) * dt)
+		vf -= absf(_braq) * clampf((absf(vf) - 25) / 30, 0, 1) * vf * 0.3 * dt
+		adh *= 1 - 0.3 * clampf(absf(vf) / VMAX, 0, 1)
+		# la glisse se calcule sur l'ancienne direction, puis s'éteint avec l'adhérence
+		vl *= exp(-adh * dt); vh = av * vf + dr * vl; glisse = absf(vh.dot(global_basis.x)); derape = glisse > 6.0 and vh.length() > 12
+		velocity.x = vh.x; velocity.z = vh.z; velocity.y = maxf(velocity.y, 0) if is_on_floor() and get_floor_normal().y > 0.999 else velocity.y
+		velocity.y -= PESANTEUR * dt
+	var avant := velocity
+	move_and_slide()
+	var pente := is_on_floor() and get_floor_normal().y < 0.999
+	if pente: _montee = maxf(0, get_real_velocity().y)
+	else:
+		if is_on_floor() and _montee > 3.0: velocity.y = _montee; global_position.y += 0.02; _envol = true # bout du tremplin : on décolle
+		elif is_on_floor(): _envol = false
+		_montee = 0.0
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		if absf(c.get_normal().y) < 0.5:
+			var f := -avant.dot(c.get_normal())
+			if f > 3: choc.emit(f); _son.choc.volume_db = linear_to_db(clampf(f / 30, 0.05, 1)); _son.choc.pitch_scale = randf_range(0.85, 1.15); _son.choc.play()
+			var t := velocity; t.y = 0 # contre un mur, la voiture se remet dans l'axe au lieu de rester coincée
+			if t.length() > 4: var da := wrapf(atan2(-t.x, -t.z) - rotation.y, -PI, PI); if absf(da) < 1.3: rotate_y(da * 0.12)
+			break
+	if global_position.y < -5: placer(quartier.retour(global_position, av))
+	distance += Vector2(velocity.x, velocity.z).length() * dt
+	_habillage(dt, vf, (vf - vf0) / dt)
+
+func _habillage(dt: float, vf: float, a: float) -> void:
+	# les roues suivent le sol, la caisse repose sur ses ressorts
+	var esp := get_world_3d().direct_space_state; var h := []; var roue_y := 0.0
+	for p in _roues:
+		var b: Vector3 = p.get_meta("base"); var o := to_global(Vector3(b.x, 1.3, b.z)); var r := PhysicsRayQueryParameters3D.create(o, o + Vector3.DOWN * 3.2, 1); var t := esp.intersect_ray(r); h.append(to_local(t.position).y if t else -0.25)
+	var vol := en_air
+	for i in 4: roue_y += h[i] / 4.0
+	var ciblh := 0.0 if vol else roue_y; _haut = lerpf(_haut, ciblh, minf(1, dt * 14))
+	var hav := 0.0; var har := 0.0
+	for i in 4:
+		if (_roues[i].get_meta("base") as Vector3).z < 0: hav += h[i] / 2
+		else: har += h[i] / 2
+	_nez = lerpf(_nez, clampf(velocity.y * 0.018, -0.3, 0.25) if vol else atan2(hav - har, 2.8), minf(1, dt * (3.0 if vol else 12.0)))
+	_av = lerpf(_av, clampf(a, -30, 30), minf(1, dt * 8)); _tangage = lerpf(_tangage, _av * 0.0017, minf(1, dt * 9)); _roulis = lerpf(_roulis, clampf(_braq * absf(vf) * 0.0016, -0.07, 0.07), minf(1, dt * 6))
+	_caisse.position.y = _haut; _caisse.rotation = Vector3(_nez + _tangage, 0, _roulis)
+	_rot = fposmod(_rot - vf * dt / RAYON, TAU)
+	for i in 4:
+		var p := _roues[i]; var b: Vector3 = p.get_meta("base"); p.position = Vector3(b.x, lerpf(p.position.y, maxf(h[i], -0.12) + b.y, minf(1, dt * 22)), b.z); p.rotation.y = -_braq * 0.5 if b.z < 0 else 0.0
+		p.get_child(0).rotation = Vector3(_rot, 0, 0)
+	_stop.emission_energy_multiplier = 6.0 if frein or frein_main else 0.8
+	var v := absf(vf); var patine := derape or (frein_main and v > 6) or (gaz > 0.9 and v < 9 and v > 0.5); var pous := not sur_route and v > 7
+	for i in 2:
+		var g := _fumees[i]; g.emitting = not vol and (patine or pous); (g.process_material as ParticleProcessMaterial).color = Color(0.72, 0.47, 0.31, 0.6) if not sur_route else Color(0.86, 0.86, 0.88, 0.62)
+		var q := to_global(Vector3(-0.85 if i == 0 else 0.85, 0.02 + _haut, 1.4))
+		if patine and not vol and sur_route:
+			var d: Vector3 = _trace_p[i]
+			if d == Vector3.INF or d.distance_to(q) > 3: _trace_p[i] = q
+			elif d.distance_to(q) > 0.45: _tracer(d, q); _trace_p[i] = q
+		else: _trace_p[i] = Vector3.INF
+	var rg := lerpf(0.55, 2.35, clampf(regime, 0, 1.05)); _son.moteur.pitch_scale = lerpf(_son.moteur.pitch_scale, rg, minf(1, dt * 14)); _son.moteur.volume_db = lerpf(_son.moteur.volume_db, -15.0 + 7.0 * gaz, minf(1, dt * 8))
+	_son.pneus.volume_db = lerpf(_son.pneus.volume_db, linear_to_db(clampf((glisse - 4) / 22, 0.0005, 0.4)) if sur_route and not vol else -60.0, minf(1, dt * 12)); _son.vent.volume_db = linear_to_db(clampf(v / VMAX, 0.001, 1) ** 2 * 0.35 + 0.0005)
+
+func _tracer(a: Vector3, b: Vector3) -> void:
+	var d := b - a; var l := d.length(); var z := d / l; var x := Vector3.UP.cross(z).normalized()
+	_traces.set_instance_transform(_trace_n % _traces.instance_count, Transform3D(Basis(x, z.cross(x), z * (l + 0.05)), (a + b) / 2 + Vector3.UP * 0.012)); _trace_n += 1; _traces.visible_instance_count = mini(_trace_n, _traces.instance_count)

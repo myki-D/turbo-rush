@@ -1,0 +1,5 @@
+.godot/
+export/
+*.keystore
+export_credentials.cfg
+*.blend1

@@ -1,0 +1,111 @@
+class_name Hud extends Control
+## Affichage discret (capsule, nitro, vitesse, plan) et commandes tactiles.
+var jeu: Node3D
+var tactile := false
+var _doigts := {}   # doigt -> [rôle, départ, position]
+var _menu: PanelContainer
+var _plan: ImageTexture
+var _k := 1.0
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; tactile = OS.has_feature("mobile"); _faire_plan(); _faire_menu()
+
+func _faire_plan() -> void: # petite carte dessinée à partir de la carte des routes
+	var q: Quartier = jeu.quartier; const F := 6; var im := Image.create(q.taille.x / F, q.taille.y / F, false, Image.FORMAT_RGBA8)
+	for y in im.get_height():
+		for x in im.get_width(): var c := q.pixels.get_pixel(x * F, y * F); im.set_pixel(x, y, Color(1, 1, 1, 0.92) if absf(c.r) < 13.5 else Color(1, 1, 1, 0.42) if c.b < 1.0 else Color(0.05, 0.06, 0.08, 0.0))
+	_plan = ImageTexture.create_from_image(im)
+
+func _faire_menu() -> void:
+	_menu = PanelContainer.new(); _menu.visible = false; _menu.set_anchors_and_offsets_preset(PRESET_CENTER); _menu.grow_horizontal = GROW_DIRECTION_BOTH; _menu.grow_vertical = GROW_DIRECTION_BOTH; _menu.process_mode = PROCESS_MODE_WHEN_PAUSED
+	var st := StyleBoxFlat.new(); st.bg_color = Color(0.05, 0.06, 0.08, 0.86); st.set_corner_radius_all(22); st.set_content_margin_all(24); st.border_color = Color(1, 1, 1, 0.14); st.set_border_width_all(1); _menu.add_theme_stylebox_override("panel", st)
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 10); _menu.add_child(v); var t := Label.new(); t.text = "Lomé Driving"; t.add_theme_font_size_override("font_size", 30); t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(t)
+	var b := func(texte: Callable, action: Callable) -> void:
+		var x := Button.new(); x.text = texte.call(); x.custom_minimum_size = Vector2(300, 52); x.add_theme_font_size_override("font_size", 20); var s := StyleBoxFlat.new(); s.bg_color = Color(1, 1, 1, 0.09); s.set_corner_radius_all(26); x.add_theme_stylebox_override("normal", s); var s2 := s.duplicate(); s2.bg_color = Color("#e8784e"); x.add_theme_stylebox_override("pressed", s2); x.add_theme_stylebox_override("hover", s); x.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		x.pressed.connect(func() -> void: action.call(); x.text = texte.call()); v.add_child(x)
+	b.call(func() -> String: return "Reprendre", basculer_menu)
+	b.call(func() -> String: return "Image : " + jeu.QUALITES[jeu.qualite], func() -> void: jeu.changer_qualite())
+	b.call(func() -> String: return "Heure : " + jeu.heure, func() -> void: jeu.changer_heure())
+	b.call(func() -> String: return "Quitter", func() -> void: get_tree().quit())
+	add_child(_menu)
+
+func basculer_menu() -> void: _menu.visible = not _menu.visible; get_tree().paused = _menu.visible; _doigts.clear()
+
+func _notification(n: int) -> void:
+	if n == NOTIFICATION_WM_GO_BACK_REQUEST and _menu: basculer_menu()
+
+func _boutons() -> Dictionary: # nom -> [centre, rayon]
+	var s := size; var m := 26 * _k; var r := 58 * _k; var d := {}
+	d.pause = [Vector2(s.x / 2, 30 * _k), 22 * _k]
+	if tactile:
+		d.gaz = [Vector2(s.x - m - r, s.y - m - r * 1.15), r]; d.frein = [Vector2(s.x - m - r * 3.05, s.y - m - r * 0.8), r * 0.8]; d.main = [Vector2(s.x - m - r * 0.75, s.y - m - r * 3.1), r * 0.62]; d.nitro = [Vector2(s.x - m - r * 2.55, s.y - m - r * 2.55), r * 0.72]
+		d.retour = [Vector2(m + 26 * _k, s.y * 0.40), 24 * _k]; d.vue = [Vector2(m + 84 * _k, s.y * 0.40), 24 * _k]
+	return d
+
+func _input(e: InputEvent) -> void:
+	if get_tree().paused: return
+	if e is InputEventScreenTouch:
+		var p := (e as InputEventScreenTouch).position # déjà en coordonnées de l'affichage
+		if e.pressed:
+			tactile = true; var role := ""
+			for k: String in _boutons():
+				var b: Array = _boutons()[k]
+				if p.distance_to(b[0]) < b[1] * 1.22: role = k
+			if role == "" and p.x < size.x * 0.5: role = "volant"
+			match role:
+				"pause": basculer_menu(); return
+				"retour": jeu.remettre(); return
+				"vue": jeu.camera.suivante(); return
+			_doigts[e.index] = [role, p, p]
+		else: _doigts.erase(e.index)
+	elif e is InputEventScreenDrag and _doigts.has(e.index): _doigts[e.index][2] = (e as InputEventScreenDrag).position
+	elif e is InputEventMouseButton and e.pressed and e.device != InputEvent.DEVICE_ID_EMULATION:
+		var b: Array = _boutons().pause
+		if e.position.distance_to(b[0]) < b[1] * 1.2: basculer_menu()
+
+func commandes() -> Dictionary:
+	var c := {volant = 0.0, gaz = 0.0, frein = false, main = false, nitro = false}
+	for d: Array in _doigts.values():
+		match d[0]:
+			"volant": var x: float = (d[2].x - d[1].x) / (80 * _k); c.volant = signf(x) * pow(minf(absf(x), 1), 1.3)
+			"gaz": c.gaz = 1.0
+			"nitro": c.nitro = true; c.gaz = 1.0
+			"main": c.main = true
+			"frein": c.frein = true
+	return c
+
+func _process(_dt: float) -> void: _k = clampf(minf(size.x, size.y) / 720.0, 0.7, 1.6); queue_redraw()
+
+func _pilule(r: Rect2, a: float) -> void:
+	var s := StyleBoxFlat.new(); s.bg_color = Color(0.047, 0.059, 0.078, a); s.set_corner_radius_all(int(r.size.y / 2)); s.border_color = Color(1, 1, 1, 0.13); s.set_border_width_all(1); s.anti_aliasing_size = 0.7; draw_style_box(s, r)
+
+func _draw() -> void:
+	var f := get_theme_default_font(); var v: Voiture = jeu.voiture; var k := _k; var blanc := Color(0.96, 0.95, 0.94)
+	# capsule : quartier et distance, puis filet de nitro
+	var t1: String = jeu.quartier.nom; var t2 := ("%.1f km" % (v.distance / 1000)).replace(".", ","); var z := int(19 * k); var w1 := f.get_string_size(t1, 0, -1, z).x; var w2 := f.get_string_size(t2, 0, -1, z).x; var x := 20 * k; var y := 18 * k; var h := 38 * k; var w := w1 + w2 + 62 * k
+	_pilule(Rect2(x, y, w, h), 0.5); draw_string(f, Vector2(x + 18 * k, y + h * 0.68), t1, 0, -1, z, blanc); draw_rect(Rect2(x + 31 * k + w1, y + h * 0.28, 1, h * 0.44), Color(1, 1, 1, 0.25)); draw_string(f, Vector2(x + 44 * k + w1, y + h * 0.68), t2, 0, -1, z, Color(blanc, 0.8))
+	var n := Rect2(x + 18 * k, y + h + 7 * k, w - 36 * k, 4.5 * k); draw_rect(n, Color(0.05, 0.06, 0.08, 0.45)); draw_rect(Rect2(n.position, Vector2(n.size.x * v.nitro, n.size.y)), Color("#cfe9ff") if v.nitro_on and v.nitro > 0 else Color("#4f9bea"))
+	# vitesse
+	var c := Vector2(size.x / 2, size.y - 62 * k); var kmh := str(int(v.vitesse_kmh())); var zg := int(54 * k); draw_arc(c, 50 * k, deg_to_rad(140), deg_to_rad(400), 48, Color(0, 0, 0, 0.35), 6 * k, true); var rg := clampf((v.regime - 0.25) / 0.8, 0.01, 1); draw_arc(c, 50 * k, deg_to_rad(140), deg_to_rad(140 + 260 * rg), 48, Color("#ff8a73") if rg > 0.88 else Color("#e8784e") if rg > 0.62 else Color("#6faee6"), 6 * k, true)
+	var wk := f.get_string_size(kmh, 0, -1, int(zg * 0.72)).x
+	for o in [Vector2(1.5, 1.5) * k, Vector2.ZERO]: var cl := Color(0, 0, 0, 0.45) if o != Vector2.ZERO else blanc; draw_string(f, c + Vector2(-wk / 2, 12 * k) + o, kmh, 0, -1, int(zg * 0.72), cl); draw_string(f, c + Vector2(-17 * k, 32 * k) + o, "km/h", 0, -1, int(14 * k), Color(cl, cl.a * 0.85))
+	# plan tourné dans le sens de la route
+	var rp := 76 * k; var cp := Vector2(size.x - rp - 20 * k, rp + 18 * k); draw_circle(cp, rp, Color(0.047, 0.059, 0.078, 0.5), true, -1, true); var q: Quartier = jeu.quartier; var ex := 0.42 * k; var pts := PackedVector2Array(); var uvs := PackedVector2Array(); var tm := Vector2(q.taille) * q.resolution; var pos := Vector2(v.global_position.x, v.global_position.z) - q.origine; var cap := v.global_rotation.y
+	for i in 40: var a := TAU * i / 40.0; var d := Vector2(cos(a), sin(a)) * (rp - 3 * k); pts.append(cp + d); uvs.append((pos + d.rotated(-cap) / ex) / tm)
+	draw_colored_polygon(pts, Color.WHITE, uvs, _plan); draw_arc(cp, rp - 1, 0, TAU, 56, Color(1, 1, 1, 0.16), 1.5, true); draw_colored_polygon(PackedVector2Array([cp + Vector2(0, -10) * k, cp + Vector2(7, 8) * k, cp + Vector2(0, 4) * k, cp + Vector2(-7, 8) * k]), Color("#e8784e"))
+	# touches
+	var bs := _boutons(); var tenu := {}
+	for d: Array in _doigts.values(): tenu[d[0]] = true
+	for nom: String in bs:
+		var b: Array = bs[nom]; var o: Vector2 = b[0]; var r: float = b[1]; var on := tenu.has(nom); draw_circle(o, r, Color(1, 1, 1, 0.26) if on else Color(0.05, 0.06, 0.08, 0.34), true, -1, true); draw_arc(o, r, 0, TAU, 48, Color(1, 1, 1, 0.32), 1.6 * k, true); var i := r * 0.42
+		match nom:
+			"pause": draw_rect(Rect2(o + Vector2(-0.8, -0.8) * i, Vector2(0.5, 1.6) * i), blanc); draw_rect(Rect2(o + Vector2(0.3, -0.8) * i, Vector2(0.5, 1.6) * i), blanc)
+			"gaz": draw_polyline(PackedVector2Array([o + Vector2(-i, i * 0.35), o + Vector2(0, -i * 0.65), o + Vector2(i, i * 0.35)]), blanc, 5 * k, true)
+			"frein": draw_polyline(PackedVector2Array([o + Vector2(-i, -i * 0.35), o + Vector2(0, i * 0.65), o + Vector2(i, -i * 0.35)]), Color("#ff8a73"), 5 * k, true)
+			"vue": draw_rect(Rect2(o - Vector2(i, i * 0.7), Vector2(i * 2, i * 1.4)), blanc, false, 2 * k); draw_circle(o, i * 0.4, blanc, false, 2 * k, true)
+			"retour": draw_arc(o, i, -PI * 0.35, PI * 1.35, 24, blanc, 2.5 * k, true); draw_colored_polygon(PackedVector2Array([o + Vector2(0.05, -1.55) * i, o + Vector2(0.95, -0.95) * i, o + Vector2(0.1, -0.35) * i]), blanc)
+			_: var tx := "N2O" if nom == "nitro" else "DRIFT"; var zt := int(r * 0.42); var wt := f.get_string_size(tx, 0, -1, zt).x; draw_string(f, o + Vector2(-wt / 2, zt * 0.36), tx, 0, -1, zt, blanc)
+		if nom == "nitro": draw_arc(o, r + 5 * k, -PI / 2, -PI / 2 + TAU * maxf(v.nitro, 0.01), 48, Color("#7fc0ff"), 4 * k, true)
+	for d: Array in _doigts.values():
+		if d[0] == "volant": draw_circle(d[1], 80 * k, Color(1, 1, 1, 0.08), true, -1, true); draw_arc(d[1], 80 * k, 0, TAU, 48, Color(1, 1, 1, 0.3), 2 * k, true); draw_circle(d[1] + (d[2] - d[1]).limit_length(80 * k), 32 * k, Color(1, 1, 1, 0.45), true, -1, true)
+	if tactile and not tenu.has("volant"): var ot := Vector2(130 * k, size.y - 120 * k); draw_arc(ot, 62 * k, 0, TAU, 48, Color(1, 1, 1, 0.2), 2 * k, true); draw_string(f, ot + Vector2(-62 * k, 5 * k), "volant", HORIZONTAL_ALIGNMENT_CENTER, 124 * k, int(16 * k), Color(1, 1, 1, 0.5))
