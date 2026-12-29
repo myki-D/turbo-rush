@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://c2bdihuxlyumt"
-path="res://.godot/imported/jetour_t2.glb-4ae305a08f176e01d06b40b0b1077818.scn"
+uid="uid://b0lpsuhx1ql0r"
+path="res://.godot/imported/x50.glb-f7848b6ff1bd476bc337b97de1bcad18.scn"
 
 [deps]
 
-source_file="res://modeles/jetour_t2.glb"
-dest_files=["res://.godot/imported/jetour_t2.glb-4ae305a08f176e01d06b40b0b1077818.scn"]
+source_file="res://modeles/voitures/x50.glb"
+dest_files=["res://.godot/imported/x50.glb-f7848b6ff1bd476bc337b97de1bcad18.scn"]
 
 [params]
 

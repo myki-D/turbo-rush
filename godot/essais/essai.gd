@@ -18,6 +18,15 @@ func _go() -> void:
 			if int(a[8]): jeu.hud.tactile = true; jeu.hud._doigts = {0: ["volant", Vector2(150, 560), Vector2(195, 556)], 1: ["gaz", Vector2(1190, 620), Vector2(1190, 620)]}
 			if int(a[7]): v.volant = 1; v.frein_main = true
 			await attendre(int(a[6])); await photo(a[5])
+		"vignettes": # refait les images du menu : -- essai <dossier godot/vignettes> vignettes
+			for f: Dictionary in Voiture.fiches():
+				var sv := SubViewport.new(); sv.size = Vector2i(384, 216); sv.own_world_3d = true; sv.transparent_bg = true; sv.msaa_3d = Viewport.MSAA_4X; sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+				var e := Environment.new(); e.background_mode = Environment.BG_SKY; e.sky = Sky.new(); var ps := ProceduralSkyMaterial.new(); ps.sky_top_color = Color("#dfe6ee"); ps.sky_horizon_color = Color("#ffffff"); ps.ground_bottom_color = Color("#55585e"); ps.ground_horizon_color = Color("#9a9ea6"); e.sky.sky_material = ps; e.background_mode = Environment.BG_COLOR; e.background_color = Color(0, 0, 0, 0); e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY; e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+				var we := WorldEnvironment.new(); we.environment = e; sv.add_child(we); var l := DirectionalLight3D.new(); l.rotation_degrees = Vector3(-42, -150, 0); l.light_energy = 1.3; sv.add_child(l)
+				var o := Voiture.new(); o.set_physics_process(false); sv.add_child(o); add_child(sv); o.set_physics_process(false); o.changer(f.cle); o._peinture.set_shader_parameter("paillettes", 0.0); var c := Camera3D.new(); c.fov = 11.5; c.position = Vector3(-7.6, 2.5, -10.2); sv.add_child(c); c.look_at_from_position(c.position, Vector3(0, 0.78, 0)); await attendre(6); await RenderingServer.frame_post_draw
+				sv.get_texture().get_image().save_png(a[1] + "/" + f.cle + ".png"); print("vignette ", f.cle); sv.queue_free()
+		"voitures": await _voitures()
+		"menu": jeu.choisir(a[6], a[7] if a.size() > 7 else ""); jeu.hud.tactile = true; jeu.hud.ouvrir_choix(true); await attendre(8); await photo(a[5])
 		"entrees": await _entrees()
 		"saut":
 			var tr: Marker3D = jeu.quartier.get_node("Tremplins/Tremplin_0"); jeu.set_physics_process(false); v.placer(Transform3D(tr.basis, tr.position + tr.basis.z * 90 + Vector3.UP * 0.05)); v.gaz = 1
@@ -25,7 +34,7 @@ func _go() -> void:
 				await get_tree().physics_frame
 				if v.global_position.y > 0.1: print("%d y %.2f vy %.2f reel %.2f montee %.2f sol %s n %.3f v %d" % [i, v.global_position.y, v.velocity.y, v.get_real_velocity().y, v._montee, v.is_on_floor(), v.get_floor_normal().y, v.vitesse_kmh()])
 		"vue": # vue x y z cap | caméra locale
-			var q: Quartier = jeu.quartier; var r: Array = q.rues[int(a[6])]; var t := float(a[7]); var x := Vector2(r[0], r[1]).lerp(Vector2(r[2], r[3]), t); var d := (Vector2(r[2], r[3]) - Vector2(r[0], r[1])).normalized(); v.placer(Transform3D(Basis(Vector3.UP, atan2(-d.x, -d.y)), Vector3(x.x, 0.05, x.y) + Vector3(-d.y, 0, d.x) * 3))
+			var q: Quartier = jeu.quartier; var r: Array = q.rues[int(a[6])]; var t := float(a[7]); var x := Vector2(r[0], r[1]).lerp(Vector2(r[2], r[3]), t); var d := (Vector2(r[2], r[3]) - Vector2(r[0], r[1])).normalized(); v.placer(Transform3D(Basis(Vector3.UP, atan2(-d.x, -d.y)), Vector3(x.x, 0.05, x.y) + Vector3(-d.y, 0, d.x) * 3)); if a.size() > 9: jeu.choisir(a[9])
 			if a.size() > 8 and a[8] != "-": var c: PackedFloat64Array = a[8].split_floats(","); jeu.camera.set_process(false); jeu.camera.fov = 50; jeu.camera.global_position = v.to_global(Vector3(c[0], c[1], c[2])); jeu.camera.look_at(v.to_global(Vector3(c[3], c[4], c[5])))
 			else: jeu.camera._pret = false
 			await attendre(14); await photo(a[5])
@@ -73,5 +82,26 @@ func _entrees() -> void:
 	for q in 3: jeu.changer_heure(); await attendre(2)
 	h.basculer_menu(); ok.append(["reprise", not get_tree().paused]); _touche(KEY_W, true); _touche(KEY_A, true); for i in 60: await tick
 	ok.append(["clavier", v.vitesse_kmh() > 20 and v.volant < -0.9]); _touche(KEY_W, false); _touche(KEY_A, false)
+	ok.append(["bande fermée", not h.choix_ouvert()]); var pa: Vector2 = h._boutons().auto[0]; _doigt(8, pa, true); _doigt(8, pa, false); await attendre(3); ok.append(["bande ouverte au doigt", h.choix_ouvert()])
+	var carte: Control = h._cartes["x90plus"]; h._defile.scroll_horizontal = int(carte.position.x) - 100; await attendre(3); var pc := carte.get_global_rect().get_center(); _doigt(9, pc, true); await attendre(2); _doigt(9, pc, false); await attendre(3)
+	ok.append(["carte touchée", v.fiche.cle == "x90plus"]); ok.append(["volant ignoré sur la bande", h._doigts.is_empty()]); pc = (h._cartes["c#c8102e"] as Control).get_global_rect().get_center(); _doigt(9, pc, true); await attendre(2); _doigt(9, pc, false); await attendre(3); ok.append(["couleur touchée", v.teinte.is_equal_approx(Color("#c8102e"))])
+	_touche(KEY_PAGEDOWN, true); _touche(KEY_PAGEDOWN, false); await attendre(2); ok.append(["page suivante", v.fiche.cle == "dashing"]); ok.append(["4 roues, 1 caisse", v._roues.size() == 4 and v._caisse.get_child_count() == 1]); await attendre(400); ok.append(["bande refermée seule", not h.choix_ouvert()])
 	print("fenêtre ", get_window().size, " affichage ", h.size)
 	for x in ok: print("ok  " if x[1] else "RATÉ ", x[0])
+func _voitures() -> void:
+	var duree := float(OS.get_cmdline_user_args()[5]) if OS.get_cmdline_user_args().size() > 5 else 22.0
+	var v: Voiture = jeu.voiture; var q: Quartier = jeu.quartier; jeu.set_physics_process(false); var pas := get_tree().physics_frame
+	for f: Dictionary in Voiture.fiches():
+		v.changer(f.cle); v.placer(Transform3D(Basis(Vector3.UP, q.angle_depart), q.depart + Vector3.UP * 0.05)); v.gaz = 1; v.frein = false; v.volant = 0; var t := 0.0; var t100 := 0.0; var hors := 0; var bloque := 0; var vm := 0.0; await pas
+		while t < duree:
+			var p := Vector2(v.global_position.x, v.global_position.z); var m := 0; var best := INF
+			for j in q.circuit.size(): var dd := p.distance_squared_to(q.circuit[j]); if dd < best: best = dd; m = j
+			var cible: Vector2 = q.circuit[(m + 5 + int(v.vitesse_kmh() / 22)) % q.circuit.size()]; var l := v.to_local(Vector3(cible.x, 0, cible.y)); var an := atan2(l.x, -l.z); v.volant = clampf(an * 2.2, -1, 1); v.gaz = 1.0 if absf(an) < 0.35 else 0.3; v.frein = absf(an) > 0.6 and v.vitesse_kmh() > 70
+			await pas; t += 1.0 / 60; vm = maxf(vm, v.vitesse_kmh()); hors += 0 if v.sur_route else 1; bloque += 1 if v.vitesse_kmh() < 3 and t > 2 else 0
+			if t100 == 0 and v.vitesse_kmh() > 100: t100 = t
+		var tr: Marker3D = q.get_node("Tremplins/Tremplin_0"); v.placer(Transform3D(tr.basis, tr.position + tr.basis.z * 90 + Vector3.UP * 0.05)); v.volant = 0; v.gaz = 1; v.frein = false; t = 0; var hm := 0.0
+		while t < 5: await pas; t += 1.0 / 60; hm = maxf(hm, v.global_position.y)
+		v.gaz = 0; v.placer(Transform3D(Basis(Vector3.UP, q.angle_depart), q.depart + Vector3.UP * 0.05)); for i in 60: await pas
+		var r := 0.0
+		for p: Node3D in v._roues: r = maxf(r, absf(p.position.y - v.rayon))
+		print("%-17s 0-100 %.1f s, max %d, hors %d, bloqué %d, saut %.1f m, roues au sol à %.2f m (y %.3f, sol %s, moyeu %.3f, rayon %.3f)" % [f.nom, t100, vm, hors, bloque, hm, r, v.global_position.y, v.is_on_floor(), v._roues[0].get_meta("base").y, v.rayon])

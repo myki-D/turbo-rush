@@ -6,9 +6,15 @@ var _doigts := {}   # doigt -> [rôle, départ, position]
 var _menu: PanelContainer
 var _plan: ImageTexture
 var _k := 1.0
+var _large := 190.0  # largeur de la capsule
+var _choix: PanelContainer
+var _cartes := {}
+var _defile: ScrollContainer
+var _reste := 0.0
+const COULEURS := ["", "#f2f2f2", "#17181c", "#c8102e", "#1f4fa0", "#e86a10", "#3d5a45", "#c9b48a", "#8fa3ad"]
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; tactile = OS.has_feature("mobile"); _faire_plan(); _faire_menu()
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; tactile = OS.has_feature("mobile"); _faire_plan(); _faire_choix(); _faire_menu(); marquer()
 
 func _faire_plan() -> void: # petite carte dessinée à partir de la carte des routes
 	var q: Quartier = jeu.quartier; const F := 6; var im := Image.create(q.taille.x / F, q.taille.y / F, false, Image.FORMAT_RGBA8)
@@ -29,6 +35,37 @@ func _faire_menu() -> void:
 	b.call(func() -> String: return "Quitter", func() -> void: get_tree().quit())
 	add_child(_menu)
 
+func _faire_choix() -> void: # bande discrète : les 11 voitures et leurs couleurs
+	_choix = PanelContainer.new(); _choix.visible = false; var st := StyleBoxFlat.new(); st.bg_color = Color(0.047, 0.059, 0.078, 0.62); st.set_corner_radius_all(18); st.set_content_margin_all(8); st.border_color = Color(1, 1, 1, 0.13); st.set_border_width_all(1); _choix.add_theme_stylebox_override("panel", st); add_child(_choix)
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 6); _choix.add_child(v); _defile = ScrollContainer.new(); _defile.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; _defile.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER; _defile.custom_minimum_size.y = 104; _defile.scroll_deadzone = 12; v.add_child(_defile)
+	_defile.get_h_scroll_bar().value_changed.connect(func(_x: float) -> void: _reste = 6.0)
+	var l := HBoxContainer.new(); l.add_theme_constant_override("separation", 6); _defile.add_child(l)
+	for f: Dictionary in Voiture.fiches():
+		var b := Button.new(); b.focus_mode = FOCUS_NONE; b.custom_minimum_size = Vector2(142, 104); b.text = f.nom.replace("Jetour ", "").replace("Soueast ", "").replace("JMC ", ""); b.add_theme_font_size_override("font_size", 14); b.mouse_filter = MOUSE_FILTER_PASS
+		b.icon = load("res://vignettes/%s.png" % f.cle); b.expand_icon = true; b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER; b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		b.pressed.connect(func() -> void: _reste = 6.0; jeu.choisir(f.cle)); l.add_child(b); _cartes[f.cle] = b
+	var c := HBoxContainer.new(); c.add_theme_constant_override("separation", 10); c.alignment = BoxContainer.ALIGNMENT_CENTER; v.add_child(c)
+	for h: String in COULEURS:
+		var b := Button.new(); b.focus_mode = FOCUS_NONE; b.custom_minimum_size = Vector2(34, 34); b.set_meta("couleur", h); c.add_child(b); _cartes["c" + h] = b
+		b.pressed.connect(func() -> void: _reste = 6.0; jeu.choisir(jeu.voiture.fiche.cle, h))
+
+func marquer() -> void: # la voiture et la couleur en cours sont entourées
+	for n: String in _cartes:
+		var b: Button = _cartes[n]; var rond: bool = b.has_meta("couleur"); var on: bool = b.get_meta("couleur") == jeu._couleur if rond else n == jeu.voiture.fiche.cle
+		for etat in ["normal", "hover", "pressed"]:
+			var s := StyleBoxFlat.new(); s.set_corner_radius_all(17 if rond else 13); s.set_content_margin_all(0 if rond else 6); s.set_border_width_all((3 if rond else 2) if on else 1); s.border_color = (Color.WHITE if rond else Color("#e8784e")) if on else Color(1, 1, 1, 0.22 if rond else 0.0)
+			s.bg_color = Color(b.get_meta("couleur") if b.get_meta("couleur") else jeu.voiture.fiche.couleur) if rond else Color(1, 1, 1, 0.16 if on else 0.05 if etat == "normal" else 0.11); b.add_theme_stylebox_override(etat, s)
+
+func choix_ouvert() -> bool: return _choix.visible
+func ouvrir_choix(on: bool) -> void:
+	var avant := _choix.visible; _choix.visible = on; _reste = 6.0; _cadrer()
+	if on:
+		if not avant: await get_tree().process_frame
+		var b: Control = _cartes[jeu.voiture.fiche.cle]; _defile.scroll_horizontal = int(b.position.x + b.size.x / 2 - _defile.size.x / 2)
+
+func _cadrer() -> void:
+	_choix.scale = Vector2.ONE * _k; _choix.position = Vector2(20, 72) * _k; _choix.size = Vector2(minf((size.x - 220 * _k) / _k, 11 * 148 + 12), 0)
+
 func basculer_menu() -> void: _menu.visible = not _menu.visible; get_tree().paused = _menu.visible; _doigts.clear()
 
 func _notification(n: int) -> void:
@@ -36,6 +73,7 @@ func _notification(n: int) -> void:
 
 func _boutons() -> Dictionary: # nom -> [centre, rayon]
 	var s := size; var m := 26 * _k; var r := 58 * _k; var d := {}
+	d.auto = [Vector2(20 * _k + _large + 30 * _k, 37 * _k), 19 * _k]
 	d.pause = [Vector2(s.x / 2, 30 * _k), 22 * _k]
 	if tactile:
 		d.gaz = [Vector2(s.x - m - r, s.y - m - r * 1.15), r]; d.frein = [Vector2(s.x - m - r * 3.05, s.y - m - r * 0.8), r * 0.8]; d.main = [Vector2(s.x - m - r * 0.75, s.y - m - r * 3.1), r * 0.62]; d.nitro = [Vector2(s.x - m - r * 2.55, s.y - m - r * 2.55), r * 0.72]
@@ -47,21 +85,25 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		var p := (e as InputEventScreenTouch).position # déjà en coordonnées de l'affichage
 		if e.pressed:
-			tactile = true; var role := ""
+			tactile = true
+			if _choix.visible and _choix.get_global_rect().has_point(p): return
+			var role := ""
 			for k: String in _boutons():
 				var b: Array = _boutons()[k]
 				if p.distance_to(b[0]) < b[1] * 1.22: role = k
 			if role == "" and p.x < size.x * 0.5: role = "volant"
 			match role:
 				"pause": basculer_menu(); return
+				"auto": ouvrir_choix(not _choix.visible); return
 				"retour": jeu.remettre(); return
 				"vue": jeu.camera.suivante(); return
 			_doigts[e.index] = [role, p, p]
 		else: _doigts.erase(e.index)
 	elif e is InputEventScreenDrag and _doigts.has(e.index): _doigts[e.index][2] = (e as InputEventScreenDrag).position
 	elif e is InputEventMouseButton and e.pressed and e.device != InputEvent.DEVICE_ID_EMULATION:
-		var b: Array = _boutons().pause
-		if e.position.distance_to(b[0]) < b[1] * 1.2: basculer_menu()
+		var bs := _boutons()
+		if e.position.distance_to(bs.pause[0]) < bs.pause[1] * 1.2: basculer_menu()
+		elif e.position.distance_to(bs.auto[0]) < bs.auto[1] * 1.2: ouvrir_choix(not _choix.visible)
 
 func commandes() -> Dictionary:
 	var c := {volant = 0.0, gaz = 0.0, frein = false, main = false, nitro = false}
@@ -74,7 +116,11 @@ func commandes() -> Dictionary:
 			"frein": c.frein = true
 	return c
 
-func _process(_dt: float) -> void: _k = clampf(minf(size.x, size.y) / 720.0, 0.7, 1.6); queue_redraw()
+func _process(dt: float) -> void:
+	_k = clampf(minf(size.x, size.y) / 720.0, 0.7, 1.6); queue_redraw()
+	if _choix.visible:
+		_reste -= dt; _cadrer()
+		if _reste <= 0: _choix.visible = false
 
 func _pilule(r: Rect2, a: float) -> void:
 	var s := StyleBoxFlat.new(); s.bg_color = Color(0.047, 0.059, 0.078, a); s.set_corner_radius_all(int(r.size.y / 2)); s.border_color = Color(1, 1, 1, 0.13); s.set_border_width_all(1); s.anti_aliasing_size = 0.7; draw_style_box(s, r)
@@ -82,7 +128,7 @@ func _pilule(r: Rect2, a: float) -> void:
 func _draw() -> void:
 	var f := get_theme_default_font(); var v: Voiture = jeu.voiture; var k := _k; var blanc := Color(0.96, 0.95, 0.94)
 	# capsule : quartier et distance, puis filet de nitro
-	var t1: String = jeu.quartier.nom; var t2 := ("%.1f km" % (v.distance / 1000)).replace(".", ","); var z := int(19 * k); var w1 := f.get_string_size(t1, 0, -1, z).x; var w2 := f.get_string_size(t2, 0, -1, z).x; var x := 20 * k; var y := 18 * k; var h := 38 * k; var w := w1 + w2 + 62 * k
+	var t1: String = jeu.quartier.nom; var t2 := ("%.1f km" % (v.distance / 1000)).replace(".", ","); var z := int(19 * k); var w1 := f.get_string_size(t1, 0, -1, z).x; var w2 := f.get_string_size(t2, 0, -1, z).x; var x := 20 * k; var y := 18 * k; var h := 38 * k; var w := w1 + w2 + 62 * k; _large = w
 	_pilule(Rect2(x, y, w, h), 0.5); draw_string(f, Vector2(x + 18 * k, y + h * 0.68), t1, 0, -1, z, blanc); draw_rect(Rect2(x + 31 * k + w1, y + h * 0.28, 1, h * 0.44), Color(1, 1, 1, 0.25)); draw_string(f, Vector2(x + 44 * k + w1, y + h * 0.68), t2, 0, -1, z, Color(blanc, 0.8))
 	var n := Rect2(x + 18 * k, y + h + 7 * k, w - 36 * k, 4.5 * k); draw_rect(n, Color(0.05, 0.06, 0.08, 0.45)); draw_rect(Rect2(n.position, Vector2(n.size.x * v.nitro, n.size.y)), Color("#cfe9ff") if v.nitro_on and v.nitro > 0 else Color("#4f9bea"))
 	# vitesse
@@ -100,6 +146,10 @@ func _draw() -> void:
 		var b: Array = bs[nom]; var o: Vector2 = b[0]; var r: float = b[1]; var on := tenu.has(nom); draw_circle(o, r, Color(1, 1, 1, 0.26) if on else Color(0.05, 0.06, 0.08, 0.34), true, -1, true); draw_arc(o, r, 0, TAU, 48, Color(1, 1, 1, 0.32), 1.6 * k, true); var i := r * 0.42
 		match nom:
 			"pause": draw_rect(Rect2(o + Vector2(-0.8, -0.8) * i, Vector2(0.5, 1.6) * i), blanc); draw_rect(Rect2(o + Vector2(0.3, -0.8) * i, Vector2(0.5, 1.6) * i), blanc)
+			"auto":
+				var q0 := PackedVector2Array()
+				for a0: Vector2 in [Vector2(-1.5, 0.45), Vector2(-1.5, -0.1), Vector2(-1.15, -0.2), Vector2(-0.8, -0.85), Vector2(0.55, -0.85), Vector2(1.0, -0.2), Vector2(1.5, 0.0), Vector2(1.5, 0.45)]: q0.append(o + a0 * i * 0.9)
+				draw_colored_polygon(q0, blanc); draw_circle(o + Vector2(-0.8, 0.45) * i, i * 0.4, blanc, true, -1, true); draw_circle(o + Vector2(0.8, 0.45) * i, i * 0.4, blanc, true, -1, true)
 			"gaz": draw_polyline(PackedVector2Array([o + Vector2(-i, i * 0.35), o + Vector2(0, -i * 0.65), o + Vector2(i, i * 0.35)]), blanc, 5 * k, true)
 			"frein": draw_polyline(PackedVector2Array([o + Vector2(-i, -i * 0.35), o + Vector2(0, i * 0.65), o + Vector2(i, -i * 0.35)]), Color("#ff8a73"), 5 * k, true)
 			"vue": draw_rect(Rect2(o - Vector2(i, i * 0.7), Vector2(i * 2, i * 1.4)), blanc, false, 2 * k); draw_circle(o, i * 0.4, blanc, false, 2 * k, true)

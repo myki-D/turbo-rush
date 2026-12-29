@@ -2,13 +2,17 @@ class_name Voiture extends CharacterBody3D
 ## Conduite reprise du jeu web : boîte à six rapports, nitro, dérapage, sauts. Unités : mètres et secondes.
 signal choc(force: float)
 
-const VMAX := 70.0            # environ 250 km/h
-const ACCEL := 52.0
-const ADHERENCE := 7.5
-const BRAQUAGE := 3.1
 const RAPPORTS := [0.2, 0.36, 0.53, 0.7, 0.86, 1.0]
 const PESANTEUR := 17.0
-const RAYON := 0.395
+
+## Fiche de la voiture en cours (donnees/voitures.json).
+var fiche := {}
+var vmax_base := 70.0
+var accel := 52.0
+var adherence := 7.5
+var braquage := 3.1
+var rayon := 0.395
+var ton := 1.0
 
 var quartier: Quartier
 var gaz := 0.0
@@ -28,6 +32,8 @@ var sur_route := true
 var en_air := false
 var temps_air := 0.0
 var teinte := Color("#c9b48a"): set = peindre
+
+static var _fiches: Array = []
 
 var _braq := 0.0
 var _tangage := 0.0
@@ -49,18 +55,39 @@ var _traces: MultiMesh
 var _trace_n := 0
 var _trace_p: Array = [Vector3.INF, Vector3.INF]
 var _son := {}
+var _forme := CollisionShape3D.new()
 
 func _ready() -> void:
 	collision_layer = 4; collision_mask = 3
 	floor_max_angle = deg_to_rad(42); floor_snap_length = 0.35; safe_margin = 0.04; max_slides = 5; wall_min_slide_angle = 0.0
-	var s := CollisionShape3D.new(); var f := ConvexPolygonShape3D.new(); var p := PackedVector3Array()
+	add_child(_forme); _effets(); _sons()
+	if fiche.is_empty(): changer("t2")
+
+static func fiches() -> Array:
+	if _fiches.is_empty(): _fiches = JSON.parse_string(FileAccess.get_file_as_string("res://donnees/voitures.json"))
+	return _fiches
+
+static func trouver(cle: String) -> Dictionary:
+	for f: Dictionary in fiches():
+		if f.cle == cle: return f
+	return fiches()[1]
+
+## Change de voiture sans s'arrêter : modèle, gabarit et caractéristiques.
+func changer(cle: String, couleur := "") -> void:
+	fiche = trouver(cle)
+	vmax_base = fiche.vmax; accel = fiche.accel; adherence = fiche.adherence; braquage = fiche.braquage; rayon = fiche.rayon; ton = clampf(1.28 - 0.18 * fiche.masse, 0.85, 1.12); teinte = Color(couleur if couleur else fiche.couleur)
+	var b: Array = fiche.boite; var av := -float(b[4]); var ar := -float(b[1]); var e: float = fiche.essieu; var h: float = b[5]; var f := ConvexPolygonShape3D.new(); var p := PackedVector3Array()
 	for x in [-0.93, 0.93]: # avant et arrière relevés pour monter sur les tremplins
-		for q in [Vector2(-1.6, 0), Vector2(1.6, 0), Vector2(-2.35, 0.45), Vector2(2.35, 0.45), Vector2(-2.3, 1.1), Vector2(2.3, 1.1), Vector2(-0.6, 1.8), Vector2(1.9, 1.8)]: p.append(Vector3(x, q.y, q.x))
-	f.points = p; s.shape = f; add_child(s)
-	_modele(); _effets(); _sons()
+		for q in [Vector2(-e - 0.2, 0), Vector2(e + 0.2, 0), Vector2(av, 0.45), Vector2(ar, 0.45), Vector2(av + 0.05, h * 0.6), Vector2(ar - 0.05, h * 0.6), Vector2(-0.6, h), Vector2(ar - 0.5, h)]: p.append(Vector3(x, q.y, q.x))
+	f.points = p; _forme.shape = f
+	for i in 2: _phares[i].position.z = av + 0.05; _fumees[i].position.z = e + 0.1
+	_modele()
 
 func _modele() -> void:
-	var scene: Node3D = load("res://modeles/jetour_t2.glb").instantiate()
+	for n in _roues: remove_child(n); n.queue_free()
+	_roues.clear()
+	if _caisse: remove_child(_caisse); _caisse.queue_free()
+	var scene: Node3D = load("res://modeles/voitures/%s.glb" % fiche.cle).instantiate()
 	_caisse = Node3D.new(); _caisse.name = "Caisse"; add_child(_caisse)
 	_peinture = Matieres.shader("peinture").duplicate(); peindre(teinte)
 	var vernis := func(c: Color, r := 0.12, m := 0.1) -> StandardMaterial3D:
@@ -132,12 +159,12 @@ func _physics_process(dt: float) -> void:
 		if temps_air > 0.45: choc.emit(temps_air * 8.0); nitro = minf(1, nitro + temps_air * 0.12)
 		temps_air = 0
 		sur_route = quartier == null or quartier.sur_route(global_position)
-		var vmax := VMAX; var acc := ACCEL; var adh := ADHERENCE
+		var vmax := vmax_base; var acc := accel; var adh := adherence
 		if not sur_route: vmax *= 0.8; adh *= 0.72; vf -= vf * 0.12 * dt
 		if nitro_on and nitro > 0: vmax *= 1.28; acc *= 2.0; nitro = maxf(0, nitro - dt * 0.3)
 		else: nitro = minf(1, nitro + dt * (0.05 + (0.16 if derape else 0.0)))
 		# boîte : la poussée dépend du rapport et du régime, avec une courte coupure à chaque passage
-		var haut := func(i: int) -> float: return RAPPORTS[i] * VMAX * 1.02
+		var haut := func(i: int) -> float: return RAPPORTS[i] * vmax_base * 1.02
 		if passage > 0: passage -= dt
 		elif rapport < 5 and vf > haut.call(rapport) * 0.97: rapport += 1; passage = 0.2
 		elif rapport > 0 and vf < haut.call(rapport - 1) * 0.62: rapport -= 1
@@ -151,12 +178,12 @@ func _physics_process(dt: float) -> void:
 			elif vf > -vmax * 0.18: vf -= acc * 0.3 * dt
 		if gaz <= 0 and not frein: vf -= vf * 0.32 * dt
 		if vf > vmax: vf -= (vf - vmax) * 2.5 * dt
-		vf -= signf(vf) * vf * vf / (VMAX * VMAX) * acc * 0.1 * dt
+		vf -= signf(vf) * vf * vf / (vmax_base * vmax_base) * acc * 0.1 * dt
 		if frein_main: adh *= 0.35; vf -= vf * 0.25 * dt
-		var tient := ADHERENCE * 12.5 * (1.3 if frein_main else 1.0) * (1.0 if sur_route else 0.8)
-		rotate_y(-_braq * (1.15 if frein_main else 1.0) * clampf(vf / 11.0, -1, 1) * minf(BRAQUAGE, tient / maxf(6, absf(vf))) * dt)
+		var tient := adherence * 12.5 * (1.3 if frein_main else 1.0) * (1.0 if sur_route else 0.8)
+		rotate_y(-_braq * (1.15 if frein_main else 1.0) * clampf(vf / 11.0, -1, 1) * minf(braquage, tient / maxf(6, absf(vf))) * dt)
 		vf -= absf(_braq) * clampf((absf(vf) - 25) / 30, 0, 1) * vf * 0.3 * dt
-		adh *= 1 - 0.3 * clampf(absf(vf) / VMAX, 0, 1)
+		adh *= 1 - 0.3 * clampf(absf(vf) / vmax_base, 0, 1)
 		# la glisse se calcule sur l'ancienne direction, puis s'éteint avec l'adhérence
 		vl *= exp(-adh * dt); vh = av * vf + dr * vl; glisse = absf(vh.dot(global_basis.x)); derape = glisse > 6.0 and vh.length() > 12
 		velocity.x = vh.x; velocity.z = vh.z; velocity.y = maxf(velocity.y, 0) if is_on_floor() and get_floor_normal().y > 0.999 else velocity.y
@@ -193,10 +220,10 @@ func _habillage(dt: float, vf: float, a: float) -> void:
 	for i in 4:
 		if (_roues[i].get_meta("base") as Vector3).z < 0: hav += h[i] / 2
 		else: har += h[i] / 2
-	_nez = lerpf(_nez, clampf(velocity.y * 0.018, -0.3, 0.25) if vol else atan2(hav - har, 2.8), minf(1, dt * (3.0 if vol else 12.0)))
+	_nez = lerpf(_nez, clampf(velocity.y * 0.018, -0.3, 0.25) if vol else atan2(hav - har, 2 * float(fiche.essieu)), minf(1, dt * (3.0 if vol else 12.0)))
 	_av = lerpf(_av, clampf(a, -30, 30), minf(1, dt * 8)); _tangage = lerpf(_tangage, _av * 0.0017, minf(1, dt * 9)); _roulis = lerpf(_roulis, clampf(_braq * absf(vf) * 0.0016, -0.07, 0.07), minf(1, dt * 6))
 	_caisse.position.y = _haut; _caisse.rotation = Vector3(_nez + _tangage, 0, _roulis)
-	_rot = fposmod(_rot - vf * dt / RAYON, TAU)
+	_rot = fposmod(_rot - vf * dt / rayon, TAU)
 	for i in 4:
 		var p := _roues[i]; var b: Vector3 = p.get_meta("base"); p.position = Vector3(b.x, lerpf(p.position.y, maxf(h[i], -0.12) + b.y, minf(1, dt * 22)), b.z); p.rotation.y = -_braq * 0.5 if b.z < 0 else 0.0
 		p.get_child(0).rotation = Vector3(_rot, 0, 0)
@@ -204,14 +231,14 @@ func _habillage(dt: float, vf: float, a: float) -> void:
 	var v := absf(vf); var patine := derape or (frein_main and v > 6) or (gaz > 0.9 and v < 9 and v > 0.5); var pous := not sur_route and v > 7
 	for i in 2:
 		var g := _fumees[i]; g.emitting = not vol and (patine or pous); (g.process_material as ParticleProcessMaterial).color = Color(0.72, 0.47, 0.31, 0.6) if not sur_route else Color(0.86, 0.86, 0.88, 0.62)
-		var q := to_global(Vector3(-0.85 if i == 0 else 0.85, 0.02 + _haut, 1.4))
+		var q := to_global(Vector3(-0.85 if i == 0 else 0.85, 0.02 + _haut, fiche.essieu))
 		if patine and not vol and sur_route:
 			var d: Vector3 = _trace_p[i]
 			if d == Vector3.INF or d.distance_to(q) > 3: _trace_p[i] = q
 			elif d.distance_to(q) > 0.45: _tracer(d, q); _trace_p[i] = q
 		else: _trace_p[i] = Vector3.INF
-	var rg := lerpf(0.55, 2.35, clampf(regime, 0, 1.05)); _son.moteur.pitch_scale = lerpf(_son.moteur.pitch_scale, rg, minf(1, dt * 14)); _son.moteur.volume_db = lerpf(_son.moteur.volume_db, -15.0 + 7.0 * gaz, minf(1, dt * 8))
-	_son.pneus.volume_db = lerpf(_son.pneus.volume_db, linear_to_db(clampf((glisse - 4) / 22, 0.0005, 0.4)) if sur_route and not vol else -60.0, minf(1, dt * 12)); _son.vent.volume_db = linear_to_db(clampf(v / VMAX, 0.001, 1) ** 2 * 0.35 + 0.0005)
+	var rg := ton * lerpf(0.55, 2.35, clampf(regime, 0, 1.05)); _son.moteur.pitch_scale = lerpf(_son.moteur.pitch_scale, rg, minf(1, dt * 14)); _son.moteur.volume_db = lerpf(_son.moteur.volume_db, -15.0 + 7.0 * gaz, minf(1, dt * 8))
+	_son.pneus.volume_db = lerpf(_son.pneus.volume_db, linear_to_db(clampf((glisse - 4) / 22, 0.0005, 0.4)) if sur_route and not vol else -60.0, minf(1, dt * 12)); _son.vent.volume_db = linear_to_db(clampf(v / vmax_base, 0.001, 1) ** 2 * 0.35 + 0.0005)
 
 func _tracer(a: Vector3, b: Vector3) -> void:
 	var d := b - a; var l := d.length(); var z := d / l; var x := Vector3.UP.cross(z).normalized()

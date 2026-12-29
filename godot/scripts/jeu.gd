@@ -17,6 +17,8 @@ var sonde := ReflectionProbe.new()
 var ciel: ShaderMaterial
 var heure := "Jour"
 var qualite := 1
+var _cle := "t2"
+var _couleur := ""
 var _lampes: Array[OmniLight3D] = []
 var _poteaux := PackedVector3Array()
 @onready var quartier: Quartier = $Quartier
@@ -24,7 +26,7 @@ var _poteaux := PackedVector3Array()
 func _ready() -> void:
 	var mobile := OS.has_feature("mobile"); qualite = 0 if mobile else 1
 	var f := ConfigFile.new()
-	if f.load(REGLAGES) == OK: qualite = clampi(f.get_value("image", "qualite", qualite), 0, 2); heure = f.get_value("image", "heure", heure)
+	if f.load(REGLAGES) == OK: qualite = clampi(f.get_value("image", "qualite", qualite), 0, 2); heure = f.get_value("image", "heure", heure); _cle = f.get_value("voiture", "cle", _cle); _couleur = f.get_value("voiture", "couleur", _couleur)
 	if not HEURES.has(heure): heure = "Jour"
 	var w := WorldEnvironment.new(); w.environment = env; add_child(w); add_child(soleil)
 	ciel = ShaderMaterial.new(); ciel.shader = load("res://shaders/ciel.gdshader"); ciel.set_shader_parameter("grain", load("res://textures/bruit.png"))
@@ -32,7 +34,7 @@ func _ready() -> void:
 	env.background_mode = Environment.BG_SKY; env.sky = sk; env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.adjustment_enabled = true; env.adjustment_contrast = 1.08; env.adjustment_saturation = 1.18
 	sonde.size = Vector3(260, 90, 260); sonde.origin_offset = Vector3(0, 1.4, 0); sonde.max_distance = 420; sonde.cull_mask = 1; sonde.enable_shadows = false; sonde.update_mode = ReflectionProbe.UPDATE_ONCE; sonde.blend_distance = 20; add_child(sonde)
-	voiture = Voiture.new(); voiture.quartier = quartier; add_child(voiture); voiture.placer(Transform3D(Basis(Vector3.UP, quartier.angle_depart), quartier.depart + Vector3.UP * 0.05))
+	voiture = Voiture.new(); voiture.quartier = quartier; add_child(voiture); voiture.changer(_cle, _couleur); voiture.placer(Transform3D(Basis(Vector3.UP, quartier.angle_depart), quartier.depart + Vector3.UP * 0.05))
 	camera = CameraSuiveuse.new(); camera.voiture = voiture; add_child(camera); camera.make_current(); voiture.choc.connect(func(x: float) -> void: camera.secouer(x))
 	for n: Node3D in quartier.get_node("Plantes").get_children():
 		if n.name.begins_with("lampadaire"): _poteaux.append(n.position + n.basis.z * 1.3 + Vector3.UP * 7.0)
@@ -65,7 +67,16 @@ func appliquer() -> void:
 	get_viewport().scaling_3d_scale = [0.75, 1.0, 1.0][qualite] if OS.has_feature("mobile") else 1.0
 	get_viewport().msaa_3d = Viewport.MSAA_2X if qualite < 2 else Viewport.MSAA_4X
 	sonde.enable_shadows = qualite == 2; sonde.update_mode = ReflectionProbe.UPDATE_ALWAYS if qualite == 2 else ReflectionProbe.UPDATE_ONCE
-	var f := ConfigFile.new(); f.set_value("image", "qualite", qualite); f.set_value("image", "heure", heure); f.save(REGLAGES)
+	sauver()
+
+func sauver() -> void:
+	var f := ConfigFile.new(); f.set_value("image", "qualite", qualite); f.set_value("image", "heure", heure); f.set_value("voiture", "cle", _cle); f.set_value("voiture", "couleur", _couleur); f.save(REGLAGES)
+
+func choisir(cle: String, couleur := "") -> void: _cle = cle; _couleur = couleur; voiture.changer(cle, couleur); hud.marquer(); sauver()
+func voisine(pas: int) -> void:
+	var l := Voiture.fiches(); var i := 0
+	for k in l.size(): if l[k].cle == _cle: i = k
+	choisir(l[posmod(i + pas, l.size())].cle); hud.ouvrir_choix(true)
 
 func _process(_dt: float) -> void:
 	var p := voiture.global_position; var but := (p / 12.0).round() * 12.0 if qualite < 2 else p
@@ -77,7 +88,7 @@ func _process(_dt: float) -> void:
 
 func _physics_process(_dt: float) -> void:
 	var c := hud.commandes()
-	voiture.volant = clampf(Input.get_axis("ui_left", "ui_right") + _touches(KEY_D) - _touches(KEY_A) + _axe(JOY_AXIS_LEFT_X) + c.volant, -1, 1)
+	voiture.volant = clampf(_touches(KEY_RIGHT) - _touches(KEY_LEFT) + _touches(KEY_D) - _touches(KEY_A) + _axe(JOY_AXIS_LEFT_X) + c.volant, -1, 1)
 	voiture.gaz = clampf(_touches(KEY_UP) + _touches(KEY_W) + maxf(0, _axe(JOY_AXIS_TRIGGER_RIGHT)) + c.gaz, 0, 1)
 	voiture.frein = Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S) or _axe(JOY_AXIS_TRIGGER_LEFT) > 0.2 or c.frein
 	voiture.frein_main = Input.is_physical_key_pressed(KEY_SPACE) or Input.is_joy_button_pressed(0, JOY_BUTTON_B) or c.main
@@ -93,10 +104,16 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_R: remettre()
 			KEY_N: changer_heure()
 			KEY_G: changer_qualite()
+			KEY_V: hud.ouvrir_choix(not hud.choix_ouvert())
+			KEY_PAGEDOWN: voisine(1)
+			KEY_PAGEUP: voisine(-1)
 			KEY_ESCAPE: hud.basculer_menu()
 	elif e is InputEventJoypadButton and e.pressed:
 		if e.button_index == JOY_BUTTON_Y: camera.suivante()
 		elif e.button_index == JOY_BUTTON_X: remettre()
+		elif e.button_index == JOY_BUTTON_BACK: hud.ouvrir_choix(not hud.choix_ouvert())
+		elif e.button_index == JOY_BUTTON_DPAD_RIGHT: voisine(1)
+		elif e.button_index == JOY_BUTTON_DPAD_LEFT: voisine(-1)
 		elif e.button_index == JOY_BUTTON_START: hud.basculer_menu()
 
 func remettre() -> void: voiture.placer(quartier.retour(voiture.global_position, -voiture.global_basis.z)); camera._pret = false

@@ -1,7 +1,7 @@
 # Prépare les fichiers du projet Godot (dossier godot/) à partir des mêmes modèles Blender que le jeu web.
 # Usage (Python avec bpy 4.5) :
 #   python outils/vers_godot.py                 tout refaire
-#   python outils/vers_godot.py voiture|kit|quartier|sons|textures     une seule étape
+#   python outils/vers_godot.py voitures|voiture:x70|kit|quartier|sons|textures     une seule étape
 # Le kit vient de outils/ville.blend (collection KIT) : modifier les modèles là, relancer « kit », c'est à jour dans Godot.
 import os, sys, math, json, random, re
 import bpy, numpy as np
@@ -25,8 +25,20 @@ def voiture(cle="t2"):
         C.objects.link(n)
     bpy.ops.object.select_all(action="DESELECT")
     for o in corps: o.select_set(True)
-    bpy.context.view_layer.objects.active = corps[0]; bpy.ops.object.join(); corps[0].name = "Caisse_g"; glb(os.path.join(G, "modeles", "jetour_t2.glb"), [corps[0]] + sortie)
-    P = [v.co for v in corps[0].data.vertices]; print("voiture", len(corps[0].data.polygons), "faces", [round(max(p[k] for p in P) - min(p[k] for p in P), 2) for k in range(3)], [(o.name, [round(x, 3) for x in o.location]) for o in sortie])
+    bpy.context.view_layer.objects.active = corps[0]; bpy.ops.object.join(); corps[0].name = "Caisse_g"; os.makedirs(os.path.join(G, "modeles", "voitures"), exist_ok=True); glb(os.path.join(G, "modeles", "voitures", cle + ".glb"), [corps[0]] + sortie)
+    P = np.array([v.co for v in corps[0].data.vertices]); print("FICHE " + json.dumps(dict(cle=cle, nom=e["NOMS"][cle], boite=[round(float(x), 3) for x in (*P.min(0), *P.max(0))], rayon=round(e["RP"], 3), essieu=round(e["EMP"] / 2, 3), voie=round(e["YR"], 3), faces=len(corps[0].data.polygons))))
+def voitures(): # les 11, quatre à la fois, puis la fiche technique reprise du jeu web
+    import subprocess
+    from concurrent.futures import ThreadPoolExecutor
+    s = open(os.path.join(ICI, "..", "index.html"), encoding="utf-8").read(); L = re.findall(r'\{ name: "([^"]+)", style: "\w+", body: "(\w+)", color: "(#\w+)".*?vmax: ([\d.]+), accel: ([\d.]+), grip: ([\d.]+), turn: ([\d.]+), mass: ([\d.]+)', s)
+    e = {"__name__": "voitures", "__file__": os.path.join(ICI, "voitures_sapy.py")}; exec(source("voitures_sapy.py"), e); cles = {n: c for c, n in e["NOMS"].items()}; L = [x for x in L if x[0] in cles]
+    def une(x):
+        r = subprocess.run([sys.executable, os.path.abspath(__file__), "voiture:" + cles[x[0]]], capture_output=True, text=True); t = [l for l in r.stdout.splitlines() if l.startswith("FICHE ")]
+        if not t: raise RuntimeError(x[0] + "\n" + r.stderr[-1500:])
+        k, a = (1.22, 1.2) if x[1] in ("box", "pickup") else (1, 1); return {**json.loads(t[0][6:]), "couleur": x[2], "vmax": round(float(x[3]) * k / 610 * 70, 1), "accel": round(float(x[4]) * a / 474 * 52, 1), "adherence": float(x[5]), "braquage": float(x[6]), "masse": float(x[7])}
+    with ThreadPoolExecutor(4) as t: F = list(t.map(une, L))
+    json.dump(F, open(os.path.join(G, "donnees", "voitures.json"), "w"), indent=1, ensure_ascii=False)
+    for f in F: print(f["nom"], f["faces"], "faces", "%.2f m" % (f["boite"][4] - f["boite"][1]), "%d km/h" % (f["vmax"] * 3.6))
 
 # ------------------------------------------------------------------ kit : un fichier par modèle, couleurs dans les sommets, une surface par nature de matière
 NATURE = ["uni", "mur", "feuille", "vitre", "tole", "masse"]
@@ -161,5 +173,5 @@ def textures():
     png("bruit", g.random((256, 256, 4))); print("textures ok")
 
 if __name__ == "__main__":
-    F = dict(textures=textures, voiture=voiture, kit=kit, quartier=quartier, sons=sons)
-    for k in sys.argv[1:] or F: F[k]()
+    F = dict(textures=textures, voitures=voitures, kit=kit, quartier=quartier, sons=sons)
+    for k in sys.argv[1:] or F: voiture(k[8:]) if k.startswith("voiture:") else F[k]()
