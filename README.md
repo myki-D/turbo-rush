@@ -5,3 +5,5 @@ Jeu de course en navigateur, pensé pour le téléphone : 1 à 4 joueurs sur le 
 **Jouer :** https://myki-d.github.io/turbo-rush/
 
 Tout le jeu tient dans `index.html` (HTML + JavaScript, aucune installation).
+
+**Trois modes :** Histoire (7 chapitres), Course libre et Balade (conduite libre : tout le quartier est ouvert, sans tours ni chrono).
