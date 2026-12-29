@@ -107,14 +107,14 @@ details p { margin: 6px 0; color: var(--muted); font-size: .88rem; line-height: 
 @keyframes ctaPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(232,120,78,.55); } 50% { box-shadow: 0 0 0 10px rgba(232,120,78,0); } }
 @media (prefers-reduced-motion: reduce) { .cta-btn { animation: none; } }
 /* téléphone en paysage : classement à gauche, invitation SAPY à droite, tout visible sans défiler */
-body.land #results .result { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); grid-template-areas: "t c" "w c" "r c" "b c"; align-items: start; max-width: none; }
+body.land #results .result { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); grid-template-areas: "t c" "w c" "b c" "r c"; align-items: start; max-width: none; }
   body.land #results h2 { grid-area: t; font-size: 1.8rem; } body.land #results .rank { grid-area: r; } body.land #results .row2 { grid-area: b; } body.land #results .cta { grid-area: c; } body.land #results .reward { grid-area: w; padding: 10px 12px; gap: 6px; } body.land .rstars { font-size: 1.5rem; }
-  body.land #results .rank div { padding: 5px 10px; } body.land #results .row2 button { padding: 10px; font-size: .9rem; }
+  body.land #results .rank div { padding: 5px 10px; } body.land #results .row2 button { flex: 1 1 auto; padding: 10px 12px; font-size: .85rem; letter-spacing: .05em; }
   body.land #results .cta { padding: 14px; gap: 8px; } body.land #results .cta h3 { font-size: 1.35rem; } body.land #results .cta-btn, body.land #results .cta-map { min-height: 46px; flex-basis: 100%; }
 
 .rank div { display: grid; grid-template-columns: 2.2em 14px 1fr auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 14px; background: var(--panel-2); font-variant-numeric: tabular-nums; }
 .rank div.me { outline: 2px solid var(--amber); }
-.rank .dot { width: 14px; height: 14px; border-radius: 50%; }
+.rank .dot { width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(255,255,255,.45); }
 .row2 { display: flex; gap: 10px; flex-wrap: wrap; }
 .row2 button { flex: 1 1 140px; }
 .ghost { font-family: var(--display); font-weight: 700; font-size: .95rem; letter-spacing: .12em; text-transform: uppercase; padding: 13px; border-radius: 999px; border: 1px solid var(--line-2); background: transparent; }
@@ -378,6 +378,7 @@ details[open] summary::after { transform: rotate(45deg); }
 .dnav { display: flex; gap: 10px; justify-content: flex-end; } .dnav .go { padding: 12px 26px; font-size: 1rem; } .dnav .ghost { padding: 12px 18px; }
 body.land .sw { grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; gap: 10px 18px; } body.land .vshow { grid-row: 1; height: 150px; } body.land .vcard { grid-column: 2; grid-row: 1; align-self: center; } body.land .dlg { grid-column: 1 / -1; }
 body.land .vname { font-size: 2.2rem; }
+body.land .dnav { position: absolute; top: 10px; right: 14px; } body.land .dnav .go, body.land .dnav .ghost { padding: 9px 18px; font-size: .9rem; } body.land .who { min-height: 40px; }
 /* récompense en fin de chapitre */
 .reward { display: grid; gap: 10px; padding: 14px; border-radius: 20px; background: linear-gradient(160deg, rgba(255,210,122,.12), rgba(255,255,255,.03)); box-shadow: inset 0 0 0 1px rgba(255,210,122,.35); }
 .rstars { display: flex; gap: 8px; font-size: 2rem; } .rstars span { color: rgba(255,255,255,.15); transform: scale(.4); opacity: 0; animation: starIn .6s var(--ease-spring) forwards; }
@@ -482,13 +483,13 @@ body.land #menu h1 { font-size: 2.6rem; } body.land #menu .wrap { padding-bottom
     <div class="box rise" style="--d:4">
       <details>
         <summary>Comment jouer</summary>
-        <p><b>Joystick</b> : pose ton pouce n'importe où dans ta partie d'écran, un joystick apparaît. Pousse-le dans la direction où tu veux aller. Relâche pour freiner.</p>
+        <p><b>Joystick</b> : pose ton pouce n'importe où dans ta partie d'écran, un joystick apparaît. Pousse-le dans la direction où tu veux aller. Relâche pour freiner. Coincé contre un mur ? La voiture est remise sur la piste toute seule.</p>
         <p><b>Touches ◀ ▶</b> ou <b>Volant</b> : à gauche, tu tournes avec les deux touches ou en faisant pivoter le volant. À droite, la grande pédale accélère et la petite freine. Frein et accélérateur ensemble dans un virage : dérapage !</p>
         <p>Le bouton rond de ta zone lance ton objet.</p>
         <p>Roule sur les cubes « ? » pour gagner un objet. Plus tu es loin dans le classement, meilleurs sont les objets. Les pièces augmentent ta vitesse max (10 au maximum) et tu en perds 3 quand tu te fais toucher. Évite les flaques d'huile et les herses posées sur la piste. Les flèches jaunes au sol donnent un turbo.</p>
         <p><b>Sur ordinateur, seul :</b> ZQSD ou les flèches pour conduire, Espace frein à main (dérapage), Maj nitro, en plein saut : gauche/droite pour guider la voiture et deux appuis rapides sur le frein pour un 360°, E ou Entrée pour l'objet, C pour changer de caméra, R pour revenir sur la piste, Échap pour la pause.</p>
         <p><b>À deux sur un ordinateur :</b> J1 joue avec ZQSD (Espace dérapage, Maj gauche nitro, E objet, C caméra) et J2 avec les flèches (Ctrl droit dérapage, Maj droite nitro, Entrée objet, Fin caméra).</p>
-        <p><b>Nitro :</b> la jauge bleue se remplit en roulant et surtout en dérapant. Sur écran tactile, touche le bouton N2O (en solo) ; touche la minicarte pour changer de caméra.</p>
+        <p><b>Nitro :</b> la jauge bleue se remplit en roulant et surtout en dérapant. Sur écran tactile, touche le bouton N2O ; en solo, touche la minicarte pour changer de caméra.</p>
       </details>
       <div class="items" id="itemList"></div>
     </div>
@@ -823,25 +824,29 @@ class World {
     this.cps = [0, N >> 2, N >> 1, (3 * N) >> 2];
     this.lamps = [];
     this.buildFeats();
-    this.boosts = [0.17, 0.62].map(f => Math.floor(N * f));
+    // les tremplins et ravins occupent une partie de la piste : chaque groupe d'objets glisse vers la place libre la plus proche
+    const taken = this.busy.slice();
+    const spot = (f, len) => { // premier indice d'un emplacement libre de `len` points autour de la fraction f du tour, -1 si aucun
+      const i = Math.floor(N * f), ok = a => { for (let k = -4; k < len + 4; k++) if (taken[((a + k) % N + N) % N]) return false; return true; };
+      for (let d = 0; d < N / 2; d++) for (const a of [i + d, i - d]) if (a >= 12 && a + len < N - 12 && ok(a)) { for (let k = 0; k < len; k++) taken[a + k] = 1; return a; }
+      return -1;
+    };
+    const boxAt = [0.3, 0.55, 0.86].map(f => spot(f, 3)).filter(i => i >= 0); // les cubes surprise d'abord : ils sont indispensables
+    this.boosts = [0.17, 0.62].map(f => spot(f, 12)).filter(i => i >= 0);
     this.boxes = []; this.coins = []; this.traps = []; this.n2o = [];
     for (const f of [0.05, 0.2, 0.38, 0.52, 0.66, 0.8, 0.92]) { // bouteilles de N2O par trois
-      const i = Math.floor(N * f), off = rnd(-70, 70);
-      for (let k = 0; k < 3; k++) this.n2o.push(this.at(i + k * 5, off, { t: 0 }));
+      const i = spot(f, 11), off = rnd(-70, 70);
+      if (i >= 0) for (let k = 0; k < 3; k++) this.n2o.push(this.at(i + k * 5, off, { t: 0 }));
     }
-    for (const f of [0.3, 0.55, 0.86]) {
-      const i = Math.floor(N * f);
-      for (const off of [-75, -25, 25, 75]) this.boxes.push(this.at(i, off, { t: 0 }));
-    }
+    for (const i of boxAt) for (const off of [-75, -25, 25, 75]) this.boxes.push(this.at(i + 1, off, { t: 0 }));
     for (const f of [0.1, 0.42, 0.72, 0.95]) {
-      const i = Math.floor(N * f), off = rnd(-50, 50);
-      for (let k = 0; k < 5; k++) this.coins.push(this.at(i + k * 5, off, { t: 0 }));
+      const i = spot(f, 21), off = rnd(-50, 50);
+      if (i >= 0) for (let k = 0; k < 5; k++) this.coins.push(this.at(i + k * 5, off, { t: 0 }));
     }
     const trapAt = [[0.24, "huile"], [0.36, "herse"], [0.48, "herse"], [0.58, "huile"], [0.67, "huile"], [0.79, "herse"], [0.9, "huile"]];
     for (const [f, type] of trapAt) this.traps.push(this.at(Math.floor(N * f), rnd(-75, 75), { type }));
-    // rien sur les tremplins ni au-dessus du vide ; une plaque turbo avant chaque grand saut
-    const freeAt = o => !this.busy[o.i];
-    this.boxes = this.boxes.filter(freeAt); this.coins = this.coins.filter(freeAt); this.traps = this.traps.filter(freeAt); this.n2o = this.n2o.filter(freeAt);
+    // aucun piège sur les tremplins, au-dessus du vide ni sur un autre objet ; une plaque turbo avant chaque grand saut
+    this.traps = this.traps.filter(o => !taken[o.i]);
     for (const f of this.feats) if (f.t === "saut") this.boosts.push((f.i0 - 18 + N) % N);
     // lampadaires le long de la piste (nuit)
     if (theme.night) for (let i = 0, n = 0; i < N; i += 26, n++) {
@@ -1370,7 +1375,7 @@ function resize() {
   if (ROT) { stageEl.style.width = H + "px"; stageEl.style.height = W + "px"; stageEl.style.transform = `translateX(${W}px) rotate(90deg)`; }
   else { stageEl.style.width = stageEl.style.height = stageEl.style.transform = ""; }
   VW = ROT ? H : W; VH = ROT ? W : H;
-  document.body.classList.toggle("land", VW >= 700 && VH <= 560);
+  document.body.classList.toggle("land", VW >= 540 && VH <= 560 && VW > VH);
   cv.width = Math.round(VW * DPR); cv.height = Math.round(VH * DPR);
   if (R3) { R3.setPixelRatio(Math.min(quality.r3, window.devicePixelRatio || 1)); R3.setSize(VW, VH, false); }
   if (game) game.layout();
@@ -1593,7 +1598,7 @@ class Game {
       const lt = this.time - car.lapStart; car.lapStart = this.time;
       if (car.bestLap == null || lt < car.bestLap) car.bestLap = lt;
       if (car.lap >= this.o.laps && !car.finished) {
-        car.finished = true; car.ftime = this.time; if (car.pi >= 0) this.cheerT = 3;
+        car.finished = true; car.ftime = this.time; if (car.pi >= 0) car.nitroOn = false; if (car.pi >= 0) this.cheerT = 3;
         if (car.pi >= 0) { SFX.go(); car.ai = new AI(0.85, 0); this.burst(car.x, car.y, 60, "#ffffff", 400, "confetti"); }
       } else if (car.pi >= 0) { SFX.lap(); car.banner = { txt: car.lap === this.o.laps - 1 ? "DERNIER TOUR !" : `TOUR ${car.lap + 1}/${this.o.laps}`, t: 1.8 }; }
     }
@@ -1619,7 +1624,13 @@ class Game {
       for (const car of this.cars) {
         if (car.roll > 0) car.roll -= dt;
         if (car.wreck > 0) { car.wreck -= dt; if (Math.random() < 0.5) this.parts.push({ kind: "smoke", x: car.x + rnd(-10, 10), y: car.y + rnd(-10, 10), vx: rnd(-20, 20), vy: rnd(-20, 20), life: 0.9, max: 0.9, size: 8, grow: 30, color: "#3a3532" }); if (car.wreck <= 0) car.wreck = 0; }
-        if (car.ai) car.ai.control(car, this, dt); else readInput(car, this);
+        if (car.ai) car.ai.control(car, this, dt); else {
+          readInput(car, this);
+          // coincé contre un mur en accélérant : remis sur la piste (il n'y a pas de touche R sur un téléphone)
+          const stuck = car.throttle > 0.5 && car.speed < 45 && !car.air && car.spin <= 0 && Math.abs(car.lat || 0) > R + GRASS - car.rad - 25;
+          car.stuckT = stuck ? (car.stuckT || 0) + dt : 0;
+          if (car.stuckT > 1.5) { car.stuckT = 0; this.rescue(car); }
+        }
         car.update(dt, this);
         this.progressOf(car);
         this.effects(car, dt);
@@ -1928,6 +1939,9 @@ class Game {
     ctx.save(); ctx.translate(v.x, v.y);
     if (this.r3) this.drawSpeedLines(v, car, pi);
     ctx.textBaseline = "top"; ctx.textAlign = "left";
+    // le bouton pause est au milieu en haut : la vue juste à sa droite décale ses compteurs pour ne pas passer dessous
+    const lx = v.y === 0 && Math.abs(v.x - VW / 2) < 2 ? 22 : 0;
+    ctx.save(); ctx.translate(lx, 0);
     // place et tour
     ctx.fillStyle = "rgba(10,8,22,.62)"; rr(ctx, 8, 8, 128 * s, 62 * s, 10); ctx.fill();
     ctx.fillStyle = col; ctx.fillRect(8, 8, 5, 62 * s);
@@ -1939,6 +1953,7 @@ class Game {
     ctx.fillStyle = "rgba(10,8,22,.62)"; rr(ctx, 8, 76 * s, 78 * s, 28 * s, 8); ctx.fill();
     ctx.fillStyle = "#ffd23c"; ctx.beginPath(); ctx.arc(8 + 16 * s, 90 * s, 8 * s, 0, 7); ctx.fill();
     ctx.fillStyle = "#F5F3EF"; ctx.font = `700 ${16 * s}px 'Plus Jakarta Sans', sans-serif`; ctx.fillText(`× ${car.coins}`, 8 + 30 * s, 81 * s);
+    ctx.restore();
     if (this.r3) { // compteur de vitesse (en haut quand les pédales occupent le bas de l'écran)
       ctx.save(); if (ctrlMode() !== "joy") ctx.translate(0, -(v.h - 22 * s) + 50 * s + (v.y === 0 && v.x < VW / 2 - 40 && v.x + v.w > VW / 2 + 40 ? 30 : 0));
       ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
@@ -1948,8 +1963,8 @@ class Game {
       const rp = clamp((car.rpm - 0.25) / 0.79, 0, 1), bw = pw - 20 * s;
       ctx.fillStyle = "rgba(255,255,255,.12)"; rr(ctx, px0 + 10 * s, v.h - 50 * s, bw, 4 * s, 2); ctx.fill();
       ctx.fillStyle = rp > 0.88 ? "#FF8A73" : rp > 0.65 ? "#E8784E" : "#6FAEE6"; rr(ctx, px0 + 10 * s, v.h - 50 * s, Math.max(2, bw * rp), 4 * s, 2); ctx.fill();
-      ctx.font = `800 ${22 * s}px 'Plus Jakarta Sans', Impact, sans-serif`; ctx.fillStyle = "#E8784E"; ctx.fillText(car.speed < 5 && car.throttle <= 0 ? "N" : car.gear < 0 || (car.brake && car.speed < 40 && (car.vx * Math.cos(car.a) + car.vy * Math.sin(car.a)) < 0) ? "R" : String(car.gear + 1), px0 + 22 * s, v.h - 16 * s);
-      ctx.font = `700 ${9 * s}px 'Plus Jakarta Sans', sans-serif`; ctx.fillStyle = "rgba(245,243,239,.6)"; ctx.fillText("RAPPORT", px0 + 22 * s, v.h - 6 * s);
+      ctx.font = `800 ${22 * s}px 'Plus Jakarta Sans', Impact, sans-serif`; ctx.fillStyle = "#E8784E"; ctx.fillText(car.speed < 5 && car.throttle <= 0 ? "N" : car.gear < 0 || (car.brake && car.speed < 40 && (car.vx * Math.cos(car.a) + car.vy * Math.sin(car.a)) < 0) ? "R" : String(car.gear + 1), px0 + 30 * s, v.h - 16 * s);
+      ctx.font = `700 ${9 * s}px 'Plus Jakarta Sans', sans-serif`; ctx.fillStyle = "rgba(245,243,239,.6)"; ctx.fillText("RAPPORT", px0 + 30 * s, v.h - 6 * s);
       ctx.font = `800 ${30 * s}px 'Plus Jakarta Sans', Impact, sans-serif`; ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillText(Math.round(car.speed * 0.4), v.w / 2 + 16 * s + 2, v.h - 18 * s + 2);
       ctx.fillStyle = car.boost > 0 || car.star > 0 ? "#E8784E" : "#F5F3EF"; ctx.fillText(Math.round(car.speed * 0.4), v.w / 2 + 16 * s, v.h - 18 * s);
       ctx.font = `700 ${11 * s}px 'Plus Jakarta Sans', sans-serif`; ctx.fillText("km/h", v.w / 2 + 16 * s, v.h - 5 * s);
@@ -1961,7 +1976,7 @@ class Game {
     this.drawMini(v.w - mini.width * ms - 8 - inset, 8, ms);
     (this.miniRect || (this.miniRect = []))[pi] = { x: v.x + v.w - mini.width * ms - 8 - inset, y: v.y + 8, w: mini.width * ms, h: mini.height * ms };
     // jauge de nitro
-    { const nw = 110 * s, nx = 8, ny = 110 * s;
+    { const nw = 110 * s, nx = 8 + lx, ny = 110 * s;
       ctx.fillStyle = "rgba(10,8,22,.62)"; rr(ctx, nx, ny, nw + 36 * s, 20 * s, 8); ctx.fill();
       ctx.fillStyle = "#2f8cff"; if (car.nitroOn && car.nitro > 0) ctx.fillStyle = Math.floor(this.t * 12) % 2 ? "#bfe9ff" : "#2f8cff";
       rr(ctx, nx + 34 * s, ny + 5 * s, Math.max(2, nw * car.nitro - 4), 10 * s, 4); ctx.fill();
@@ -1987,7 +2002,7 @@ class Game {
         ctx.font = `700 12px 'Plus Jakarta Sans', sans-serif`; ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.fillText("pouce ici", 70, v.h - 70);
       }
     }
-    if (touchMode && this.humans.length === 1 && this.phase !== "done") {
+    if (touchMode && this.phase !== "done") {
       const nb = nitroBtn(v), on = nitroTouch.has(pi);
       // bouton de cristal bleu : anneau de charge autour, reflet en haut
       const bx = nb.x - v.x, by = nb.y - v.y, ready = car.nitro > 0.15;
@@ -2986,8 +3001,14 @@ const pads = [0, 1, 2, 3].map(() => ({ L: false, R: false, gas: false, brake: fa
 const padPtr = new Map(); // doigt -> { pi, role, a0, w0 }
 const nitroTouch = new Map(), nitroPtr = new Map(); // pilote -> doigt sur le bouton N2O
 // bouton N2O : à gauche, juste au-dessus de la direction (le pouce droit reste sur les pédales)
+// à plusieurs au joystick, il est à côté du bouton d'objet : la gauche reste libre pour le pouce
 function nitroBtn(v) {
-  const r = clamp(Math.min(v.w, v.h) * 0.095, 28, 40), m = 14 * clamp(Math.min(v.w, v.h) / 380, 0.62, 1.15) + 4;
+  const r = clamp(Math.min(v.w, v.h) * 0.095, 28, 40);
+  if (game && game.humans.length > 1 && ctrlMode() === "joy") {
+    const b = itemBtn(v);
+    return v.h > 280 ? { x: b.x, y: b.y - b.r - r - 16, r } : { x: b.x - b.r - r - 14, y: b.y + b.r - r, r };
+  }
+  const m = 14 * clamp(Math.min(v.w, v.h) / 380, 0.62, 1.15) + 4;
   let top;
   if (ctrlMode() === "btn") top = padLayout(v).left.y;
   else if (ctrlMode() === "wheel") { const P = padLayout(v); top = P.wheel.y - P.wheel.r; }
@@ -3032,9 +3053,9 @@ cv.addEventListener("pointerdown", e => {
   const v = game.views[pi], b = itemBtn(v);
   e.preventDefault();
   if (Math.hypot(X - b.x, Y - b.y) < b.r + 14) { game.useItem(game.humans[pi]); return; }
+  const nb = nitroBtn(v);
+  if (Math.hypot(X - nb.x, Y - nb.y) < nb.r + 10) { nitroTouch.set(pi, e.pointerId); nitroPtr.set(e.pointerId, pi); return; }
   if (game.humans.length === 1) {
-    const nb = nitroBtn(v);
-    if (Math.hypot(X - nb.x, Y - nb.y) < nb.r + 10) { nitroTouch.set(pi, e.pointerId); nitroPtr.set(e.pointerId, pi); return; }
     const mm = game.miniRect && game.miniRect[pi];
     if (mm && X > mm.x && X < mm.x + mm.w && Y > mm.y && Y < mm.y + mm.h) { game.nextCam(pi); return; }
   }
@@ -3082,8 +3103,9 @@ const keyOn = list => list.some(k => keys[k]);
 addEventListener("keydown", e => {
   if (game && game.phase !== "done" && /^(Arrow|Space)/.test(e.code)) e.preventDefault(); // la page ne défile pas
   const first = !keys[e.code]; keys[e.code] = true;
-  if (!game || game.phase !== "race" || !first) return;
+  if (!game || game.phase === "done" || !first) return;
   if (e.code === "Escape" || e.code === "KeyP") { togglePause(!game.paused); return; }
+  if (game.phase !== "race" || game.paused) return;
   game.humans.forEach((car, pi) => {
     const km = keyMap(pi, game.humans.length); if (!km) return;
     if (km.item.includes(e.code)) game.useItem(car);
@@ -3092,6 +3114,7 @@ addEventListener("keydown", e => {
   });
 });
 addEventListener("keyup", e => { keys[e.code] = false; });
+addEventListener("blur", () => { for (const k in keys) keys[k] = false; }); // fenêtre quittée : aucune touche ne reste enfoncée
 
 function readInput(car, g) {
   const st = sticks[car.pi];
@@ -3132,7 +3155,6 @@ function readInput(car, g) {
     car.throttle = up ? Math.min(1, car.throttle + 0.12) : 0; car.brake = down;
     car.drift = keyOn(km.hand) && car.speed > 120;
     if (car.drift && !up) car.brake = true;
-    car.nitroOn = keyOn(km.nitro) && car.nitro > 0.02;
   } else { car.throttle = 0; car.brake = false; car.steer = 0; }
 }
 
