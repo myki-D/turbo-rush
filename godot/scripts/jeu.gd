@@ -1,5 +1,5 @@
 extends Node3D
-## Lomé Driving, prototype Godot : une voiture, un quartier, trois heures du jour, trois qualités d'image.
+## Lomé Driving : onze voitures, la ville de Lomé, trois heures du jour, trois qualités d'image.
 const HEURES := {
 	"Jour": {soleil = Vector3(-46, 128, 0), force = 1.55, couleur = Color("#fff3df"), haut = Color("#2f6fb8"), bas = Color("#bcd2e2"), halo = Color("#ffe9c9"), ciel = 1.0, ambiant = 1.0, brume = Color("#c3d2dc"), nuit = 0.0},
 	"Soir": {soleil = Vector3(-11, 118, 0), force = 1.5, couleur = Color("#ffb070"), haut = Color("#3a5a94"), bas = Color("#f0b88c"), halo = Color("#ff8a3c"), ciel = 0.85, ambiant = 0.9, brume = Color("#e0a57c"), nuit = 0.55},
@@ -20,13 +20,19 @@ var qualite := 1
 var _cle := "t2"
 var _couleur := ""
 var _lampes: Array[OmniLight3D] = []
-var _poteaux := PackedVector3Array()
+var vie: Vie
+var conduite := "Facile"
+var fleches := false
+var son := true
+var web := OS.has_feature("web")
+var _retours: Array = [] # rappels du navigateur, à garder en mémoire
+var _plouf := 0.0
 @onready var quartier: Quartier = $Quartier
 
 func _ready() -> void:
-	var mobile := OS.has_feature("mobile"); qualite = 0 if mobile else 1
+	qualite = 0 if doigts() else 1
 	var f := ConfigFile.new()
-	if f.load(REGLAGES) == OK: qualite = clampi(f.get_value("image", "qualite", qualite), 0, 2); heure = f.get_value("image", "heure", heure); _cle = f.get_value("voiture", "cle", _cle); _couleur = f.get_value("voiture", "couleur", _couleur)
+	if f.load(REGLAGES) == OK: qualite = clampi(f.get_value("image", "qualite", qualite), 0, 2); heure = f.get_value("image", "heure", heure); _cle = f.get_value("voiture", "cle", _cle); _couleur = f.get_value("voiture", "couleur", _couleur); conduite = f.get_value("jeu", "conduite", conduite); fleches = f.get_value("jeu", "fleches", fleches); son = f.get_value("jeu", "son", son)
 	if not HEURES.has(heure): heure = "Jour"
 	var w := WorldEnvironment.new(); w.environment = env; add_child(w); add_child(soleil)
 	ciel = ShaderMaterial.new(); ciel.shader = load("res://shaders/ciel.gdshader"); ciel.set_shader_parameter("grain", load("res://textures/bruit.png"))
@@ -34,11 +40,12 @@ func _ready() -> void:
 	env.background_mode = Environment.BG_SKY; env.sky = sk; env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.adjustment_enabled = true; env.adjustment_contrast = 1.08; env.adjustment_saturation = 1.18
 	sonde.size = Vector3(260, 90, 260); sonde.origin_offset = Vector3(0, 1.4, 0); sonde.max_distance = 420; sonde.cull_mask = 1; sonde.enable_shadows = false; sonde.update_mode = ReflectionProbe.UPDATE_ONCE; sonde.blend_distance = 20; add_child(sonde)
-	voiture = Voiture.new(); voiture.quartier = quartier; add_child(voiture); voiture.changer(_cle, _couleur); voiture.placer(Transform3D(Basis(Vector3.UP, quartier.angle_depart), quartier.depart + Vector3.UP * 0.05))
+	voiture = Voiture.new(); voiture.quartier = quartier; voiture.conduite = conduite; add_child(voiture); voiture.changer(_cle, _couleur); _telecharger(_cle); voiture.placer(Transform3D(Basis(Vector3.UP, quartier.angle_depart), quartier.depart + Vector3.UP * 0.05))
 	camera = CameraSuiveuse.new(); camera.voiture = voiture; add_child(camera); camera.make_current(); voiture.choc.connect(func(x: float) -> void: camera.secouer(x))
-	for n: Node3D in quartier.get_node("Plantes").get_children():
-		if n.name.begins_with("lampadaire"): _poteaux.append(n.position + n.basis.z * 1.3 + Vector3.UP * 7.0)
+	vie = Vie.new(); vie.voiture = voiture; vie.quartier = quartier; add_child(vie); voiture.contact.connect(vie.heurter); vie.klaxon.connect(_klaxon_rue)
+	AudioServer.set_bus_mute(0, not son)
 	for i in 6: var l := OmniLight3D.new(); l.omni_range = 19; l.light_color = Color("#ffc98a"); l.light_energy = 16; l.omni_attenuation = 1.3; l.visible = false; add_child(l); _lampes.append(l)
+	_ambiance()
 	hud = Hud.new(); hud.jeu = self; var c := CanvasLayer.new(); c.add_child(hud); add_child(c)
 	appliquer()
 	if "essai" in OS.get_cmdline_user_args() and ResourceLoader.exists("res://essais/essai.gd"): var e: Node = load("res://essais/essai.gd").new(); e.jeu = self; add_child(e)
@@ -60,33 +67,52 @@ func appliquer() -> void:
 	env.volumetric_fog_enabled = plein and qualite > 0; env.volumetric_fog_density = 0.0045 if heure == "Soir" else 0.0022; env.volumetric_fog_albedo = h.brume.lightened(0.4); env.volumetric_fog_length = 180; env.volumetric_fog_anisotropy = 0.7; env.volumetric_fog_ambient_inject = 0.15; env.volumetric_fog_sky_affect = 0.25
 	if rd == "gl_compatibility": # vieux téléphones : lumière ambiante simple, sans sonde de reflets
 		sonde.visible = false; env.sky.process_mode = Sky.PROCESS_MODE_QUALITY; env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = h.haut.lerp(h.bas, 0.75); env.ambient_light_energy = [0.55, 0.5, 0.9][HEURES.keys().find(heure)]
-	Matieres.nuit(h.nuit); Matieres.shader("sol").set_shader_parameter("pas", [0, 16, 32][qualite] if not OS.has_feature("mobile") else [0, 8, 16][qualite])
-	quartier.portee([0.45, 1.0, 1.4][qualite])
+	Matieres.nuit(h.nuit); Matieres.shader("sol").set_shader_parameter("pas", [0, 16, 32][qualite] if not (web or doigts()) else [0, 0, 12][qualite])
+	quartier.portee([0.5, 1.0, 1.4][qualite]); var peu := 0.6 if web or doigts() else 1.0; vie.nombre(int([14, 26, 34][qualite] * peu), int([46, 100, 140][qualite] * peu)); Matieres.shader("feuillage").set_shader_parameter("nuit", h.nuit)
 	voiture.phares(heure != "Jour")
 	for l in _lampes: l.visible = heure != "Jour"
-	get_viewport().scaling_3d_scale = [0.75, 1.0, 1.0][qualite] if OS.has_feature("mobile") else 1.0
+	get_viewport().scaling_3d_scale = [0.7, 0.9, 1.0][qualite] if doigts() else 1.0
 	get_viewport().msaa_3d = Viewport.MSAA_2X if qualite < 2 else Viewport.MSAA_4X
 	sonde.enable_shadows = qualite == 2; sonde.update_mode = ReflectionProbe.UPDATE_ALWAYS if qualite == 2 else ReflectionProbe.UPDATE_ONCE
 	sauver()
 
 func sauver() -> void:
-	var f := ConfigFile.new(); f.set_value("image", "qualite", qualite); f.set_value("image", "heure", heure); f.set_value("voiture", "cle", _cle); f.set_value("voiture", "couleur", _couleur); f.save(REGLAGES)
+	var f := ConfigFile.new(); f.set_value("image", "qualite", qualite); f.set_value("image", "heure", heure); f.set_value("jeu", "conduite", conduite); f.set_value("jeu", "fleches", fleches); f.set_value("jeu", "son", son); f.set_value("voiture", "cle", _cle); f.set_value("voiture", "couleur", _couleur); f.save(REGLAGES)
 
-func choisir(cle: String, couleur := "") -> void: _cle = cle; _couleur = couleur; voiture.changer(cle, couleur); hud.marquer(); sauver()
+func choisir(cle: String, couleur := "") -> void: _cle = cle; _couleur = couleur; voiture.changer(cle, couleur); hud.marquer(); sauver(); _telecharger(cle)
 func voisine(pas: int) -> void:
 	var l := Voiture.fiches(); var i := 0
 	for k in l.size(): if l[k].cle == _cle: i = k
 	choisir(l[posmod(i + pas, l.size())].cle); hud.ouvrir_choix(true)
+
+## Écran tactile : téléphone ou tablette, dans l'application comme dans le navigateur.
+static func doigts() -> bool: return OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+
+## Dans le navigateur, les autres voitures sont téléchargées quand on les choisit.
+func _telecharger(cle: String) -> void:
+	if not web or Voiture.presente(cle): return
+	var ok := JavaScriptBridge.create_callback(func(a: Array) -> void:
+		var d := JavaScriptBridge.js_buffer_to_packed_byte_array(a[0]); var ch := "user://%s.pck" % cle; var f := FileAccess.open(ch, FileAccess.WRITE); if f == null: return
+		f.store_buffer(d); f.close(); if ProjectSettings.load_resource_pack(ch) and voiture.fiche.cle == cle: voiture.changer(cle, _couleur))
+	_retours.append(ok); JavaScriptBridge.get_interface("window").chargerVoiture(cle, ok)
+
+var _rue: AudioStreamPlayer3D
+func _klaxon_rue(ou: Vector3) -> void: if not _rue.playing: _rue.global_position = ou; _rue.pitch_scale = randf_range(0.85, 1.25); _rue.play()
+func _ambiance() -> void:
+	_rue = AudioStreamPlayer3D.new(); _rue.stream = load("res://sons/klaxon.wav"); _rue.unit_size = 14; _rue.volume_db = -6; add_child(_rue)
+	var a := AudioStreamPlayer.new(); var w: AudioStreamWAV = load("res://sons/ville.wav").duplicate(); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_end = int(w.get_length() * w.mix_rate); a.stream = w; a.volume_db = -20; add_child(a); a.play()
 
 func _process(_dt: float) -> void:
 	var p := voiture.global_position; var but := (p / 12.0).round() * 12.0 if qualite < 2 else p
 	but.y = 0
 	if sonde.position.distance_to(but) > 0.01: sonde.position = but
 	if _lampes[0].visible and Engine.get_process_frames() % 12 == 0: # les six lampadaires les plus proches éclairent vraiment
-		var t := Array(_poteaux); var o := p - voiture.global_basis.z * 14; t.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.distance_squared_to(o) < b.distance_squared_to(o))
+		var t := Array(quartier.lampes); var o := p - voiture.global_basis.z * 14; t.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.distance_squared_to(o) < b.distance_squared_to(o))
 		for i in mini(_lampes.size(), t.size()): _lampes[i].position = t[i]
 
-func _physics_process(_dt: float) -> void:
+func _physics_process(dt: float) -> void:
+	_plouf = _plouf + dt if quartier.eau(voiture.global_position) < -1.5 else 0.0
+	if _plouf > 0: voiture.velocity *= 0.94; if _plouf > 0.9: remettre()
 	var c := hud.commandes()
 	voiture.volant = clampf(_touches(KEY_RIGHT) - _touches(KEY_LEFT) + _touches(KEY_D) - _touches(KEY_A) + _axe(JOY_AXIS_LEFT_X) + c.volant, -1, 1)
 	voiture.gaz = clampf(_touches(KEY_UP) + _touches(KEY_W) + maxf(0, _axe(JOY_AXIS_TRIGGER_RIGHT)) + c.gaz, 0, 1)
@@ -104,6 +130,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_R: remettre()
 			KEY_N: changer_heure()
 			KEY_G: changer_qualite()
+			KEY_K: voiture.klaxonner()
+			KEY_M: changer_son()
 			KEY_V: hud.ouvrir_choix(not hud.choix_ouvert())
 			KEY_PAGEDOWN: voisine(1)
 			KEY_PAGEUP: voisine(-1)
@@ -117,5 +145,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif e.button_index == JOY_BUTTON_START: hud.basculer_menu()
 
 func remettre() -> void: voiture.placer(quartier.retour(voiture.global_position, -voiture.global_basis.z)); camera._pret = false
+func changer_conduite() -> void: var k := Voiture.CONDUITES.keys(); conduite = k[(k.find(conduite) + 1) % k.size()]; voiture.regler(conduite); sauver()
+func changer_direction() -> void: fleches = not fleches; sauver()
+func changer_son() -> void: son = not son; AudioServer.set_bus_mute(0, not son); sauver()
 func changer_heure() -> void: var k := HEURES.keys(); heure = k[(k.find(heure) + 1) % k.size()]; appliquer()
 func changer_qualite() -> void: qualite = (qualite + 1) % 3; appliquer()

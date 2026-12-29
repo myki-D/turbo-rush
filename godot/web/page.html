@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Lomé Driving 3D</title>
+<meta name="claude:search" content="Jeu de conduite libre en 3D dans les rues de Lomé, au Togo, fait avec Godot. On choisit une voiture, on roule au clavier, à la manette ou au doigt, de jour, le soir ou la nuit. Balade en ville, dérapages, nitro, sauts. Open world car driving game, GTA-like free roam.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+html,body{margin:0;height:100%;background:#0d1420;color:#f6f1e8;overflow:hidden;touch-action:none;font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none}
+canvas{display:block;position:fixed;inset:0;width:100%;height:100%;outline:none;touch-action:none}
+#titre{position:fixed;inset:0;display:grid;align-content:center;justify-items:center;gap:18px;padding:20px;text-align:center;background:linear-gradient(#12315c 0,#d9794a 62%,#c4602f 63%,#7a3518 100%);transition:opacity .5s}
+#titre.fini{opacity:0;pointer-events:none}
+h1{margin:0;font-size:clamp(38px,9vw,76px);line-height:1;font-weight:800;letter-spacing:-.02em}
+p{margin:0;max-width:34em;color:#ffe9d6}
+#barre{width:min(340px,78vw);height:8px;border-radius:9px;background:#0003;overflow:hidden}
+#barre i{display:block;height:100%;width:0;background:#f7c948;transition:width .2s}
+button{font:700 20px/1 inherit;font-family:inherit;padding:17px 46px;border:0;border-radius:99px;background:#f7c948;color:#2a1608;cursor:pointer}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+button[hidden]{display:none}
+small{color:#ffe2cc;font-size:14px}
+#tourne{display:none;position:fixed;left:50%;bottom:26px;transform:translateX(-50%);white-space:nowrap;background:#0d1420d9;padding:9px 18px;border-radius:99px;font-size:15px;pointer-events:none}
+@media(orientation:portrait) and (pointer:coarse){#tourne{display:block}}
+</style>
+$GODOT_HEAD_INCLUDE
+</head>
+<body>
+<canvas id="canvas" tabindex="0">Ce navigateur ne peut pas afficher le jeu.</canvas>
+<div id="titre">
+<h1>Lomé Driving</h1>
+<p id="mot">Chargement de la ville…</p>
+<div id="barre"><i></i></div>
+<button id="go" hidden>Jouer</button>
+<small>Clavier : flèches, Maj nitro, Espace dérapage, C vue, V voitures, Échap menu.<br>Téléphone : commandes à l'écran.</small>
+</div>
+<div id="tourne">Tourne ton téléphone</div>
+<script>
+// Les deux gros fichiers sont servis compressés : on les décompresse au vol.
+const vrai=self.fetch.bind(self),TAILLES=$GODOT_CONFIG.fileSizes||{};
+self.fetch=(u,o)=>{
+  const n=String(u.url||u).split('?')[0].split('/').pop(),f={'index.wasm':['moteur.bin','application/wasm'],'index.pck':['ville.bin','application/octet-stream']}[n];
+  if(!f)return vrai(u,o);
+  return vrai(f[0]).then(r=>{if(!r.ok)throw Error(f[0]+' '+r.status);return new Response(r.body.pipeThrough(new DecompressionStream('gzip')),{headers:{'Content-Type':f[1]}})});
+};
+</script>
+<script src="$GODOT_URL"></script>
+<script>
+{
+const $=i=>document.getElementById(i),titre=$('titre'),mot=$('mot'),barre=$('barre').firstElementChild,go=$('go'),toile=$('canvas');
+const moteur=new Engine($GODOT_CONFIG),rate=e=>{console.error(e);mot.textContent='Le jeu n’a pas pu démarrer : '+(e&&e.message||e)};
+const manque=Engine.getMissingFeatures({threads:false});
+if(manque.length)rate(manque.join(', '));
+else moteur.startGame({onProgress:(a,t)=>{const s=t||Object.values(TAILLES).reduce((x,y)=>x+y,0);if(s)barre.style.width=Math.min(100,a/s*100)+'%';if(a>=s)mot.textContent='Construction de la ville…'}})
+  .then(()=>{mot.textContent='Balade libre, onze voitures, une ville.';$('barre').remove();go.hidden=false;go.focus()},rate);
+go.onclick=()=>{titre.classList.add('fini');toile.focus();
+  if(matchMedia('(pointer:coarse)').matches){const p=document.documentElement.requestFullscreen?.();p?.then(()=>screen.orientation?.lock?.('landscape').catch(()=>{})).catch(()=>{})}};
+addEventListener('pointerdown',()=>titre.classList.contains('fini')&&toile.focus());
+}
+</script>
+</body>
+</html>

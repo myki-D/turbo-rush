@@ -1,9 +1,17 @@
 class_name Voiture extends CharacterBody3D
 ## Conduite reprise du jeu web : boîte à six rapports, nitro, dérapage, sauts. Unités : mètres et secondes.
 signal choc(force: float)
+signal contact(corps: Object, normale: Vector3, force: float)
 
 const RAPPORTS := [0.2, 0.36, 0.53, 0.7, 0.86, 1.0]
 const PESANTEUR := 17.0
+## Trois façons de conduire. lacet : rotation maximale, lateral : tenue en virage, volant : rapidité, aide : garde la voiture dans la rue.
+const CONDUITES := {
+	"Facile": {vmax = 0.56, accel = 0.60, lacet = 1.55, lateral = 21.0, volant = 3.4, adherence = 1.6, aide = 1.0},
+	"Normale": {vmax = 0.78, accel = 0.8, lacet = 2.1, lateral = 32.0, volant = 4.2, adherence = 1.2, aide = 0.45},
+	"Sport": {vmax = 1.0, accel = 1.0, lacet = 9.0, lateral = 999.0, volant = 5.0, adherence = 1.0, aide = 0.0},
+}
+var conduite := "Facile": set = regler
 
 ## Fiche de la voiture en cours (donnees/voitures.json).
 var fiche := {}
@@ -51,6 +59,7 @@ var _peinture: ShaderMaterial
 var _stop: StandardMaterial3D
 var _phares: Array[SpotLight3D] = []
 var _fumees: Array[GPUParticles3D] = []
+var _etincelles := GPUParticles3D.new()
 var _traces: MultiMesh
 var _trace_n := 0
 var _trace_p: Array = [Vector3.INF, Vector3.INF]
@@ -67,6 +76,8 @@ static func fiches() -> Array:
 	if _fiches.is_empty(): _fiches = JSON.parse_string(FileAccess.get_file_as_string("res://donnees/voitures.json"))
 	return _fiches
 
+static func presente(cle: String) -> bool: return ResourceLoader.exists("res://modeles/voitures/%s.glb" % cle)
+
 static func trouver(cle: String) -> Dictionary:
 	for f: Dictionary in fiches():
 		if f.cle == cle: return f
@@ -75,7 +86,7 @@ static func trouver(cle: String) -> Dictionary:
 ## Change de voiture sans s'arrêter : modèle, gabarit et caractéristiques.
 func changer(cle: String, couleur := "") -> void:
 	fiche = trouver(cle)
-	vmax_base = fiche.vmax; accel = fiche.accel; adherence = fiche.adherence; braquage = fiche.braquage; rayon = fiche.rayon; ton = clampf(1.28 - 0.18 * fiche.masse, 0.85, 1.12); teinte = Color(couleur if couleur else fiche.couleur)
+	regler(conduite); braquage = fiche.braquage; rayon = fiche.rayon; ton = clampf(1.28 - 0.18 * fiche.masse, 0.85, 1.12); teinte = Color(couleur if couleur else fiche.couleur)
 	var b: Array = fiche.boite; var av := -float(b[4]); var ar := -float(b[1]); var e: float = fiche.essieu; var h: float = b[5]; var f := ConvexPolygonShape3D.new(); var p := PackedVector3Array()
 	for x in [-0.93, 0.93]: # avant et arrière relevés pour monter sur les tremplins
 		for q in [Vector2(-e - 0.2, 0), Vector2(e + 0.2, 0), Vector2(av, 0.45), Vector2(ar, 0.45), Vector2(av + 0.05, h * 0.6), Vector2(ar - 0.05, h * 0.6), Vector2(-0.6, h), Vector2(ar - 0.5, h)]: p.append(Vector3(x, q.y, q.x))
@@ -83,11 +94,15 @@ func changer(cle: String, couleur := "") -> void:
 	for i in 2: _phares[i].position.z = av + 0.05; _fumees[i].position.z = e + 0.1
 	_modele()
 
+func regler(c: String) -> void:
+	conduite = c if CONDUITES.has(c) else "Facile"; if fiche.is_empty(): return
+	var k: Dictionary = CONDUITES[conduite]; vmax_base = fiche.vmax * k.vmax; accel = fiche.accel * k.accel; adherence = fiche.adherence * k.adherence
+
 func _modele() -> void:
 	for n in _roues: remove_child(n); n.queue_free()
 	_roues.clear()
 	if _caisse: remove_child(_caisse); _caisse.queue_free()
-	var scene: Node3D = load("res://modeles/voitures/%s.glb" % fiche.cle).instantiate()
+	var scene: Node3D = load("res://modeles/voitures/%s.glb" % (fiche.cle if presente(fiche.cle) else "t2")).instantiate()
 	_caisse = Node3D.new(); _caisse.name = "Caisse"; add_child(_caisse)
 	_peinture = Matieres.shader("peinture").duplicate(); peindre(teinte)
 	var vernis := func(c: Color, r := 0.12, m := 0.1) -> StandardMaterial3D:
@@ -124,6 +139,9 @@ func _effets() -> void:
 		var cs := Curve.new(); cs.add_point(Vector2(0, 0.35)); cs.add_point(Vector2(1, 1)); cs.max_value = 2.6; cs.set_point_value(1, 2.6); var ct := CurveTexture.new(); ct.curve = cs; m.scale_curve = ct
 		var ga := Gradient.new(); ga.set_color(0, Color(1, 1, 1, 0.75)); ga.set_color(1, Color(1, 1, 1, 0)); var gt := GradientTexture1D.new(); gt.gradient = ga; m.color_ramp = gt
 		g.process_material = m; g.draw_pass_1 = q; g.amount = 48; g.lifetime = 1.3; g.local_coords = false; g.emitting = false; g.position = Vector3(x, 0.25, 1.5); g.visibility_aabb = AABB(Vector3(-20, -5, -20), Vector3(40, 20, 40)); g.layers = 2; add_child(g); _fumees.append(g)
+	var em := ParticleProcessMaterial.new(); em.direction = Vector3(0, 1, 0); em.spread = 75; em.initial_velocity_min = 2.5; em.initial_velocity_max = 8.0; em.gravity = Vector3(0, -14, 0); em.scale_min = 0.5; em.scale_max = 1.2; var eg := Gradient.new(); eg.set_color(0, Color(1.0, 0.85, 0.5)); eg.set_color(1, Color(1.0, 0.25, 0.05, 0.0)); var et := GradientTexture1D.new(); et.gradient = eg; em.color_ramp = et
+	var eq := QuadMesh.new(); eq.size = Vector2(0.03, 0.16); var es := StandardMaterial3D.new(); es.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; es.vertex_color_use_as_albedo = true; es.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; es.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; es.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; es.albedo_color = Color(3, 2.4, 1.6); eq.material = es
+	_etincelles.process_material = em; _etincelles.draw_pass_1 = eq; _etincelles.amount = 40; _etincelles.lifetime = 0.55; _etincelles.one_shot = true; _etincelles.explosiveness = 0.95; _etincelles.emitting = false; _etincelles.top_level = true; _etincelles.layers = 2; _etincelles.visibility_aabb = AABB(Vector3(-8, -4, -8), Vector3(16, 12, 16)); add_child(_etincelles)
 	_traces = MultiMesh.new(); _traces.transform_format = MultiMesh.TRANSFORM_3D; var pm := PlaneMesh.new(); pm.size = Vector2(0.24, 1.0)
 	var tm := StandardMaterial3D.new(); tm.albedo_color = Color(0.02, 0.02, 0.02, 0.5); tm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; tm.roughness = 0.7; tm.render_priority = -1; pm.material = tm
 	_traces.mesh = pm; _traces.instance_count = 900; _traces.visible_instance_count = 0; _traces.custom_aabb = AABB(Vector3(-2000, -5, -2000), Vector3(4000, 20, 4000))
@@ -132,11 +150,11 @@ func _effets() -> void:
 		var l := SpotLight3D.new(); l.position = Vector3(x, 0.95, -2.3); l.rotation.x = deg_to_rad(-4); l.spot_range = 70; l.spot_angle = 32; l.spot_attenuation = 0.8; l.light_energy = 34; l.light_color = Color("#fff2d8"); l.visible = false; add_child(l); _phares.append(l)
 
 func _sons() -> void:
-	for n in ["moteur", "pneus", "vent", "choc"]:
+	for n in ["moteur", "pneus", "vent", "choc", "klaxon"]:
 		var a := AudioStreamPlayer.new(); var w: AudioStreamWAV = load("res://sons/%s.wav" % n)
-		if n != "choc": w = w.duplicate(); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_end = int(w.get_length() * w.mix_rate)
-		a.stream = w; a.volume_db = -60; add_child(a); _son[n] = a
-		if n != "choc": a.play()
+		if n not in ["choc", "klaxon"]: w = w.duplicate(); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_end = int(w.get_length() * w.mix_rate)
+		a.stream = w; a.volume_db = -60.0 if n != "klaxon" else -9.0; add_child(a); _son[n] = a
+		if n not in ["choc", "klaxon"]: a.play()
 
 func phares(on: bool) -> void:
 	for l in _phares: l.visible = on
@@ -149,7 +167,7 @@ func placer(t: Transform3D) -> void:
 func _physics_process(dt: float) -> void:
 	var av := -global_basis.z; var dr := global_basis.x
 	var vh := Vector3(velocity.x, 0, velocity.z); var vf := vh.dot(av); var vl := vh.dot(dr); var vf0 := vf
-	_braq = move_toward(_braq, volant, dt * (5.0 if absf(volant) > absf(_braq) else 8.0))
+	var k: Dictionary = CONDUITES[conduite]; _braq = move_toward(_braq, volant, dt * (k.volant if absf(volant) > absf(_braq) else 8.0))
 	en_air = not is_on_floor() or _envol
 	if en_air:
 		temps_air += dt; rotate_y(-_braq * 1.1 * dt); velocity.y -= PESANTEUR * dt
@@ -181,7 +199,10 @@ func _physics_process(dt: float) -> void:
 		vf -= signf(vf) * vf * vf / (vmax_base * vmax_base) * acc * 0.1 * dt
 		if frein_main: adh *= 0.35; vf -= vf * 0.25 * dt
 		var tient := adherence * 12.5 * (1.3 if frein_main else 1.0) * (1.0 if sur_route else 0.8)
-		rotate_y(-_braq * (1.15 if frein_main else 1.0) * clampf(vf / 11.0, -1, 1) * minf(braquage, tient / maxf(6, absf(vf))) * dt)
+		rotate_y(-_braq * (1.15 if frein_main else 1.0) * clampf(vf / 11.0, -1, 1) * minf(minf(braquage, k.lacet), minf(tient, k.lateral * (1.6 if frein_main else 1.0)) / maxf(6, absf(vf))) * dt)
+		if k.aide > 0 and absf(volant) < 0.2 and vf > 6 and quartier and not frein_main: # la voiture se remet doucement dans l'axe de la rue
+			var d := quartier.sens(global_position, av); var da := wrapf(atan2(-d.x, -d.y) - rotation.y, -PI, PI) if d != Vector2.ZERO else 0.0
+			if absf(da) < 0.55: rotate_y(da * k.aide * 1.5 * dt)
 		vf -= absf(_braq) * clampf((absf(vf) - 25) / 30, 0, 1) * vf * 0.3 * dt
 		adh *= 1 - 0.3 * clampf(absf(vf) / vmax_base, 0, 1)
 		# la glisse se calcule sur l'ancienne direction, puis s'éteint avec l'adhérence
@@ -200,13 +221,21 @@ func _physics_process(dt: float) -> void:
 		var c := get_slide_collision(i)
 		if absf(c.get_normal().y) < 0.5:
 			var f := -avant.dot(c.get_normal())
-			if f > 3: choc.emit(f); _son.choc.volume_db = linear_to_db(clampf(f / 30, 0.05, 1)); _son.choc.pitch_scale = randf_range(0.85, 1.15); _son.choc.play()
+			if f > 2: touche(f, c.get_position()); contact.emit(c.get_collider(), c.get_normal(), f)
 			var t := velocity; t.y = 0 # contre un mur, la voiture se remet dans l'axe au lieu de rester coincée
 			if t.length() > 4: var da := wrapf(atan2(-t.x, -t.z) - rotation.y, -PI, PI); if absf(da) < 1.3: rotate_y(da * 0.12)
 			break
 	if global_position.y < -5: placer(quartier.retour(global_position, av))
 	distance += Vector2(velocity.x, velocity.z).length() * dt
 	_habillage(dt, vf, (vf - vf0) / dt)
+
+## Un choc : bruit, étincelles, secousse.
+func touche(f: float, ou: Vector3) -> void:
+	choc.emit(f); if f > 3 or not _son.choc.playing: _son.choc.volume_db = linear_to_db(clampf(f / 30, 0.05, 1)); _son.choc.pitch_scale = randf_range(0.85, 1.15); _son.choc.play()
+	if f > 5: _etincelles.global_position = ou; _etincelles.amount_ratio = clampf(f / 25.0, 0.25, 1.0); _etincelles.restart()
+
+func klaxonner() -> void:
+	if not _son.klaxon.playing: _son.klaxon.play()
 
 func _habillage(dt: float, vf: float, a: float) -> void:
 	# les roues suivent le sol, la caisse repose sur ses ressorts

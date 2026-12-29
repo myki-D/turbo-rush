@@ -28,18 +28,16 @@ func _go() -> void:
 		"voitures": await _voitures()
 		"menu": jeu.choisir(a[6], a[7] if a.size() > 7 else ""); jeu.hud.tactile = true; jeu.hud.ouvrir_choix(true); await attendre(8); await photo(a[5])
 		"entrees": await _entrees()
-		"saut":
-			var tr: Marker3D = jeu.quartier.get_node("Tremplins/Tremplin_0"); jeu.set_physics_process(false); v.placer(Transform3D(tr.basis, tr.position + tr.basis.z * 90 + Vector3.UP * 0.05)); v.gaz = 1
-			for i in 240:
-				await get_tree().physics_frame
-				if v.global_position.y > 0.1: print("%d y %.2f vy %.2f reel %.2f montee %.2f sol %s n %.3f v %d" % [i, v.global_position.y, v.velocity.y, v.get_real_velocity().y, v._montee, v.is_on_floor(), v.get_floor_normal().y, v.vitesse_kmh()])
-		"vue": # vue x y z cap | caméra locale
-			var q: Quartier = jeu.quartier; var r: Array = q.rues[int(a[6])]; var t := float(a[7]); var x := Vector2(r[0], r[1]).lerp(Vector2(r[2], r[3]), t); var d := (Vector2(r[2], r[3]) - Vector2(r[0], r[1])).normalized(); v.placer(Transform3D(Basis(Vector3.UP, atan2(-d.x, -d.y)), Vector3(x.x, 0.05, x.y) + Vector3(-d.y, 0, d.x) * 3)); if a.size() > 9: jeu.choisir(a[9])
-			if a.size() > 8 and a[8] != "-": var c: PackedFloat64Array = a[8].split_floats(","); jeu.camera.set_process(false); jeu.camera.fov = 50; jeu.camera.global_position = v.to_global(Vector3(c[0], c[1], c[2])); jeu.camera.look_at(v.to_global(Vector3(c[3], c[4], c[5])))
-			else: jeu.camera._pret = false
-			await attendre(14); await photo(a[5])
+		"lieu": # lieu <nom> <caméra x,y,z> <cible x,y,z> [images] : une photo n'importe où ; « joueur » pose la voiture sous la cible
+			var c := a[6].split_floats(","); var q := a[7].split_floats(","); v.placer(jeu.quartier.retour(Vector3(q[0], 0, q[2]), Vector3(q[0] - c[0], 0, q[2] - c[2]))); jeu.camera.set_process(false); jeu.camera.fov = 58; jeu.camera.global_position = Vector3(c[0], c[1], c[2]); jeu.camera.look_at(Vector3(q[0], q[1], q[2])); await attendre(int(a[8]) if a.size() > 8 else 20); await photo(a[5])
+		"suivi": # suivi <nom> <x,z> <cap en degrés> [voiture] : la vue du joueur
+			var c := a[6].split_floats(","); v.placer(jeu.quartier.retour(Vector3(c[0], 0, c[1]), Vector3(-sin(deg_to_rad(float(a[7]))), 0, -cos(deg_to_rad(float(a[7])))))); if a.size() > 8: jeu.choisir(a[8])
+			jeu.camera._pret = false; await attendre(26); await photo(a[5])
+		"vie": await _vie()
 	get_tree().quit()
 func _physique() -> void:
+	if OS.get_cmdline_user_args().size() > 6: jeu.voiture.regler(OS.get_cmdline_user_args()[6]); jeu.vie.nombre(0, 0)
+	print("conduite ", jeu.voiture.conduite)
 	var v: Voiture = jeu.voiture; var q: Quartier = jeu.quartier; jeu.set_physics_process(false); var pas := get_tree().physics_frame; var t := 0.0; var res := []
 	v.gaz = 1; var i := 0; var t100 := 0.0; var y0 := v.rotation.y; var vm := 0.0
 	while t < 5: await pas; t += 1.0 / 60; vm = maxf(vm, v.vitesse_kmh()); if t100 == 0 and v.vitesse_kmh() > 100: t100 = t
@@ -48,16 +46,13 @@ func _physique() -> void:
 	res.append("freinage %.1fs" % t); v.frein = false
 	# suivre le circuit tout seul
 	v.placer(Transform3D(Basis(Vector3.UP, q.angle_depart), q.depart + Vector3.UP * 0.05)); t = 0; var d0 := v.distance; var hors := 0; var n := 0; var bloque := 0; var ymin := 9.0; var ymax := -9.0; var chocs := [0]; v.choc.connect(func(_f: float) -> void: chocs[0] += 1)
-	while t < 60 and v.distance - d0 < q.longueur * 1.02:
-		var p := Vector2(v.global_position.x, v.global_position.z); var m := 0; var best := INF
-		for j in q.circuit.size(): var dd := p.distance_squared_to(q.circuit[j]); if dd < best: best = dd; m = j
-		var cible: Vector2 = q.circuit[(m + 5 + int(v.vitesse_kmh() / 22)) % q.circuit.size()]; var l := v.to_local(Vector3(cible.x, 0, cible.y)); var an := atan2(l.x, -l.z); v.volant = clampf(an * 2.2, -1, 1); v.gaz = 1.0 if absf(an) < 0.35 else 0.3; v.frein = absf(an) > 0.6 and v.vitesse_kmh() > 70
+	var rang := -1; var attente := 0
+	while t < 150 and v.distance - d0 < q.longueur * 1.02:
+		rang = _piloter(rang); if v.vitesse_kmh() < 3 and t > 2: attente += 1; if attente == 60: print("coincé en ", v.global_position.round(), " rang ", rang)
+		else: attente = 0
+		if attente > 150: attente = 0; jeu.remettre()
 		await pas; t += 1.0 / 60; n += 1; hors += 0 if v.sur_route else 1; bloque += 1 if v.vitesse_kmh() < 3 and t > 2 else 0; ymin = minf(ymin, v.global_position.y); ymax = maxf(ymax, v.global_position.y)
-	res.append("tour %.1fs, hors route %d%%, bloqué %d, chocs %d, y %.2f/%.2f" % [t, 100 * hors / n, bloque, chocs[0], ymin, ymax])
-	for tr: Marker3D in q.get_node("Tremplins").get_children():
-		v.placer(Transform3D(tr.basis, tr.position + tr.basis.z * 90 + Vector3.UP * 0.05)); v.volant = 0; v.gaz = 1; v.frein = false; t = 0; var hm := 0.0; var air := 0.0
-		while t < 6: await pas; t += 1.0 / 60; hm = maxf(hm, v.global_position.y); air += 1.0 / 60 if v.en_air and v.global_position.y > 0.3 else 0.0
-		res.append("%s haut %.1f m, en l'air %.1f s, vitesse %d" % [tr.name, hm, air, v.vitesse_kmh()])
+	res.append("tour %.1fs sur %d m, hors route %d%%, bloqué %d, chocs %d, y %.2f/%.2f" % [t, q.longueur, 100 * hors / n, bloque, chocs[0], ymin, ymax])
 	# foncer dans un mur puis en sortir
 	v.placer(Transform3D(Basis(Vector3.UP, 0.4), v.global_position * Vector3(1, 0, 1) + Vector3.UP * 0.05)); t = 0; v.gaz = 1; v.nitro_on = true
 	while t < 6: await pas; t += 1.0 / 60; v.volant = sin(t * 2.0)
@@ -92,16 +87,41 @@ func _voitures() -> void:
 	var duree := float(OS.get_cmdline_user_args()[5]) if OS.get_cmdline_user_args().size() > 5 else 22.0
 	var v: Voiture = jeu.voiture; var q: Quartier = jeu.quartier; jeu.set_physics_process(false); var pas := get_tree().physics_frame
 	for f: Dictionary in Voiture.fiches():
-		v.changer(f.cle); v.placer(Transform3D(Basis(Vector3.UP, q.angle_depart), q.depart + Vector3.UP * 0.05)); v.gaz = 1; v.frein = false; v.volant = 0; var t := 0.0; var t100 := 0.0; var hors := 0; var bloque := 0; var vm := 0.0; await pas
+		v.changer(f.cle); v.placer(Transform3D(Basis(Vector3.UP, q.angle_depart), q.depart + Vector3.UP * 0.05)); v.gaz = 1; v.frein = false; v.volant = 0; var t := 0.0; var t100 := 0.0; var hors := 0; var bloque := 0; var vm := 0.0; var rang := -1; await pas
 		while t < duree:
-			var p := Vector2(v.global_position.x, v.global_position.z); var m := 0; var best := INF
-			for j in q.circuit.size(): var dd := p.distance_squared_to(q.circuit[j]); if dd < best: best = dd; m = j
-			var cible: Vector2 = q.circuit[(m + 5 + int(v.vitesse_kmh() / 22)) % q.circuit.size()]; var l := v.to_local(Vector3(cible.x, 0, cible.y)); var an := atan2(l.x, -l.z); v.volant = clampf(an * 2.2, -1, 1); v.gaz = 1.0 if absf(an) < 0.35 else 0.3; v.frein = absf(an) > 0.6 and v.vitesse_kmh() > 70
-			await pas; t += 1.0 / 60; vm = maxf(vm, v.vitesse_kmh()); hors += 0 if v.sur_route else 1; bloque += 1 if v.vitesse_kmh() < 3 and t > 2 else 0
+			rang = _piloter(rang); await pas; t += 1.0 / 60; vm = maxf(vm, v.vitesse_kmh()); hors += 0 if v.sur_route else 1; bloque += 1 if v.vitesse_kmh() < 3 and t > 2 else 0
 			if t100 == 0 and v.vitesse_kmh() > 100: t100 = t
-		var tr: Marker3D = q.get_node("Tremplins/Tremplin_0"); v.placer(Transform3D(tr.basis, tr.position + tr.basis.z * 90 + Vector3.UP * 0.05)); v.volant = 0; v.gaz = 1; v.frein = false; t = 0; var hm := 0.0
-		while t < 5: await pas; t += 1.0 / 60; hm = maxf(hm, v.global_position.y)
-		v.gaz = 0; v.placer(Transform3D(Basis(Vector3.UP, q.angle_depart), q.depart + Vector3.UP * 0.05)); for i in 60: await pas
+		v.gaz = 0; v.volant = 0; v.frein = false; v.placer(Transform3D(Basis(Vector3.UP, q.angle_depart), q.depart + Vector3.UP * 0.05)); for i in 60: await pas
 		var r := 0.0
 		for p: Node3D in v._roues: r = maxf(r, absf(p.position.y - v.rayon))
-		print("%-17s 0-100 %.1f s, max %d, hors %d, bloqué %d, saut %.1f m, roues au sol à %.2f m (y %.3f, sol %s, moyeu %.3f, rayon %.3f)" % [f.nom, t100, vm, hors, bloque, hm, r, v.global_position.y, v.is_on_floor(), v._roues[0].get_meta("base").y, v.rayon])
+		print("%-17s 0-100 %.1f s, max %d, hors %d, bloqué %d, roues au sol à %.2f m (y %.3f, sol %s)" % [f.nom, t100, vm, hors, bloque, r, v.global_position.y, v.is_on_floor()])
+
+func _vie() -> void: # une minute de ville : personne n'est percuté, rien ne se bloque
+	var v: Voiture = jeu.voiture; var q: Quartier = jeu.quartier; var vie: Vie = jeu.vie; jeu.set_physics_process(false); var pas := get_tree().physics_frame; var t := 0.0; var croix := 0; var hors := 0; var n := 0; var immobile := 0; var ecr := 0
+	for i in 60: await pas
+	print("véhicules %d, passants %d" % [vie._autos.size(), vie._gens.size()])
+	var rang := -1
+	while t < 60:
+		rang = _piloter(rang)
+		await pas; t += 1.0 / 60; n += 1; if v.vitesse_kmh() < 2 and t > 3 and int(t * 60) % 120 == 0: jeu.remettre()
+		for g in vie._gens: var x: Vector3 = v.to_local(Vector3((g.pos + g.ecart).x, 0, (g.pos + g.ecart).y)); if absf(x.x) < 1.0 and absf(x.z) < 2.3: ecr += 1
+		if int(t * 60) % 30 == 0:
+			for a in vie._autos:
+				if q.lire(Vector3(a.pos.x, 0, a.pos.y)).x > 0.5: hors += 1
+				if a.v < 0.3: immobile += 1
+				for b in vie._autos: if a != b and a.pos.distance_to(b.pos) < 1.6: croix += 1
+	print("1 min : passants touchés %d, véhicules hors route %d, à l'arrêt %.0f %%, superposés %d, objets renversés %d, joueur %.0f m" % [ecr, hors, 100.0 * immobile / (120.0 * vie._autos.size()), croix / 2, vie._chutes.size(), v.distance])
+
+func _piloter(rang: int) -> int: # conducteur d'essai : vise un peu devant et ralentit avant les virages
+	var v: Voiture = jeu.voiture; var c: PackedVector2Array = jeu.quartier.circuit; var p := Vector2(v.global_position.x, v.global_position.z); var n := c.size(); var m := maxi(rang, 0); var best := INF
+	var nb: int = n if rang < 0 else 40
+	for j in nb:
+		var h: int = (maxi(rang, 0) + j) % n; var dd := p.distance_squared_to(c[h])
+		if dd < best: best = dd; m = h
+	var vis := v.vitesse_kmh(); var but := 110.0; var parcours := 0.0; var i := m
+	while parcours < 12 + vis * 0.55:
+		var a := c[i]; var b := c[(i + 1) % n]; var d := c[(i + 2) % n]; parcours += a.distance_to(b); i = (i + 1) % n
+		if a != b and b != d: but = minf(but, maxf(24, 110 - 95 * absf((b - a).angle_to(d - b))))
+	var loin := 0.0; i = m
+	while loin < 7 + vis * 0.14: loin += c[i].distance_to(c[(i + 1) % n]); i = (i + 1) % n
+	var l := v.to_local(Vector3(c[i].x, 0, c[i].y)); var an := atan2(l.x, -l.z); v.volant = clampf(an * 2.4, -1, 1); v.gaz = 1.0 if vis < but else 0.0; v.frein = vis > but + 12; return m

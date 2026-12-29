@@ -1,63 +1,72 @@
-// Tout le sol du quartier en une seule surface : routes, bordures, trottoirs, terre.
-// Les fissures et nids-de-poule sont creusés par occlusion parallaxe, les flaques reflètent la ville.
+// Tout le sol de la ville en une seule surface : boulevards, rues pavées, rues de sable, piste, trottoirs, terre, plage, lagune et mer.
+// carte : R bord de la route, G longueur, B écart au milieu, A type * 32 + distance au carrefour. zones : R eau, G sable, B herbe.
 shader_type spatial;
 #include "commun.gdshaderinc"
 uniform sampler2D carte : filter_linear, repeat_disable;
+uniform sampler2D zones : filter_linear, repeat_disable;
 uniform sampler2D relief : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D bitume : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D terre : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
-uniform vec2 origine; uniform vec2 etendue; uniform float longueur = 2000.0;
-uniform vec3 bordure1 : source_color = vec3(0.04, 0.31, 0.53); uniform vec3 bordure2 : source_color = vec3(0.93);
-uniform vec3 laterite : source_color = vec3(0.60, 0.36, 0.21); uniform vec3 herbe : source_color = vec3(0.33, 0.42, 0.18);
-uniform int pas = 24; uniform float humide = 1.0;
+uniform vec2 origine; uniform vec2 etendue;
+uniform vec3 laterite : source_color = vec3(0.66, 0.47, 0.32); uniform vec3 orange : source_color = vec3(0.68, 0.40, 0.23); uniform vec3 herbe : source_color = vec3(0.40, 0.43, 0.22); uniform vec3 plage : source_color = vec3(0.86, 0.77, 0.60);
+uniform int pas = 0; uniform float humide = 1.0;
 varying vec3 monde;
 void vertex() { monde = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
-const float RELIEF = 48.0; const float PROF = 0.13;
-float creux(vec2 p, float l, float k) { vec4 t = textureLod(relief, p / RELIEF, l); return min(1.0, t.r * 0.3 + t.g * k); }
+const float RELIEF = 48.0; const float PROF = 0.10;
+float creux(vec2 p, float l, float k) { vec4 t = textureLod(relief, p / RELIEF, l); return min(1.0, t.r * 0.22 + t.g * k); }
+vec3 bande(float s, float g) { return mix(lin(vec3(0.72, 0.20, 0.14)), lin(vec3(0.90, 0.88, 0.83)), step(0.5, fract(s / 3.2))) * (0.70 + 0.35 * g); }
 void fragment() {
-	vec2 p = monde.xz; vec3 v = CAMERA_POSITION_WORLD - monde; float d = length(v); v /= d;
-	vec4 c = texture(carte, (p - origine) / etendue); float px = max(fwidth(p.x) + fwidth(p.y), 0.002);
-	float lat = abs(c.r), bl = lat - 12.5, br = c.b, e = min(bl, br);
-	float gros = bruit(grain, p / 9.0), gros2 = nuage(grain, p / 34.0);
-	float route = 1.0 - smoothstep(-px, px, e);
-	float kerb = (1.0 - route) * (1.0 - smoothstep(1.15 - px, 1.15 + px, bl)) * step(0.3, br);
-	float trottoir = (1.0 - route) * (1.0 - kerb) * (1.0 - smoothstep(3.1 - px, 3.1 + px, br)) * step(1.15, bl);
-	vec3 n = vec3(0.0, 1.0, 0.0), col; float rug = 0.92, spec = 0.35, om = 1.0, mouille = 0.0;
-	// terre battue et herbe
-	vec4 t1 = texture(terre, p / 5.3), t2 = texture(terre, p / 23.0 + 0.37); float h = smoothstep(0.44, 0.60, gros2 + (t1.b - 0.5) * 0.25);
-	vec3 sol = mix(laterite * (0.62 + 0.72 * t1.b), herbe * (0.45 + 1.0 * t1.b), h) * (0.72 + 0.56 * t2.b);
-	n = normalize(vec3((t1.r - 0.5) * 1.5 + (t2.r - 0.5) * 0.7, 1.0, (t1.g - 0.5) * 1.5 + (t2.g - 0.5) * 0.7)); col = sol;
-	if (trottoir > 0.0) { // pavés autobloquants
-		vec2 q = p / vec2(0.5, 0.25); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 f = abs(fract(q) - 0.5); float net = 1.0 - smoothstep(0.02, 0.09, px); float j = max(smoothstep(0.455, 0.485, f.x), smoothstep(0.42, 0.47, f.y)) * net;
-		vec3 pv = lin(vec3(0.60, 0.565, 0.52)) * (0.75 + 0.4 * bruit(grain, floor(q) * 7.3)) * (0.8 + 0.4 * gros2); pv *= 1.0 - 0.5 * j; pv = mix(pv, laterite, smoothstep(0.55, 0.8, gros) * 0.5);
-		pv = mix(pv, vec3(0.55), 1.0 - smoothstep(0.22, 0.22 + px, br)); col = mix(col, pv, trottoir); n = normalize(mix(n, vec3(0.0, 1.0, 0.0), trottoir * 0.85)); rug = mix(rug, 0.8, trottoir);
-	}
-	if (kerb > 0.0) { float s = step(0.5, fract(c.g / 4.0)); vec3 k = mix(bordure1, bordure2, s) * (0.72 + 0.3 * gros); col = mix(col, k, kerb); n = normalize(mix(n, vec3(0.0, 1.0, 0.0), kerb * 0.9)); rug = mix(rug, 0.55, kerb); }
-	if (route > 0.0) {
-		float loin = 1.0 - smoothstep(45.0, 110.0, d), k = smoothstep(0.52, 0.64, bruit(grain, p / 47.0)); vec2 q = p; float cr = 0.0, l = max(0.0, log2(max(length(dFdx(p)), length(dFdy(p))) * 1024.0 / RELIEF));
-		if (loin > 0.0 && pas > 0) { // parallaxe : on suit le regard jusqu'au fond du creux
-			float s = 1.0 / float(pas), hh = 0.0; vec2 st = -v.xz / max(v.y, 0.14) * PROF * loin * s; float a = creux(q, l, k), b = a;
-			for (int i = 0; i < pas; i++) { if (a <= hh) { break; } b = a; hh += s; q += st; a = creux(q, l, k); }
-			if (hh > 0.0) { float u = a - hh, w = b - hh + s, z = w / max(1e-4, w - u); q += st * (z - 1.0); cr = hh + s * (z - 1.0); }
+	vec2 p = monde.xz; vec3 v = CAMERA_POSITION_WORLD - monde; float d = length(v); v /= d; vec2 uz = (p - origine) / etendue;
+	vec4 c = texture(carte, uz), z = texture(zones, uz); { vec4 k = texelFetch(carte, clamp(ivec2(uz * vec2(textureSize(carte, 0))), ivec2(0), textureSize(carte, 0) - 1), 0); if (abs(k.a - c.a) > 2.0 || abs(k.g - c.g) > 2.5 || abs(k.b - c.b) > 2.5) { c.gba = k.gba; } } // pas de mélange entre deux rues
+	 float px = max(fwidth(p.x) + fwidth(p.y), 0.002), e = c.r, am = abs(c.b); int ty = int(floor(c.a / 32.0)); float aut = c.a - float(ty) * 32.0 - 6.0; bool ds = all(greaterThan(uz, vec2(0.0))) && all(lessThan(uz, vec2(1.0))); if (!ds) { e = 40.0; ty = 0; aut = 20.0; }
+	float gros = bruit(grain, p / 9.0), g2 = nuage(grain, p / 34.0), g3 = nuage(grain, p / 3.1); vec4 t1 = texture(terre, p / 5.3), t2 = texture(terre, p / 23.0 + 0.37);
+	// terre, sable de rue, herbe sèche, plage
+	float vert = smoothstep(0.50, 0.66, g2 + (t1.b - 0.5) * 0.3 + z.b * 0.45 - 0.05); vec3 col = mix(mix(laterite, orange, smoothstep(0.42, 0.62, nuage(grain, p / 71.0 + 5.0))), plage, z.g) * (0.66 + 0.62 * t1.b); col = mix(col, mix(herbe, lin(vec3(0.62, 0.56, 0.36)), smoothstep(0.35, 0.7, g3) * (1.0 - z.b * 0.7)) * (0.5 + 0.95 * t1.b), vert * (1.0 - z.g)); col *= 0.80 + 0.40 * t2.b;
+	float om = 1.0, rug = 0.95, spec = 0.2; vec3 n = normalize(vec3((t1.r - 0.5) * 1.3 + (t2.r - 0.5) * 0.6, 1.0, (t1.g - 0.5) * 1.3 + (t2.g - 0.5) * 0.6));
+	if (z.g > 0.3) { col = mix(col, col * 0.62, smoothstep(0.40, 0.49, z.r)); rug = mix(rug, 0.45, smoothstep(0.43, 0.49, z.r)); }
+	float loin = 1.0 - smoothstep(45.0, 110.0, d);
+	if (e < 4.2) {
+		bool goudron = ty < 2 || ty == 4; float bord = ty == 3 ? 1.4 * (gros - 0.5) + 0.8 * (g3 - 0.5) : 0.0, fl = ty == 3 ? 0.9 : px, route = 1.0 - smoothstep(-fl, fl, e + bord);
+		float kerb = ty == 3 || ty == 4 ? 0.0 : (1.0 - route) * (1.0 - smoothstep(0.32 - px, 0.32 + px, e)), trot = goudron && ty != 4 ? (1.0 - route) * (1.0 - kerb) * (1.0 - smoothstep(3.0 - px, 3.0 + px, e + (gros - 0.5) * 0.5)) : 0.0;
+		float tp = ty == 0 ? (1.0 - smoothstep(1.55 - px, 1.55 + px, am)) * step(7.0, aut) : 0.0; // terre-plein du boulevard
+		if (trot > 0.0 || (tp > 0.0 && am < 1.35)) { vec2 q = p / vec2(0.4, 0.2); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 f = abs(fract(q) - 0.5); float j = max(smoothstep(0.455, 0.485, f.x), smoothstep(0.42, 0.47, f.y)) * (1.0 - smoothstep(0.02, 0.09, px)); vec3 pv = lin(vec3(0.66, 0.60, 0.53)) * (0.78 + 0.36 * bruit(grain, floor(q) * 7.3)) * (0.8 + 0.4 * g2) * (1.0 - 0.45 * j); pv = mix(pv, laterite * (0.6 + 0.6 * t1.b), smoothstep(0.38, 0.66, gros * 0.6 + g3 * 0.4) * 0.75); col = mix(col, pv, trot); n = normalize(mix(n, vec3(0.0, 1.0, 0.0), trot * 0.8)); }
+		if (kerb > 0.0) { col = mix(col, ty == 2 ? lin(vec3(0.62, 0.58, 0.52)) * (0.7 + 0.4 * gros) : bande(c.g, gros), kerb); n = normalize(mix(n, vec3(0.0, 1.0, 0.0), kerb)); rug = mix(rug, 0.7, kerb); }
+		if (route > 0.0) {
+			vec3 as; vec3 nr = vec3(0.0, 1.0, 0.0); float ru = 0.9, eau = 0.0, so = 1.0; float poussiere = smoothstep(-2.6, 0.2, e + (gros - 0.5) * 2.6);
+			if (goudron) {
+				vec2 q = p; float k = ty == 4 ? 0.0 : smoothstep(0.56, 0.66, bruit(grain, p / 47.0)), cr = 0.0, l = max(0.0, log2(max(length(dFdx(p)), length(dFdy(p))) * 1024.0 / RELIEF));
+				if (loin > 0.0 && pas > 0) { float s = 1.0 / float(pas), hh = 0.0; vec2 st = -v.xz / max(v.y, 0.14) * PROF * loin * s; float a = creux(q, l, k), b = a; for (int i = 0; i < pas; i++) { if (a <= hh) { break; } b = a; hh += s; q += st; a = creux(q, l, k); } if (hh > 0.0) { float u = a - hh, w = b - hh + s, y = w / max(1e-4, w - u); q += st * (y - 1.0); cr = hh + s * (y - 1.0); } }
+				vec4 r = textureLod(relief, q / RELIEF, l), b1 = texture(bitume, q / 1.7), b2 = texture(bitume, q / 11.0); float eps = max(0.04, exp2(l) * 0.03);
+				vec2 g = loin > 0.0 ? vec2(creux(q + vec2(eps, 0.0), l, k) - creux(q - vec2(eps, 0.0), l, k), creux(q + vec2(0.0, eps), l, k) - creux(q - vec2(0.0, eps), l, k)) * PROF / (2.0 * eps) * loin : vec2(0.0);
+				as = lin(vec3(0.43, 0.42, 0.41)) * (0.62 + 0.75 * b1.b) * (0.78 + 0.44 * b2.a) * (0.88 + 0.26 * g2); float voie = ty == 0 ? abs(fract((am - 1.5) / 5.6) - 0.5) : abs(am / 4.0 - 1.0); as *= 1.0 - 0.13 * smoothstep(0.30, 0.10, abs(voie - 0.17)); // traces des roues
+				as = mix(as, as * 0.8, smoothstep(0.64, 0.67, bruit(grain, p / 13.0 + 40.0)) * 0.6); as = mix(as, laterite * (0.55 + 0.6 * t1.b), poussiere * 0.6);
+				float us = 0.45 + 0.55 * smoothstep(0.32, 0.6, b1.b + g2 - 0.45), li = 0.0;
+				if (aut > 1.0) {
+					if (ty == 0) { li = (1.0 - smoothstep(0.07, 0.07 + px, abs(am - 7.2))) * step(fract(c.g / 9.0), 0.36); li = max(li, 1.0 - smoothstep(0.07, 0.07 + px, abs(e + 0.6))); }
+					else if (ty == 1) { li = (1.0 - smoothstep(0.07, 0.07 + px, am)) * step(fract(c.g / 9.0), 0.4); }
+					else { li = (1.0 - smoothstep(0.4, 0.4 + px, am)) * step(fract(c.g / 60.0), 0.5); li = max(li, 1.0 - smoothstep(0.4, 0.4 + px, abs(e + 2.0))); }
+					if (ty < 2 && aut < 7.2) { li = step(2.4, aut) * step(aut, 5.6) * step(fract(c.b / 1.1), 0.5) * step(e, -0.7); } // passages piétons
+				}
+				as = mix(as, vec3(0.72, 0.70, 0.64), li * us * 0.85); float trou = smoothstep(0.12, 0.42, r.g * k) * loin; as = mix(as, laterite * (0.4 + 0.8 * t1.b), trou); as *= 1.0 - 0.55 * smoothstep(0.16, 0.8, r.r) * (1.0 - trou) * loin;
+				float fq = smoothstep(0.56, 0.66, bruit(grain, p / 61.0 + 37.3)) * humide; eau = ty == 4 ? 0.0 : max(smoothstep(0.50, 0.58, r.b * fq), smoothstep(0.62, 0.74, cr) * humide * fq) * (1.0 - smoothstep(120.0, 260.0, d)); float mo = smoothstep(0.05, 0.45, max(r.b * fq, eau)); as *= 1.0 - 0.45 * mo;
+				nr = normalize(vec3(g.x + (b1.r - 0.5) * 0.8 * loin, 1.0, g.y + (b1.g - 0.5) * 0.8 * loin)); ru = mix(mix(0.9, 0.72, b1.b * 0.6), 0.45, mo); so = 1.0 - 0.5 * cr;
+			} else if (ty == 2) { // pavés autobloquants
+				vec2 q = p / vec2(0.26, 0.15); q.x += 0.5 * mod(floor(q.y), 2.0) + 0.10 * sin(p.y / 0.15 * 6.283); vec2 f = abs(fract(q) - 0.5); float net = 1.0 - smoothstep(0.02, 0.075, px), j = max(smoothstep(0.42, 0.475, f.x), smoothstep(0.37, 0.45, f.y)) * net; as = lin(vec3(0.60, 0.555, 0.50)) * (0.74 + 0.42 * bruit(grain, floor(q) * 7.3)) * (0.78 + 0.44 * g2) * (0.86 + 0.28 * t2.b); as = mix(as, laterite * 0.55, j * 0.75); as = mix(as, laterite * (0.6 + 0.6 * t1.b), max(poussiere * 0.8, smoothstep(0.56, 0.75, gros * 0.5 + g3 * 0.5) * 0.7)); nr = normalize(vec3((fract(q.x) - 0.5) * j * 0.9, 1.0, (fract(q.y) - 0.5) * j * 0.9)); ru = 0.86;
+			} else { // rue de sable : ornières
+				as = mix(laterite, plage, 0.45) * (0.70 + 0.5 * t1.b) * (0.85 + 0.3 * g2); as *= 1.0 - 0.16 * smoothstep(0.45, 0.15, abs(am - 1.3 + (gros - 0.5) * 0.7)); nr = n; ru = 0.97;
+			}
+			if (eau > 0.0) { vec2 o = vec2(bruit(grain, p * 6.0 + TIME * vec2(1.7, 0.9)), bruit(grain, p.yx * 6.5 - TIME * vec2(1.1, 1.5))) - 0.5; nr = normalize(mix(nr, vec3(o.x * 0.035, 1.0, o.y * 0.035), eau)); ru = mix(ru, 0.03, eau); }
+			col = mix(col, as, route); n = normalize(mix(n, nr, route)); rug = mix(rug, ru, route); spec = mix(spec, mix(0.4, 0.6, eau), route); om = mix(1.0, so, route);
 		}
-		vec4 r = textureLod(relief, q / RELIEF, l); vec4 b1 = texture(bitume, q / 1.7), b2 = texture(bitume, q / 11.0); float eps = max(0.04, exp2(l) * 0.03);
-		vec2 g = vec2(creux(q + vec2(eps, 0.0), l, k) - creux(q - vec2(eps, 0.0), l, k), creux(q + vec2(0.0, eps), l, k) - creux(q - vec2(0.0, eps), l, k)) * PROF / (2.0 * eps) * loin;
-		vec3 as = lin(vec3(0.335, 0.33, 0.33)) * (0.55 + 0.95 * b1.b) * (0.7 + 0.6 * b2.a) * (0.85 + 0.35 * gros2);
-		as = mix(as, as * 0.72, smoothstep(0.62, 0.66, bruit(grain, p / 13.0 + 40.0)) * 0.6); // rapiéçages
-		as = mix(as, laterite * (0.5 + 0.7 * t1.b), smoothstep(-2.6, 0.2, e + (gros - 0.5) * 2.4) * 0.55); // poussière rouge au bord
-		float usure = 0.55 + 0.45 * smoothstep(0.35, 0.6, b1.b + (gros2 - 0.4)); vec3 blanc = vec3(0.78, 0.76, 0.70);
-		float li = 0.0, rue = step(br, 0.0);
-		if (bl < 0.0) { li = (1.0 - smoothstep(0.11, 0.11 + px, abs(lat - 11.7))) * (1.0 - smoothstep(-0.6, 0.0, -br)); li = max(li, (1.0 - smoothstep(0.09, 0.09 + px, lat)) * step(fract(c.g / 10.0), 0.4) * (1.0 - rue)); }
-		if (rue > 0.5 && bl > 0.0) { li = max(li, (1.0 - smoothstep(0.08, 0.08 + px, abs(abs(c.a) - 0.18)))); li = max(li, 1.0 - smoothstep(0.08, 0.08 + px, abs(br + 0.45))); if (lat < 20.0) { li *= 0.0; } }
-		if (c.a > 40.0) { li *= step(bl, 0.0); }
-		as = mix(as, blanc, li * usure * 0.9);
-		float dl = c.g; if (bl < 0.0 && dl < 2.4 && dl > 0.4 && rue < 0.5) { vec2 dm = floor(vec2(c.r, dl) / 0.8); as = mix(vec3(0.03), vec3(0.8), mod(dm.x + dm.y, 2.0)) * (0.7 + 0.3 * usure); }
-		float trou = smoothstep(0.12, 0.42, r.g * k) * loin; as = mix(as, laterite * (0.35 + 0.9 * t1.b), trou); as *= 1.0 - 0.8 * smoothstep(0.12, 0.7, r.r) * (1.0 - trou) * loin;
-		// ombre du soleil dans le creux
-		float fl = smoothstep(0.47, 0.60, bruit(grain, p / 61.0 + 37.3)) * humide, eau = max(smoothstep(0.46, 0.56, r.b * fl), smoothstep(0.55, 0.68, cr) * humide) * (1.0 - smoothstep(120.0, 260.0, d)); mouille = smoothstep(0.05, 0.45, max(r.b * fl, eau)); as *= 1.0 - 0.5 * mouille;
-		vec3 nr = normalize(vec3(g.x + (b1.r - 0.5) * 0.9 * loin, 1.0, g.y + (b1.g - 0.5) * 0.9 * loin)); vec2 o = vec2(bruit(grain, p * 6.0 + TIME * vec2(1.7, 0.9)), bruit(grain, p.yx * 6.5 - TIME * vec2(1.1, 1.5))) - 0.5; nr = normalize(mix(nr, vec3(o.x * 0.035, 1.0, o.y * 0.035), eau));
-		float ru = mix(mix(0.86, 0.6, b1.b * 0.6), 0.42, mouille); ru = mix(ru, 0.02, eau); col = mix(col, as, route); n = normalize(mix(n, nr, route)); rug = mix(rug, ru, route); spec = mix(spec, mix(0.5, 0.6, eau), route); om = mix(1.0, 1.0 - 0.55 * cr * (1.0 - eau), route);
+		if (tp > 0.0) { float bo = smoothstep(1.24 - px, 1.24 + px, am); vec3 k = mix(mix(laterite * (0.6 + 0.6 * t1.b), herbe * (0.5 + t1.b), smoothstep(0.45, 0.6, g3)), bande(c.g, gros), bo); col = mix(col, k, tp); rug = mix(rug, 0.85, tp); n = normalize(mix(n, vec3(0.0, 1.0, 0.0), tp * bo)); }
+	}
+	float dw = (128.0 / 255.0 - z.r) * 255.0 / 4.0; // eau : distance à la rive
+	if (dw < 2.0 && e > 0.6) {
+		float mer = z.g > 0.5 || uz.y > 0.62 && uz.y > 1.02 - uz.x * 0.62 ? 1.0 : 0.0; float va = mer * (sin(TIME * 0.7 + bruit(grain, p / 40.0) * 9.0) * 2.2 + (g3 - 0.5) * 3.0), q = smoothstep(0.35, -0.35, dw + va * 0.6);
+		vec2 a1 = p / 7.0 + TIME * vec2(0.21, 0.13), a2 = p / 3.1 - TIME * vec2(0.17, 0.29); vec2 o = vec2(nuage(grain, a1 * 2.0) - 0.5, nuage(grain, a2.yx * 2.0) - 0.5) * mix(0.10, 0.38, mer) / (1.0 + d * 0.006); float f = smoothstep(0.0, -mix(6.0, 55.0, mer), dw);
+		vec3 w = mix(mix(lin(vec3(0.42, 0.44, 0.34)), lin(vec3(0.25, 0.32, 0.27)), f), mix(lin(vec3(0.42, 0.62, 0.60)), lin(vec3(0.07, 0.27, 0.38)), f), mer); float ec = mer * (smoothstep(0.55, 0.8, g3 + 0.35 * smoothstep(-5.0, 0.0, dw + va)) * smoothstep(-9.0, -0.5, dw + va) + smoothstep(0.72, 0.85, sin((dw + va) * 0.33 + TIME * 0.55) * 0.5 + 0.35 + 0.35 * g3) * smoothstep(-42.0, -12.0, dw) * 0.8);
+		w = mix(w, vec3(0.82), clamp(ec, 0.0, 1.0)); col = mix(col, w, q); rug = mix(rug, mix(0.06, 0.6, clamp(ec, 0.0, 1.0)), q); spec = mix(spec, 0.6, q); n = normalize(mix(n, vec3(o.x, 1.0, o.y), q)); om = mix(om, 1.0, q);
 	}
 	ALBEDO = col; ROUGHNESS = rug; SPECULAR = spec; AO = om; AO_LIGHT_AFFECT = 0.7; NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 }

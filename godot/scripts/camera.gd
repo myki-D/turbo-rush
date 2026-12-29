@@ -18,7 +18,7 @@ func _process(dt: float) -> void:
 	var t := voiture.get_global_transform_interpolated(); var v := voiture.velocity; var vit := Vector2(v.x, v.z).length(); var cap := t.basis.get_euler().y
 	if vit > 6 and (-t.basis.z).dot(v) > 0: cap = lerp_angle(cap, atan2(-v.x, -v.z), 0.35)
 	if not _pret: _cap = cap
-	_cap = lerp_angle(_cap, cap, 1 - exp(-dt * 6.5)); _secousse *= exp(-dt * 5)
+	_cap = lerp_angle(_cap, cap, 1 - exp(-dt * (6.5 if voiture.conduite == "Sport" else 4.6))); _secousse *= exp(-dt * 5)
 	var k := clampf(vit / 70.0, 0, 1.3); var av := Vector3(-sin(_cap), 0, -cos(_cap)); var but: Vector3; var vise: Vector3
 	if mode == 2: but = t.origin + t.basis * Vector3(0, float(voiture.fiche.boite[5]) - 0.25, -0.35); vise = but - t.basis.z * 20 + Vector3(0, -0.8, 0)
 	else:
@@ -27,4 +27,4 @@ func _process(dt: float) -> void:
 		if c: but = c.position + (t.origin - c.position).normalized() * 0.4 + Vector3.UP * 0.2
 	_pos = but if not _pret or mode == 2 else Vector3(but.x, lerpf(_pos.y, but.y, 1 - exp(-dt * 10)), but.z); _pret = true
 	global_position = _pos + Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _secousse
-	look_at(vise); fov = lerpf(fov, 60 + k * 14 + (7 if voiture.nitro_on and voiture.nitro > 0 else 0), 1 - exp(-dt * 4))
+	look_at(vise); fov = lerpf(fov, 60 + k * (14 if voiture.conduite == "Sport" else 9) + (7 if voiture.nitro_on and voiture.nitro > 0 else 0), 1 - exp(-dt * 4))

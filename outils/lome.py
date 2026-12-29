@@ -9,6 +9,7 @@ from math import sin, cos, pi, radians, hypot
 ICI = os.path.dirname(os.path.abspath(__file__)); G = os.path.join(ICI, "..", "godot"); KIT = os.path.join(G, "modeles", "kit")
 def lin(h): return tuple((int(h[i:i + 2], 16) / 255) ** 2.2 for i in (1, 3, 5)) + (1,)
 
+IDS = {k: i for i, k in enumerate("uni mur mur0 vitre tole carreau brique beton bois tuile galets rideau affiche pierre granit dore toile lumiere tole2 peint phare stop ecorce feuille masse".split())}
 class M:
     """petit atelier : on ajoute des formes, chacune avec sa couleur et sa matière"""
     def __init__(s): s.V, s.F, s.C, s.K, s.U, s.Z, s.N, s.T = [], [], [], [], [], [], [], Matrix()
@@ -21,7 +22,7 @@ class M:
         for i in range(n): a, b = P[i], P[(i + 1) % n]; s.f([(*a, z0), (*b, z0), (*b, z1), (*a, z1)], c, k)
         s.f([(*p, z1) for p in P], dessus or c, "uni")
     def tube(s, P, r, c, k="uni", n=8, uv=None, z=0, bouts=True):
-        P = [Vector(p) for p in P]; r = r if isinstance(r, (list, tuple)) else [r] * len(P); A = []; d = (P[1] - P[0]).normalized(); u = d.cross(Vector((0, 0, 1)) if abs(d.z) < .9 else Vector((1, 0, 0))).normalized()
+        P = [Vector(p) for p in P]; r = r if isinstance(r, list) else [r] * len(P); A = []; d = (P[1] - P[0]).normalized(); u = d.cross(Vector((0, 0, 1)) if abs(d.z) < .9 else Vector((1, 0, 0))).normalized()
         for i, p in enumerate(P):
             d = (P[min(i + 1, len(P) - 1)] - P[max(i - 1, 0)]).normalized(); u = (u - d * u.dot(d)).normalized(); w = d.cross(u); rr = r[i] if isinstance(r[i], (tuple, list)) else (r[i], r[i]); A.append([p + u * cos(t * 2 * pi / n) * rr[0] + w * sin(t * 2 * pi / n) * rr[1] for t in range(n)])
         for i in range(len(P) - 1):
@@ -49,16 +50,15 @@ class M:
             if verre: s.f([(*a, z + .08), (*b, z + .08), (*b, z + .95), (*a, z + .95)], "#5f9aa0", "vitre")
             else:
                 L = hypot(b[0] - a[0], b[1] - a[1])
-                for i in range(int(L / .16) + 1): t = min(1, i * .16 / L); px, py = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t; s.boite((px - .012, py - .012, z), (px + .012, py + .012, z + .95), c)
+                for i in range(int(L / .28) + 1): t = min(1, i * .28 / L); px, py = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t; s.tube([(px, py, z), (px, py, z + .95)], .022, c, n=3, bouts=False)
             s.tube([(*a, z + 1), (*b, z + 1)], .03, c, n=5)
     def en(s, x=0, y=0, a=0, z=0): s.T = Matrix.Translation((x, y, z)) @ Matrix.Rotation(a, 4, "Z"); return s
     def objet(s, nom, uv2=False):
-        me = bpy.data.meshes.new(nom); me.from_pydata([tuple(v) for v in s.V], [], s.F); ks = sorted(set(s.K))
-        for k in ks: me.materials.append(bpy.data.materials.get(k) or bpy.data.materials.new(k)); bpy.data.materials[k].use_nodes = True
-        at = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER"); u = me.uv_layers.new(name="UV"); w = me.uv_layers.new(name="UV2") if uv2 else None
+        me = bpy.data.meshes.new(nom); me.from_pydata([tuple(v) for v in s.V], [], s.F); k = "gens" if uv2 else "bati"; me.materials.append(bpy.data.materials.get(k) or bpy.data.materials.new(k)); bpy.data.materials[k].use_nodes = True # une seule matière : son numéro est dans UV2
+        at = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER"); u = me.uv_layers.new(name="UV"); w = me.uv_layers.new(name="UV2")
         for i, p in enumerate(me.polygons):
-            p.material_index = ks.index(s.K[i]); p.use_smooth = s.N[i]
-            for j, li in enumerate(p.loop_indices): at.data[li].color = s.C[i]; u.data[li].uv = s.U[i][j]; (w is None) or setattr(w.data[li], "uv", (s.Z[i] / 8, 0))
+            p.use_smooth = s.N[i]; z = s.Z[i] if isinstance(s.Z[i], tuple) else (s.Z[i], 0); q = (z[0] / 8, 1 - z[1] / 8) if uv2 else ((IDS[s.K[i]] + .5) / 32, 1)
+            for j, li in enumerate(p.loop_indices): at.data[li].color = s.C[i]; u.data[li].uv = s.U[i][j]; w.data[li].uv = q
         me.color_attributes.active_color = at
         if any(s.N): bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.remove_doubles(bm, verts=[v for v in bm.verts if any(f.smooth for f in v.link_faces)], dist=.0004); bm.to_mesh(me); bm.free()
         o = bpy.data.objects.new(nom, me); bpy.context.scene.collection.objects.link(o); return o
@@ -74,7 +74,7 @@ def pub(i): c, l = i % 2, i // 2; return (c / 2 + .002, .5 - (l + 1) / 4 + .002,
 def enseigne(m, i, x, X, z, y, h=.9): m.boite((x, y - .12, z), (X, y, z + h), "#d8d6d0"); m.affiche([(x + .05, y - .13, z + .05), (X - .05, y - .13, z + .05), (X - .05, y - .13, z + h - .05), (x + .05, y - .13, z + h - .05)], ens(i))
 
 BLANC, GRIS, BETON, OCRE, TERRE = "#eceae4", "#a9a9a6", "#b5afa4", "#dba94e", "#c0763f"
-LIEUX = {}
+LIEUX = {}; GENS = set()
 def lieu(fn): LIEUX[fn.__name__] = fn; return fn
 
 # ------------------------------------------------------------------ monuments
@@ -308,7 +308,7 @@ def parasol(c1, c2, seed):
     m.boite((-.9, -.55, .62), (.9, .45, .68), "#9a7850", "bois"); [m.boite((x, y, 0), (x + .06, y + .06, .62), "#7a5c3a") for x in (-.88, .82) for y in (-.52, .38)]
     for q in range(5): # cuvettes et tas de fruits
         x = -.7 + q * .35; m.tube([(x, -.05, .68), (x, -.05, .78)], [.12, .17], R.choice(["#c9ccd0", "#3f7fb8", "#c84a3a", "#d8b43a"]), n=10); c = R.choice(["#e07a1c", "#d8b82e", "#8fae3a", "#b8342a", "#6b8f2e"])
-        for k in range(9): a = k * 2.4; r = .11 * math.sqrt(k / 9); m.boule((x + cos(a) * r, -.05 + sin(a) * r, .82 + .05 * (1 - k / 9)), .042, c, n=6, m=4)
+        for k in range(6): a = k * 2.4; r = .11 * math.sqrt(k / 6); m.boule((x + cos(a) * r, -.05 + sin(a) * r, .82 + .05 * (1 - k / 6)), .05, c, n=5, m=3)
     m.boite((.2, .75, .38), (.56, 1.1, .42), "#2f9a50"); [m.tube([(x, y, 0), (x, y, .38)], .02, "#2f9a50", n=4) for x in (.23, .53) for y in (.78, 1.07)]; return m
 LIEUX["parasol_1"] = lambda: parasol("#e4e0d6", "#d5cfc2", 1); LIEUX["parasol_2"] = lambda: parasol("#c83a34", "#e8c23a", 2); LIEUX["parasol_3"] = lambda: parasol("#23418c", "#2f58b0", 3); LIEUX["parasol_4"] = lambda: parasol("#d9a08c", "#e6ddd0", 4)
 @lieu
@@ -325,13 +325,14 @@ def poteau():
     m.tube([(.12, 0, 6), (.12, 0, 6.5)], .2, "#6f757a", n=8); return m
 
 def exporter(nom, m, dossier=KIT, fiche=True):
-    o = m.objet(nom); glb(os.path.join(dossier, nom + ".glb"), [o]); P = [v.co for v in o.data.vertices]; a = [min(p[k] for p in P) for k in range(3)]; b = [max(p[k] for p in P) for k in range(3)]; print("%-18s %6d faces  %.1f x %.1f x %.1f" % (nom, sum(len(p.vertices) - 2 for p in o.data.polygons), b[0] - a[0], b[1] - a[1], b[2]), flush=True)
+    o = m.objet(nom, nom in GENS) if isinstance(m, M) else m; glb(os.path.join(dossier, nom + ".glb"), [o]); P = [v.co for v in o.data.vertices]; a = [min(p[k] for p in P) for k in range(3)]; b = [max(p[k] for p in P) for k in range(3)]; print("%-18s %6d faces  %.1f x %.1f x %.1f" % (nom, sum(len(p.vertices) - 2 for p in o.data.polygons), b[0] - a[0], b[1] - a[1], b[2]), flush=True)
     return [round(x, 2) for x in (*a[:2], *b)]
 if __name__ == "__main__":
     try: vie = open(os.path.join(ICI, "lome_vie.py"), encoding="utf-8").read(); exec(vie)
     except FileNotFoundError: pass
     bpy.ops.wm.read_factory_settings(use_empty=True); ch = os.path.join(G, "donnees", "lieux.json"); F = json.load(open(ch)) if os.path.exists(ch) else {}
-    for n in sys.argv[1:] or LIEUX:
+    L = sys.argv[1:] or list(LIEUX); k = [x for x in L if "/" in x]; L = list(LIEUX)[int(k[0][0])::int(k[0][2])] if k else L # « 0/4 » : un quart des modèles
+    for n in L:
         r = LIEUX[n]()
-        if r: F[n] = exporter(n, r)
-    json.dump(F, open(ch, "w"), indent=0)
+        F[n] = exporter(n, r)
+    import fcntl; v = open("/tmp/lieux.verrou", "w"); fcntl.flock(v, fcntl.LOCK_EX); T = json.load(open(ch)) if os.path.exists(ch) else {}; T.update({n: F[n] for n in L}); json.dump(T, open(ch, "w"), indent=0); v.close()

@@ -1,26 +1,34 @@
 class_name Matieres
-## Matières partagées par tout le décor.
+## Matières partagées par toute la ville.
 static var m := {}
+const TEXTURES := {"bati": ["terre", "affiches"], "sol": ["terre", "relief", "bitume"], "gens": [], "feuillage": []}
 
 static func shader(nom: String) -> ShaderMaterial:
 	if not m.has(nom):
 		var s := ShaderMaterial.new()
 		s.shader = load("res://shaders/%s.gdshader" % nom)
-		if nom != "peinture": s.set_shader_parameter("grain", load("res://textures/bruit.png"))
-		if nom in ["mur", "sol"]: s.set_shader_parameter("terre", load("res://textures/terre.png"))
-		if nom == "sol":
-			s.set_shader_parameter("relief", load("res://textures/relief.png"))
-			s.set_shader_parameter("bitume", load("res://textures/bitume.png"))
+		if nom == "feuillage": s.set_shader_parameter("planche", load("res://textures/feuillage.png"))
+		elif nom != "peinture": s.set_shader_parameter("grain", load("res://textures/bruit.png"))
+		for t: String in TEXTURES.get(nom, []): s.set_shader_parameter(t, load("res://textures/%s.png" % t))
 		m[nom] = s
 	return m[nom]
 
 static func nuit(v: float) -> void:
-	shader("vitre").set_shader_parameter("nuit", v)
+	shader("bati").set_shader_parameter("nuit", v)
 
 static func couleur(c: Color, rugosite := 0.7, metal := 0.0) -> StandardMaterial3D:
 	var s := StandardMaterial3D.new()
 	s.albedo_color = c; s.roughness = rugosite; s.metallic = metal
 	return s
+
+## Maillage d'un modèle du kit, avec les matières du jeu.
+static var _mailles := {}
+static func maille(nom: String) -> Mesh:
+	if not _mailles.has(nom):
+		var sc: Node = load("res://modeles/kit/%s.glb" % nom).instantiate(); var x: Mesh = (sc.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh.duplicate(); sc.free()
+		for i in x.get_surface_count(): var o := x.surface_get_material(i); x.surface_set_material(i, shader(o.resource_name if o and TEXTURES.has(o.resource_name) else "bati"))
+		_mailles[nom] = x
+	return _mailles[nom]
 
 ## Remplace les matières du fichier Blender par celles du jeu, d'après leur nom.
 static func habiller(noeud: Node, table: Dictionary) -> void:
