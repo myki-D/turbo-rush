@@ -75,6 +75,11 @@ F = json.load(open(os.path.join(G, "donnees", "lieux.json"))); occ = np.zeros((i
 def cases(x, y, a, f, g=0.): # points d'une emprise tournée ; façade vers (sin a, cos a)
     u, v = np.meshgrid(np.arange(f[0] - g, f[2] + g + .7, .8), np.arange(-f[3] - g, -f[1] + g + .7, .8)); c, s = math.cos(a), math.sin(a); return x + c * u + s * v, y - s * u + c * v
 def libre(x, y, a, f, ecart, g=.5):
+    i, j = int(x - X0), int(y - Y0)
+    if not (3 < i < occ.shape[1] - 3 and 3 < j < occ.shape[0] - 3) or occ[j, i] or e[int(j / RES), int(i / RES)] < ecart: return False
+    for u, v in ((f[0], -f[1]), (f[2], -f[1]), (f[0], -f[3]), (f[2], -f[3])):
+        i, j = int(x + math.cos(a) * u + math.sin(a) * v - X0), int(y - math.sin(a) * u + math.cos(a) * v - Y0)
+        if not (3 < i < occ.shape[1] - 3 and 3 < j < occ.shape[0] - 3) or occ[j, i] or e[int(j / RES), int(i / RES)] < ecart: return False
     px, py = cases(x, y, a, f, g); i, j = (px - X0).astype(int), (py - Y0).astype(int)
     if i.min() < 3 or j.min() < 3 or i.max() >= occ.shape[1] - 3 or j.max() >= occ.shape[0] - 3 or occ[j, i].any(): return False
     if e[(j / RES).astype(int), (i / RES).astype(int)].min() < ecart: return False
@@ -202,15 +207,18 @@ def long(P, pas, dec=0.):
     for p in np.arange(10 + dec, cum[-1] - 8, pas): x, y = np.interp(p, cum, P[:, 0]), np.interp(p, cum, P[:, 1]); i = min(int(np.searchsorted(cum, p)), len(P) - 1); d = P[i] - P[i - 1]; yield x, y, d / np.hypot(*d)
 for n, t, P in L:
     if t == PI: continue
-    hw = LARG[t]; mer_ = lit(mer, *P[len(P) // 2], RZ) < 130
+    pot = None; hw = LARG[t]; mer_ = lit(mer, *P[len(P) // 2], RZ) < 130
     for i, (x, y, d) in enumerate(long(P, 13 if t < PA else 17)):
-        if t == BD and lit(aut, x, y, RES) > 7: # terre-plein : lampadaires doubles, palmiers nains, haies
+        if t == BD and lit(aut, x, y, RES) > 15: # terre-plein : lampadaires doubles, palmiers nains, haies
             if i % 3 == 0: occ[int(y - Y0), int(x - X0)] = True; PL.append(["lampe_double", round(x, 2), round(y, 2), round(math.atan2(-d[0], -d[1]), 3), 1.])
             elif i % 3 == 1: PL.append(["palmier_nain" if i % 2 else "haie_1", round(x, 2), round(y, 2), R.uniform(0, 6), round(R.uniform(.7, .95), 2)])
         for sd in (-1, 1):
             nx, ny = -d[1] * sd, d[0] * sd; q = (x + nx * (hw + 1.6), y + ny * (hw + 1.6))
             if t in (AV, PA) and (i + (sd > 0) * 2) % 4 == 0: plante("lampe", *q, 1, 1.2, .5, math.atan2(-nx, -ny))
-            elif t == SA and sd > 0 and i % 2 == 0: plante("poteau", *q, 1, 1.0, .5, math.atan2(-d[0], -d[1]))
+            elif (t == SA and sd > 0 and i % 2 == 0) or (t in (AV, PA) and sd < 0 and i % 3 == 1): 
+                if plante("poteau", *q, 1, 1.0, .5, math.atan2(-d[0], -d[1])):
+                    if pot and 20 < math.hypot(q[0] - pot[0], q[1] - pot[1]) < 75: PL.append(["cable", *pot, math.atan2(pot[0] - q[0], pot[1] - q[1]), 1., math.hypot(q[0] - pot[0], q[1] - pot[1])]) # fils jusqu'au poteau d'avant
+                    pot = (round(q[0], 2), round(q[1], 2))
             elif R.random() < (.62 if t < PA else .38): k = R.choice(["cocotier_1", "cocotier_2"] if mer_ else ["manguier_1", "manguier_3", "manguier_3", "palmier_royal", "cocotier_2", "flamboyant"] if t < PA else ["manguier_1", "manguier_3", "manguier_2"]); plante(k, *q, R.uniform(.75, 1.05), 1.2, 1.7)
         if t <= AV and lit(sable, x, y, RZ) < .4:
             for sd in (-1, 1): # étals sous parasol, avec chaises et bricoles à renverser
@@ -224,7 +232,7 @@ for i, q in enumerate(noeuds): # feux aux grands carrefours, panneaux d'affichag
     V = [(t["l"], np.array(t["p"][min(4, len(t["p"]) - 1)] if t["a"] == i else t["p"][-min(5, len(t["p"]))]) - q[:2]) for t in tr if i in (t["a"], t["b"]) and t["t"] <= AV]
     if len(V) < 3 or q[2]: continue
     ax = V[0][1] / np.hypot(*V[0][1]); FEUX.append([i, round(float(ax[0]), 3), round(float(ax[1]), 3)])
-    for l, v in V: v = v / np.hypot(*v); m = 13 + 3; x, y = q[0] + v[0] * m + v[1] * (l + 1.2), q[1] + v[1] * m - v[0] * (l + 1.2); plante("feu_tricolore", x, y, 1, .8, .5, math.atan2(-v[1], v[0]) + math.pi / 2) and PL[-1].append(0 if abs(float(v @ ax)) > .7 else 1)
+    for l, v in V: v = v / np.hypot(*v); m = 13 + 3; x, y = q[0] + v[0] * m + v[1] * (l + 1.9), q[1] + v[1] * m - v[0] * (l + 1.9); plante("feu_tricolore", x, y, 1, .8, .5, math.atan2(-v[1], v[0]) + math.pi / 2) and PL[-1].append(0 if abs(float(v @ ax)) > .7 else 1)
     v = V[0][1] / np.hypot(*V[0][1]); s = V[1][1] / np.hypot(*V[1][1]); b = v + s; b = b / max(.2, np.hypot(*b)); 
     for r in (24, 28, 32): 
         if plante("panneau_%d" % R.randint(1, 4), q[0] + b[0] * r, q[1] + b[1] * r, 1, 3.2, 3, math.atan2(-b[0], -b[1])): break
@@ -273,7 +281,14 @@ for P, l in morceaux:
     if r0 and CI: # rond-point : on le contourne par la droite
         a0, a1 = (math.atan2(q[1] - r0[1], q[0] - r0[0]) for q in (CI[-1], P[0])); da = (a0 - a1) % (2 * math.pi); k = max(3, int(da / .25)); CI += [[round(r0[0] + r0[2] * math.cos(a0 - da * j / k), 2), round(r0[1] + r0[2] * math.sin(a0 - da * j / k), 2)] for j in range(1, k)]
     CI += [[round(float(x), 2), round(float(y), 2)] for x, y in P]
-dep = route("Boulevard du 13 Janvier"); i = int(np.hypot(*(dep - T((499, 756))).T).argmin()); i = max(12, min(len(dep) - 12, i + 14)); d = dep[i + 1] - dep[i]; d /= np.hypot(*d); dx = dep[i] + np.array([-d[1], d[0]]) * 7
+Q = np.array(CI) # virages arrondis, points réguliers
+for _ in range(2): Q = np.stack([Q * .75 + np.roll(Q, -1, 0) * .25, Q * .25 + np.roll(Q, -1, 0) * .75], 1).reshape(-1, 2)
+cu = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(np.vstack([Q, Q[:1]]), axis=0).T))]); u = np.arange(0, cu[-1] - 3, 6.); Q = np.vstack([Q, Q[:1]]); CI = [[round(float(np.interp(v, cu, Q[:, k])), 2) for k in (0, 1)] for v in u]
+dep = route("Boulevard du 13 Janvier"); droit = lambda i, s_: sum(np.hypot(*(dep[min(max(i + s_ * k, 0), len(dep) - 1)] - dep[i] - s_ * k * (dep[i + 1] - dep[i]))) for k in range(4, 40, 4)); i = min(range(12, len(dep) - 46), key=lambda i: droit(i, 1)) # départ dans la plus longue ligne droite
+d = dep[i + 1] - dep[i]; d /= np.hypot(*d); dx = dep[i] + np.array([-d[1], d[0]]) * 7
+AXES = [(n, t, np.asarray(P)) for n, t, P in L if t != PI]; CIa = np.array(CI) # rien au milieu d'une autre rue ni sur la trajectoire du circuit
+def gene(x, y): return np.hypot(*(CIa - (x, y)).T).min() < 3.4 or sum(np.hypot(*(P - (x, y)).T).min() < (LARG[t] + .6 if np.hypot(*(P - (x, y)).T).min() > 1.2 else 0) for _, t, P in AXES) > 0
+avant = len(PL); PL = [b for b in PL if not (b[0] in ("lampe_double", "palmier_nain", "haie_1") and gene(b[1], b[2]))]; print("gênants retirés :", avant - len(PL))
 # ------------------------------------------------------------------ décor en binaire : un modèle = une suite de lignes de 20 nombres, rangées par case de 48 m ; puis le lointain par grands carrés
 CASE, LOIN = 48., 640.; lin = lambda h: [((int(h[i:i + 2], 16) / 255 + .055) / 1.055) ** 2.4 for i in (1, 3, 5)]; TEINTES = [lin(h) for h in ("#f3e3c3", "#e9c9a0", "#d6e0d4", "#f0cfbf", "#ece8dc", "#cfdce4", "#efe0ac", "#dda68a", "#f7f4ec", "#d8c3a5", "#e8d5c0", "#c9b795")]
 REP = "tour_bceao tour_cedeao banque_lames aerogare lions colombe grue avion cathedrale independance marche hotel_tour siege_gta stade grande_roue palais banque_tour usine cargo mosquee".split(); FL = json.load(open(os.path.join(G, "donnees", "loin.json"))); reperes, V, VL, RH = [], {}, {}, random.Random(3)
@@ -282,6 +297,7 @@ for groupe, plante_ in ((B, 0), (PL, 1)):
         k, x, y, a = b[:4]; s_ = b[4] if len(b) > 4 else 1.; cx, cy = int((x - X0) // CASE), int((y - Y0) // CASE); te, gr = RH.choice(TEINTES), RH.random(); c, s = math.cos(a), math.sin(a)
         if k in REP: reperes.append(b[:4]); continue
         cu = [b[5] if len(b) > 5 else 0, 0, 0, 0] if k == "feu_tricolore" else [*te, gr]; V.setdefault(k, {}).setdefault((cy, cx), []).append([c * s_, 0, s * s_, x, 0, s_, 0, 0, -s * s_, 0, c * s_, y, 1, 1, 1, 1, *cu])
+        if k == "cable": n = b[5]; h = (n / 60) ** 2; V[k][(cy, cx)][-1][:12] = [c, 0, s * n, x, 0, h, 0, 8.32, -s, 0, c * n, y]; continue
         l = FL.get(k); f = k.split("_")[0]; g = (int((x - X0) // LOIN), int((y - Y0) // LOIN))
         if f in ("cocotier", "palmier") and k != "palmier_nain": VL.setdefault((2, *g), []).append([c * s_, 0, s * s_, x, 0, s_, 0, 0, -s * s_, 0, c * s_, y, .16, .24, .05, 1, cx, cy, 4 + gr * .9, 0])
         elif f in ("manguier", "flamboyant"): VL.setdefault((1, *g), []).append([c * s_, 0, s * s_, x, 0, s_, 0, 0, -s * s_, 0, c * s_, y, *((.55, .075, .015) if f == "flamboyant" else (.055, .12, .022)), 1, cx, cy, 3 + gr * .9, 0])

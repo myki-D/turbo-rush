@@ -44,7 +44,13 @@ var teinte := Color("#c9b48a"): set = peindre
 static var _fiches: Array = []
 
 var _braq := 0.0
+var _cote := 0.0
+var _bute := 0.0 # temps passé le nez contre un obstacle
 var _tangage := 0.0
+var _v_tang := 0.0 # vitesses des ressorts de la caisse
+var _v_roul := 0.0
+var arriere := INF # distance de l'obstacle derrière, en marche arrière
+var _bip_t := 0.0
 var _roulis := 0.0
 var _av := 0.0
 var _montee := 0.0
@@ -156,6 +162,9 @@ func _sons() -> void:
 		if n not in ["choc", "klaxon"]: w = w.duplicate(); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_end = int(w.get_length() * w.mix_rate)
 		a.stream = w; a.volume_db = -60.0 if n != "klaxon" else -9.0; add_child(a); _son[n] = a
 		if n not in ["choc", "klaxon"]: a.play()
+	var b := AudioStreamWAV.new(); var d := PackedByteArray(); d.resize(3600); b.format = AudioStreamWAV.FORMAT_16_BITS; b.mix_rate = 22050
+	for i in 1800: d.encode_s16(i * 2, int(sin(i * TAU * 1050.0 / 22050.0) * 9000.0 * minf(1.0, minf(i, 1800 - i) / 120.0)))
+	b.data = d; var ab := AudioStreamPlayer.new(); ab.stream = b; ab.volume_db = -13.0; add_child(ab); _son.bip = ab
 
 func phares(on: bool) -> void:
 	for l in _phares: l.visible = on
@@ -168,7 +177,7 @@ func placer(t: Transform3D) -> void:
 func _physics_process(dt: float) -> void:
 	var av := -global_basis.z; var dr := global_basis.x
 	var vh := Vector3(velocity.x, 0, velocity.z); var vf := vh.dot(av); var vl := vh.dot(dr); var vf0 := vf
-	var k: Dictionary = CONDUITES[conduite]; _braq = move_toward(_braq, volant, dt * (k.volant if absf(volant) > absf(_braq) else 8.0))
+	var k: Dictionary = CONDUITES[conduite]; _braq = lerpf(_braq, volant, 1.0 - exp(-dt * k.volant * (2.6 if absf(volant) < absf(_braq) else 1.9))) if absf(volant - _braq) > 0.002 else volant # le volant s'enroule en douceur et revient plus vite
 	en_air = not is_on_floor() or _envol
 	if en_air:
 		temps_air += dt; rotate_y(-_braq * 1.1 * dt); velocity.y -= PESANTEUR * dt
@@ -226,14 +235,35 @@ func _physics_process(dt: float) -> void:
 			var t := velocity; t.y = 0 # contre un mur, la voiture se remet dans l'axe au lieu de rester coincée
 			if t.length() > 4: var da := wrapf(atan2(-t.x, -t.z) - rotation.y, -PI, PI); if absf(da) < 1.3: rotate_y(da * 0.12)
 			break
+	_bute = _bute + dt if gaz > 0 and not frein and Vector2(get_real_velocity().x, get_real_velocity().z).length() < 1.2 else maxf(0.0, _bute - dt * 0.7)
+	if _bute > 0.3: _contourner(dr, dt)
+	elif _bute == 0.0: _cote = 0.0
 	if global_position.y < -5: placer(quartier.retour(global_position, av))
 	distance += Vector2(velocity.x, velocity.z).length() * dt
 	_habillage(dt, vf, (vf - vf0) / dt)
+
+## Nez contre un poteau : la voiture glisse du côté libre au lieu de rester bloquée.
+func _contourner(dr: Vector3, dt: float) -> void:
+	var nez := -float(fiche.boite[4]); var esp := get_world_3d().direct_space_state; var libre := [false, false]
+	for i in 2: var o := to_global(Vector3(-1.05 if i == 0 else 1.05, 0.6, nez + 1.0)); libre[i] = esp.intersect_ray(PhysicsRayQueryParameters3D.create(o, o - global_basis.z * 3.0, 3, [get_rid()])).is_empty()
+	if not (libre[0] or libre[1]): return
+	if _cote == 0.0 or not libre[0 if _cote < 0 else 1]: _cote = -1.0 if libre[0] and (not libre[1] or volant <= 0) else 1.0 # on garde le même côté jusqu'au bout
+	move_and_collide(dr * _cote * 2.6 * dt); rotate_y(-_cote * 0.35 * dt)
 
 ## Un choc : bruit, étincelles, secousse.
 func touche(f: float, ou: Vector3) -> void:
 	choc.emit(f); if f > 3 or not _son.choc.playing: _son.choc.volume_db = linear_to_db(clampf(f / 30, 0.05, 1)); _son.choc.pitch_scale = randf_range(0.85, 1.15); _son.choc.play()
 	if f > 5: _etincelles.global_position = ou; _etincelles.amount_ratio = clampf(f / 25.0, 0.25, 1.0); _etincelles.restart()
+
+## Radar de recul : des bips de plus en plus serrés à l'approche d'un obstacle.
+func _radar(dt: float, vf: float) -> void:
+	if not (frein and vf < -0.3): arriere = INF; return
+	var ar := -float(fiche.boite[1]); var esp := get_world_3d().direct_space_state; arriere = INF
+	for x: float in [-0.7, 0.0, 0.7]:
+		var o := to_global(Vector3(x, 0.7, ar - 0.3)); var r := PhysicsRayQueryParameters3D.create(o, o + global_basis.z * 6.3, 3, [get_rid()]); var t := esp.intersect_ray(r)
+		if t: arriere = minf(arriere, o.distance_to(t.position) - 0.3)
+	_bip_t -= dt
+	if _bip_t <= 0: _bip_t = 0.95 if arriere == INF else clampf(arriere * 0.16, 0.11, 0.8); _son.bip.pitch_scale = 1.0 if arriere == INF else 1.25; _son.bip.play()
 
 func klaxonner() -> void:
 	if not _son.klaxon.playing: _son.klaxon.play()
@@ -251,7 +281,9 @@ func _habillage(dt: float, vf: float, a: float) -> void:
 		if (_roues[i].get_meta("base") as Vector3).z < 0: hav += h[i] / 2
 		else: har += h[i] / 2
 	_nez = lerpf(_nez, clampf(velocity.y * 0.018, -0.3, 0.25) if vol else atan2(hav - har, 2 * float(fiche.essieu)), minf(1, dt * (3.0 if vol else 12.0)))
-	_av = lerpf(_av, clampf(a, -30, 30), minf(1, dt * 8)); _tangage = lerpf(_tangage, _av * 0.0017, minf(1, dt * 9)); _roulis = lerpf(_roulis, clampf(_braq * absf(vf) * 0.0016, -0.07, 0.07), minf(1, dt * 6))
+	_av = lerpf(_av, clampf(a, -30, 30), minf(1, dt * 8)); var pas := minf(dt, 0.033); _v_tang += ((_av * 0.0021 - _tangage) * 95.0 - _v_tang * 11.0) * pas; _tangage += _v_tang * pas # ressorts amortis : la caisse plonge, se cabre et penche
+	_v_roul += ((clampf(_braq * absf(vf) * 0.0019, -0.075, 0.075) - _roulis) * 70.0 - _v_roul * 9.5) * pas; _roulis += _v_roul * pas
+	_radar(dt, vf)
 	_caisse.position.y = _haut; _caisse.rotation = Vector3(_nez + _tangage, 0, _roulis)
 	_rot = fposmod(_rot - vf * dt / rayon, TAU)
 	for i in 4:

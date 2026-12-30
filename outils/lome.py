@@ -3,7 +3,7 @@
 #         python outils/lome.py colombe zem  seulement ces modèles
 # Noms, marques et affiches sont inventés. Façade vers -y dans Blender.
 import os, sys, math, json, random
-import bpy, bmesh
+import bpy, bmesh, numpy as np
 from mathutils import Matrix, Vector, noise
 from math import sin, cos, pi, radians, hypot
 ICI = os.path.dirname(os.path.abspath(__file__)); G = os.path.join(ICI, "..", "godot"); KIT = os.path.join(G, "modeles", "kit")

@@ -3,7 +3,7 @@ shader_type spatial;
 render_mode cull_disabled;
 #include "commun.gdshaderinc"
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
-uniform sampler2D terre : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D murs : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D affiches : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float nuit = 0.0; uniform float feux = 0.0;
 varying vec3 loc; varying vec3 monde; varying vec3 nl; varying flat float id; varying flat vec4 tt;
@@ -12,16 +12,17 @@ float joint(vec2 q, vec2 t, float e, float px) { vec2 f = abs(fract(q / t) - 0.5
 void fragment() {
 	int m = int(id + 0.5); vec3 n = normalize(nl); vec2 q = abs(n.y) > 0.6 ? loc.xz : vec2(dot(loc, normalize(cross(vec3(0.0, 1.0, 0.0), n) + vec3(1e-5))), loc.y);
 	float px = max(length(dFdx(q)), length(dFdy(q))), pres = 1.0 - smoothstep(25.0, 70.0, -VERTEX.z); float g1 = bruit(grain, q * 9.0 + monde.xz * 0.3), g2 = nuage(grain, q * 1.3 + monde.xz * 0.21);
-	vec3 c = COLOR.rgb, w = vec3(0.0); float ru = 0.8, me = 0.0, sp = 0.35; vec3 em = vec3(0.0); bool enduit = false;
+	vec3 c = COLOR.rgb, w = vec3(0.0); vec2 qm = q + (monde.xz - loc.xz) * 0.37; vec4 e = texture(murs, qm / 3.7); float ru = 0.8, me = 0.0, sp = 0.35; vec3 em = vec3(0.0); bool enduit = false;
 	if (m == 1 || m == 2) { // enduit peint
-		c *= m == 1 ? tt.rgb : vec3(0.93 + 0.12 * tt.a); vec4 e = texture(terre, q / 1.9); c *= (0.84 + 0.24 * e.b) * (0.90 + 0.2 * g2); ru = 0.9; sp = 0.25; w = vec3(e.r - 0.5, e.g - 0.5, 0.0) * 0.35; enduit = true;
+		c *= m == 1 ? tt.rgb : vec3(0.93 + 0.12 * tt.a); float us = smoothstep(0.60, 0.80, e.a * 0.55 + g2 * 0.55 + 0.10 * tt.a - 0.05 + 0.10 * (1.0 - smoothstep(0.0, 1.6, loc.y))); c *= (0.72 + 0.56 * e.b) * (0.90 + 0.2 * g2); c = mix(c, c * 0.45 + lin(vec3(0.62, 0.58, 0.51)) * (0.25 + 0.7 * e.a) * 0.62, us * 0.62); // peinture passée, ciment qui reparaît
+		ru = 0.88; sp = 0.25; w = vec3(e.r - 0.5, e.g - 0.5, 0.0) * 0.9; enduit = true;
 	} else if (m == 3) { // vitres
 		vec3 k = floor(monde / vec3(1.7, 3.3, 1.7)); float h = fract(sin(dot(k, vec3(12.7, 78.2, 37.7))) * 4375.5); ru = 0.07; me = 0.5; sp = 0.9; c *= 0.55 + 0.5 * h; em = step(0.5, h) * mix(vec3(1.0, 0.62, 0.26), vec3(0.45, 0.75, 1.0), step(0.88, h)) * 1.5 * nuit;
 	} else if (m == 4 || m == 18) { // tôles
 		float p = m == 4 ? 38.0 : 22.0, net = 1.0 - smoothstep(0.02, 0.09, px); w.x = cos((m == 4 ? loc.x : q.x) * p) * 0.55 * net; float r = m == 4 ? smoothstep(0.46, 0.72, nuage(grain, loc.xz * 1.7 + monde.xz * 0.05)) : 0.0; c = mix(c * (0.85 + 0.2 * g1), lin(vec3(0.46, 0.26, 0.15)), r * 0.7); me = mix(0.45, 0.05, r); ru = mix(0.45, 0.92, r); c *= 1.0 - 0.18 * (0.5 - 0.5 * sin((m == 4 ? loc.x : q.x) * p)) * net;
 	} else if (m == 5) { float j = joint(q, vec2(0.62, 0.42), 0.012, px); vec2 k = floor(q / vec2(0.62, 0.42)); c *= (0.92 + 0.14 * bruit(grain, k * 5.3)) * (1.0 - 0.4 * j) * (0.92 + 0.14 * g2); ru = 0.38; sp = 0.5; enduit = true; }
 	else if (m == 6) { vec2 t = vec2(0.24, 0.085), k = q; k.x += 0.12 * mod(floor(q.y / t.y), 2.0); float j = joint(k, t, 0.012, px); c = mix(c * (0.75 + 0.5 * bruit(grain, floor(k / t) * 7.7)), vec3(0.42, 0.37, 0.32), j * 0.7); ru = 0.85; enduit = true; }
-	else if (m == 7 || m == 13) { c *= (0.78 + 0.36 * g2) * (0.9 + 0.2 * g1); float cl = bruit(grain, vec2(q.x * 5.0, q.y * 0.4)); c *= 1.0 - 0.28 * smoothstep(0.52, 0.8, cl); ru = m == 7 ? 0.9 : 0.72; enduit = m == 7; }
+	else if (m == 7 || m == 13) { c *= (0.80 + 0.3 * g2) * (0.62 + 0.76 * e.a); w = vec3(e.r - 0.5, e.g - 0.5, 0.0) * 0.8; if (abs(n.y) < 0.6) { float cl = bruit(grain, vec2(q.x * 5.0, q.y * 0.4)); c *= 1.0 - 0.28 * smoothstep(0.52, 0.8, cl); } ru = m == 7 ? 0.9 : 0.72; enduit = m == 7; }
 	else if (m == 8) { float v = bruit(grain, vec2(q.x * 3.0, q.y * 40.0)); c *= 0.72 + 0.5 * v; c *= 1.0 - 0.4 * joint(q, vec2(2.2, 0.16), 0.008, px); ru = 0.62; }
 	else if (m == 9) { vec2 t = UV * vec2(4.2, 3.0); float s = fract(t.x), r = fract(t.y), net = 1.0 - smoothstep(0.10, 0.35, px); w.x = cos(s * 6.283) * 0.8 * net; c *= (0.80 + 0.34 * bruit(grain, floor(t) * 6.1)) * mix(1.0, 0.62 + 0.45 * smoothstep(0.0, 0.25, r), net); ru = 0.8; }
 	else if (m == 10) { vec2 k = q * 4.5, i = floor(k); float d = 9.0, h = 0.0; for (int a = -1; a < 2; a++) { for (int b = -1; b < 2; b++) { vec2 o = i + vec2(float(a), float(b)); vec2 r = vec2(bruit(grain, o * 7.1), bruit(grain, o * 5.3 + 90.0)); float l = length(k - o - r); if (l < d) { d = l; h = r.x; } } } float net = 1.0 - smoothstep(0.05, 0.2, px); c = mix(c, mix(lin(vec3(0.82, 0.66, 0.42)), lin(vec3(0.52, 0.42, 0.33)), h * 1.4) * (1.0 - 0.55 * smoothstep(0.42, 0.62, d)), net * 0.9); ru = 0.8; }
@@ -36,7 +37,7 @@ void fragment() {
 	else if (m == 20) { em = c * mix(0.35, 5.0, nuit); ru = 0.2; } else if (m == 21) { em = c * mix(0.25, 3.0, nuit) + c * tt.a * 5.0; ru = 0.2; }
 	else if (m == 22) { c *= 0.55 + 0.9 * bruit(grain, vec2(q.x * 26.0, q.y * 7.0)); ru = 0.95; sp = 0.15; }
 	else { c *= 0.88 + 0.24 * g2; ru = 0.72; }
-	if (enduit) { float cl = bruit(grain, vec2(q.x * 4.0, loc.y * 0.35)); c *= 1.0 - 0.20 * smoothstep(0.55, 0.85, cl) * smoothstep(0.3, 2.5, loc.y); if (abs(n.y) < 0.5) { c = mix(c, lin(vec3(0.60, 0.42, 0.29)), (1.0 - smoothstep(0.05, 1.1, loc.y + 0.9 * g2 - 0.4)) * 0.5); } }
+	if (enduit) { if (abs(n.y) < 0.5) { float cl = bruit(grain, vec2(q.x * 4.0, loc.y * 0.35)); c *= 1.0 - 0.20 * smoothstep(0.55, 0.85, cl) * smoothstep(0.3, 2.5, loc.y); c = mix(c, lin(vec3(0.60, 0.42, 0.29)), (1.0 - smoothstep(0.05, 1.1, loc.y + 0.9 * g2 - 0.4)) * 0.5); } }
 	if (!FRONT_FACING) { NORMAL = -NORMAL; }
 	if (dot(w, w) > 0.0 && pres > 0.0) { vec3 a = abs(n.y) > 0.6 ? vec3(1.0, 0.0, 0.0) : normalize(cross(vec3(0.0, 1.0, 0.0), n)), b = cross(n, a); NORMAL = normalize(NORMAL + (VIEW_MATRIX * MODEL_MATRIX * vec4(a * w.x + b * w.y, 0.0)).xyz * pres); }
 	ALBEDO = c; ROUGHNESS = ru; METALLIC = me; SPECULAR = sp; EMISSION = em;

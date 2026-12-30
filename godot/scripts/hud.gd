@@ -180,6 +180,10 @@ func _draw() -> void:
 	var c := Vector2(size.x / 2, size.y - 62 * k); var kmh := str(int(v.vitesse_kmh())); var zg := int(54 * k); draw_arc(c, 50 * k, deg_to_rad(140), deg_to_rad(400), 48, Color(0, 0, 0, 0.35), 6 * k, true); var rg := clampf((v.regime - 0.25) / 0.8, 0.01, 1); draw_arc(c, 50 * k, deg_to_rad(140), deg_to_rad(140 + 260 * rg), 48, Color("#ff8a73") if rg > 0.88 else Color("#e8784e") if rg > 0.62 else Color("#6faee6"), 6 * k, true)
 	var wk := f.get_string_size(kmh, 0, -1, int(zg * 0.72)).x
 	for o in [Vector2(1.5, 1.5) * k, Vector2.ZERO]: var cl := Color(0, 0, 0, 0.45) if o != Vector2.ZERO else blanc; draw_string(f, c + Vector2(-wk / 2, 12 * k) + o, kmh, 0, -1, int(zg * 0.72), cl); draw_string(f, c + Vector2(-17 * k, 32 * k) + o, "km/h", 0, -1, int(14 * k), Color(cl, cl.a * 0.85))
+	if jeu.voiture.arriere < 6.0: # radar de recul : trois arcs et la distance
+		var dr: float = maxf(0.0, jeu.voiture.arriere); var cr := Color("#ff4d3a") if dr < 1.2 else Color("#ffb02e") if dr < 2.8 else Color("#5fe08a")
+		for i in 3: draw_arc(c + Vector2(0, -78 * k), (14 + i * 9) * k, PI * 0.2, PI * 0.8, 16, Color(cr, 1.0 if dr < 1.2 + i * 1.8 or i == 2 else 0.22), 4 * k, true)
+		var td := ("%.1f m" % dr).replace(".", ","); draw_string_outline(f, c + Vector2(-22 * k, -84 * k), td, 0, -1, int(17 * k), 4, Color(0, 0, 0, 0.6)); draw_string(f, c + Vector2(-22 * k, -84 * k), td, 0, -1, int(17 * k), cr)
 	# plan tourné dans le sens de la route
 	var rp := 76 * k; var cp := Vector2(size.x - rp - 20 * k, rp + 18 * k); draw_circle(cp, rp, Color(0.047, 0.059, 0.078, 0.5), true, -1, true); var q: Quartier = jeu.quartier; var ex := 0.36 * k; var pts := PackedVector2Array(); var uvs := PackedVector2Array(); var tm := q.etendue; var pos := Vector2(v.global_position.x, v.global_position.z) - q.origine; var cap := v.global_rotation.y
 	for i in 40: var a := TAU * i / 40.0; var d := Vector2(cos(a), sin(a)) * (rp - 3 * k); pts.append(cp + d); uvs.append((pos + d.rotated(-cap) / ex) / tm)

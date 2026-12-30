@@ -56,7 +56,7 @@ func _ready() -> void:
 	ciel = ShaderMaterial.new(); ciel.shader = load("res://shaders/ciel.gdshader"); ciel.set_shader_parameter("grain", load("res://textures/bruit.png"))
 	var sk := Sky.new(); sk.sky_material = ciel; sk.radiance_size = Sky.RADIANCE_SIZE_128; sk.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	env.background_mode = Environment.BG_SKY; env.sky = sk; env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.adjustment_enabled = true; env.adjustment_contrast = 1.08; env.adjustment_saturation = 1.06
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.adjustment_enabled = true; env.adjustment_contrast = 1.04; env.adjustment_saturation = 1.06
 	sonde.size = Vector3(260, 90, 260); sonde.origin_offset = Vector3(0, 1.4, 0); sonde.max_distance = 420; sonde.cull_mask = 1; sonde.enable_shadows = false; sonde.update_mode = ReflectionProbe.UPDATE_ONCE; sonde.blend_distance = 20; add_child(sonde)
 	voiture = Voiture.new(); voiture.quartier = quartier; voiture.conduite = conduite; add_child(voiture); voiture.changer(_cle, _couleur); _telecharger(_cle); voiture.placer(Transform3D(Basis(Vector3.UP, quartier.angle_depart), quartier.depart + Vector3.UP * 0.05))
 	camera = CameraSuiveuse.new(); camera.voiture = voiture; add_child(camera); camera.make_current(); voiture.choc.connect(func(x: float) -> void: camera.secouer(x))
@@ -84,7 +84,7 @@ func appliquer() -> void:
 	env.sdfgi_enabled = plein and beau == 2; env.sdfgi_cascades = 4; env.sdfgi_min_cell_size = 0.3; env.sdfgi_use_occlusion = true; env.sdfgi_energy = 0.9
 	env.volumetric_fog_enabled = plein and beau > 0; env.volumetric_fog_density = 0.0045 if heure == "Soir" else 0.0022; env.volumetric_fog_albedo = h.brume.lightened(0.4); env.volumetric_fog_length = 180; env.volumetric_fog_anisotropy = 0.7; env.volumetric_fog_ambient_inject = 0.15; env.volumetric_fog_sky_affect = 0.25
 	if rd == "gl_compatibility": # vieux téléphones : lumière ambiante simple, sans sonde de reflets
-		sonde.visible = false; env.sky.process_mode = Sky.PROCESS_MODE_QUALITY; env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = h.haut.lerp(h.bas, 0.75); env.ambient_light_energy = [0.6, 0.55, 1.7][HEURES.keys().find(heure)]
+		sonde.visible = false; env.sky.process_mode = Sky.PROCESS_MODE_QUALITY; env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = h.haut.lerp(h.bas, 0.82).lerp(Color("#e6d3bd"), 0.25 if heure == "Jour" else 0.0); env.ambient_light_energy = [0.86, 0.68, 2.7][HEURES.keys().find(heure)]
 	Matieres.nuit(h.nuit); quartier.nuit(h.nuit); Matieres.shader("sol").set_shader_parameter("nuit", h.nuit)
 	voiture.phares(heure != "Jour")
 	for l in _lampes: l.visible = heure != "Jour"

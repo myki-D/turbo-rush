@@ -93,7 +93,9 @@ func _physique() -> void:
 	v.placer(Transform3D(Basis(Vector3.UP, q.angle_depart), q.depart + Vector3.UP * 0.05)); t = 0; var d0 := v.distance; var hors := 0; var n := 0; var bloque := 0; var ymin := 9.0; var ymax := -9.0; var chocs := [0]; v.choc.connect(func(_f: float) -> void: chocs[0] += 1)
 	var rang := -1; var attente := 0
 	while t < 150 and v.distance - d0 < q.longueur * 1.02:
-		rang = _piloter(rang); if v.vitesse_kmh() < 3 and t > 2: attente += 1; if attente == 60: print("coincé en ", v.global_position.round(), " rang ", rang)
+		rang = _piloter(rang); if v.vitesse_kmh() < 3 and t > 2:
+			attente += 1
+			if attente == 60: print("coincé en ", v.global_position.round(), " rang ", rang)
 		else: attente = 0
 		if attente > 150: attente = 0; jeu.remettre()
 		await pas; t += 1.0 / 60; n += 1; hors += 0 if v.sur_route else 1; bloque += 1 if v.vitesse_kmh() < 3 and t > 2 else 0; ymin = minf(ymin, v.global_position.y); ymax = maxf(ymax, v.global_position.y)
@@ -135,6 +137,9 @@ func _voitures() -> void:
 		v.changer(f.cle); v.placer(Transform3D(Basis(Vector3.UP, q.angle_depart), q.depart + Vector3.UP * 0.05)); v.gaz = 1; v.frein = false; v.volant = 0; var t := 0.0; var t100 := 0.0; var hors := 0; var bloque := 0; var vm := 0.0; var rang := -1; await pas
 		while t < duree:
 			rang = _piloter(rang); await pas; t += 1.0 / 60; vm = maxf(vm, v.vitesse_kmh()); hors += 0 if v.sur_route else 1; bloque += 1 if v.vitesse_kmh() < 3 and t > 2 else 0
+			if bloque == 40:
+				bloque += 1; print(f.nom, " coincé en ", v.global_position.snapped(Vector3.ONE * 0.1), " cap ", roundi(rad_to_deg(v.rotation.y)), " gaz ", v.gaz, " frein ", v.frein, " volant ", snappedf(v.volant, 0.1), " rang ", rang)
+				for h in v.get_slide_collision_count(): var kc := v.get_slide_collision(h); print("   contre ", kc.get_collider(), " ", kc.get_position().snapped(Vector3.ONE * 0.1), " normale ", kc.get_normal().snapped(Vector3.ONE * 0.1))
 			if t100 == 0 and v.vitesse_kmh() > 100: t100 = t
 		v.gaz = 0; v.volant = 0; v.frein = false; v.placer(Transform3D(Basis(Vector3.UP, q.angle_depart), q.depart + Vector3.UP * 0.05)); for i in 60: await pas
 		var r := 0.0

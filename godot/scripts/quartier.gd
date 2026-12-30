@@ -170,7 +170,7 @@ func suivre(p: Vector3, tout := false) -> void:
 func _forme(modele: String) -> Variant:
 	var e: Array = fiches[modele]; var f := modele.get_slice("_", 0); var r := 0.0
 	match f:
-		"herbe", "haie", "pirogue": return null
+		"herbe", "haie", "pirogue", "cable": return null
 		"passerelle": r = 0.6
 		"lampe", "feu", "poteau": r = 0.14
 		"manguier", "flamboyant", "cocotier", "palmier": r = 0.26

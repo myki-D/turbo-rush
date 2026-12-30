@@ -61,10 +61,24 @@ def assis(m, y=-.22, z=.84, haut=(1, 1, 1, 1), bas="#26303f", casque="#d9b41c", 
     for s in (-1, 1):
         m.tube([(s * .10, y, z + .04), (s * .19, y + .42, z + .02), (s * .16, y + .30, z - .46)], [.085, .075, .055], bas, n=7); m.boite((s * .16 - .045, y + .22, z - .52), (s * .16 + .045, y + .46, z - .44), "#1a1512")
         m.tube([(s * .20, y + .07, z + .46), (s * .29, y + .20, z + .24), (s * .29, y + .50 if bras else y + .32, z + .22)], [.06, .05, .04], haut, k, 6); m.boule((s * .29, y + (.50 if bras else .32), z + .22), .045, PEAU, n=6, m=4)
+CAV = np.load(os.path.join(ICI, "cavaliers.npz"))
+def cavalier(m, nom, haut, bas, casque): # vrai corps humain assis (outils/cavaliers.py)
+    V, F, C, t = (CAV[nom + "_" + k] for k in "vfct"); V = [Vector([float(x) for x in v]) for v in V]
+    TON = {0: None, 1: (haut, "toile"), 3: (bas, "toile"), 4: ("#17120f", "uni"), 5: (None, "uni")}
+    for a, b, c in F:
+        k = int(round(float(C[a][3]) * 8)); q, mat = TON.get(k) or (None, "uni"); m.f([V[a], V[b], V[c]], lin(q) if q else (*[float(x) for x in C[a][:3]], 1), mat, lisse=True)
+    x, y, z = (float(v) for v in t); m.boule((0, y - .012, z + .035), (.142, .165, .15), casque, "uni", 12, 8); m.boite((-.10, y + .125, z + .03), (.10, y + .160, z + .055), "#101112")
 @lieu
-def v_zem(): m = M(); moto(m, (1, 1, 1, 1)); assis(m); return m
+def v_zem(): m = M(); moto(m, (1, 1, 1, 1)); cavalier(m, "pilote", "#d8a01e", "#26303f", "#b3291f"); return m
 @lieu
-def v_zem2(): m = M(); moto(m, (1, 1, 1, 1)); assis(m, -.10); assis(m, -.50, .87, "#c47a2e", "#5a2f6b", "#c8ccd0", False); return m
+def v_zem2(): m = M(); moto(m, (1, 1, 1, 1)); cavalier(m, "pilote2", "#4f7fa6", "#3a332b", "#d9b41c"); cavalier(m, "passager", "#e2ddd0", "#1f2733", "#2a2d31"); return m
+@lieu
+def v_zem3(): m = M(); moto(m, (1, 1, 1, 1)); cavalier(m, "pilote", "#7a8f3c", "#1f2430", "#e8e4d8"); cavalier(m, "passagere", "#c2452f", "#2b2350", "#7d1f3a"); return m
+@lieu
+def cable(): # trois fils d'un poteau à l'autre, longueur 1 à étirer
+    m = M()
+    for x in (-.9, 0, .9): m.tube([(x, t / 8, 3.6 * (t / 8) * (t / 8 - 1)) for t in range(9)], .022, "#1c1b1a", n=3, bouts=False)
+    return m
 @lieu
 def moto_garee(): m = M(); m.T = Matrix.Rotation(-.16, 4, "Y"); moto(m, (1, 1, 1, 1)); m.T = Matrix(); return m
 # ------------------------------------------------------------------ passants : UV2 = membre qui bouge (1-2 jambes, 3-4 bras, 5 pagne) et tissu (1 haut, 2 wax)

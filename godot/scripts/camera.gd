@@ -14,6 +14,8 @@ var _repos := 9.0
 var _ar := 0.0 # 0 : derrière, 1 : devant (marche arrière)
 var _temps_ar := 0.0
 var _zoom := 1.0
+var _route := 0.0
+var _pench := 0.0
 
 func _ready() -> void:
 	near = 0.12; far = 2400; fov = 62; physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -44,5 +46,6 @@ func _process(dt: float) -> void:
 		var r := PhysicsRayQueryParameters3D.create(t.origin + Vector3.UP * 1.6, but, 2); var q := get_world_3d().direct_space_state.intersect_ray(r)
 		if q: but = q.position + (t.origin - q.position).normalized() * 0.4 + Vector3.UP * 0.2
 	_pos = but if not _pret or mode == 2 else Vector3(but.x, lerpf(_pos.y, but.y, 1 - exp(-dt * 12)), but.z); _pret = true
-	global_position = _pos + Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _secousse
-	look_at(vise); fov = lerpf(fov, 60 + k * (14 if voiture.conduite == "Sport" else 9) + (7 if voiture.nitro_on and voiture.nitro > 0 else 0), 1 - exp(-dt * 4))
+	_route += vit * dt; var tr := clampf(vit / 45.0, 0, 1) * (0.006 if voiture.sur_route else 0.03) * (0.4 if mode == 2 else 1.0) # la route se sent un peu
+	global_position = _pos + Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _secousse + t.basis.y * (sin(_route * 0.9) + sin(_route * 2.3 + 1.0) * 0.6) * tr
+	_pench = lerpf(_pench, clampf(-voiture._braq * vit * 0.0007, -0.022, 0.022) * (1.0 - _ar), 1 - exp(-dt * 3)); look_at(vise); rotate_object_local(Vector3.BACK, _pench); fov = lerpf(fov, 60 + k * (14 if voiture.conduite == "Sport" else 9) + (7 if voiture.nitro_on and voiture.nitro > 0 else 0), 1 - exp(-dt * 4))

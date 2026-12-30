@@ -2,7 +2,7 @@ class_name Vie extends Node3D
 ## La vie de la rue autour du joueur : circulation, passants, objets à renverser.
 ## Tout est dessiné par paquets ; seuls les véhicules proches ont un corps physique.
 signal klaxon(ou: Vector3)
-const VEHICULES := {"v_berline": [20, 2.2], "v_taxi": [14, 2.2], "v_break": [12, 2.2], "v_minibus": [8, 2.6], "v_bus": [3, 6.0], "v_camion": [4, 4.4], "v_zem": [30, 1.1], "v_zem2": [12, 1.1]} # fréquence, demi-longueur
+const VEHICULES := {"v_berline": [20, 2.2], "v_taxi": [14, 2.2], "v_break": [12, 2.2], "v_minibus": [8, 2.6], "v_bus": [3, 6.0], "v_camion": [4, 4.4], "v_zem": [30, 1.1], "v_zem2": [9, 1.1], "v_zem3": [7, 1.1]} # fréquence, demi-longueur
 const PEINTURES := ["#d9dadb", "#8d9499", "#2f4a52", "#1d2023", "#b3262a", "#24477a", "#e9e6dc", "#5b6b4a", "#a8a08c"]
 const VITESSE := [13.5, 10.5, 7.0, 5.0]
 const VOIES := [[4.4, 10.0], [3.9], [2.7], [2.1]]
@@ -12,7 +12,7 @@ const CYCLE := 17.0 # durée d'un tour complet des feux
 class Vehicule:
 	var modele := ""; var rang := 0; var demi := 2.2; var teinte := Color.WHITE
 	var pts := PackedVector2Array(); var vits := PackedFloat32Array(); var i := 0; var pos := Vector2.ZERO; var dir := Vector2.UP; var cap := 0.0; var v := 0.0
-	var troncon := 0; var fin := 0; var voie := 0; var attente := 0.0; var force := 0.0; var arret := 0.0; var recul := Vector2.ZERO; var tour := 0.0; var haltes: Array = []; var but := 9.0; var n := 0; var corps: AnimatableBody3D
+	var troncon := 0; var fin := 0; var voie := 0; var attente := 0.0; var bloc := 0.0; var force := 0.0; var arret := 0.0; var recul := Vector2.ZERO; var tour := 0.0; var haltes: Array = []; var but := 9.0; var n := 0; var corps: AnimatableBody3D
 class Passant:
 	var modele := ""; var troncon := -1; var seg := 0; var sens := 1; var cote := 1.0; var pos := Vector2.ZERO; var ecart := Vector2.ZERO; var cap := 0.0; var allure := 1.0; var graine := 0.0; var teint := 0.5; var ancre := false; var pause := 0.0; var large := 0.0
 	var phase := 0.0; var anim := "marche"; var etat := 0; var t := 0.0; var y := 0.95; var vy := 0.0; var v := Vector2.ZERO; var bascule := 0.0; var tours := 0.0; var alerte := 0.0; var traverse := false # état : 0 marche, 1 projeté, 2 à terre, 3 se relève, 4 proteste
@@ -128,9 +128,19 @@ func _rouler(dt: float) -> void:
 			if v.force <= 0:
 				for o in _autos:
 					if o == v or absf(o.pos.x - v.pos.x) > 24 or absf(o.pos.y - v.pos.y) > 24: continue
-					var r := o.pos - v.pos; var f := r.dot(v.dir); if f < 0 or f > 22: continue
+					var r := o.pos - v.pos; var f := r.dot(v.dir)
+					if o.dir.dot(v.dir) < 0.85 and r.length_squared() < 200 and v.get_instance_id() > o.get_instance_id(): # trajectoires qui se croisent : un seul des deux cède
+						var w := o.dir * o.v - v.dir * v.v
+						if (r + w * 0.5).length() < 2.2 + (v.demi + o.demi) * 0.45 or (r + w).length() < 2.0 + (v.demi + o.demi) * 0.4: v.but = 0.0
+					if f < 0 or f > 22: continue
 					var lat := absf(r.dot(cote_v)); var g := f - v.demi - o.demi
 					if lat < 1.7 and (o.dir.dot(v.dir) > -0.3 or g < 3) and g < 2.0 + v.v * 1.1: v.but = minf(v.but, maxf(0, (g - 1.5) * 0.9)); if o.dir.dot(v.dir) > 0.6: v.attente = 0 # dans une file, on patiente derrière le premier
+			elif v.bloc < 9.0: # il force le passage, mais jamais à travers un autre
+				for o in _autos:
+					if o == v or absf(o.pos.x - v.pos.x) > 12 or absf(o.pos.y - v.pos.y) > 12: continue
+					var r := o.pos - v.pos; var f := r.dot(v.dir); if f < 0: continue
+					var co := absf(o.dir.dot(v.dir)); var si := sqrt(maxf(0.0, 1.0 - co * co)); var lo := 0.45 if o.demi < 1.5 else 0.95; var lv := 0.45 if v.demi < 1.5 else 0.95
+					if absf(r.dot(cote_v)) < lv + si * o.demi + co * lo and f < v.demi + co * o.demi + si * lo + 0.4 + v.v * 0.35: v.but = 0.0
 			for g in _tombes + _pietons:
 				var r := g.pos - v.pos; var f := r.dot(v.dir); if f > 0 and f < 20 and absf(r.dot(cote_v)) < 1.8: v.but = minf(v.but, maxf(0, (f - v.demi - 3.0) * 0.8))
 			while v.haltes.size() and (v.haltes[0][0] - v.pos).dot(v.dir) < -1.0: v.haltes.pop_front()
@@ -142,6 +152,7 @@ func _rouler(dt: float) -> void:
 		var rj := j + jv * 0.25 - v.pos; var fj := rj.dot(v.dir); if fj > -1 and fj < 7 + v.demi + v.v * 1.2 and absf(rj.dot(Vector2(-v.dir.y, v.dir.x))) < 2.0: but = minf(but, maxf(0, (fj - v.demi - 4.5) * 0.9))
 		if v.arret > 0: but = 0
 		v.v = move_toward(v.v, but, dt * (9.0 if but < v.v else 3.2)); v.attente = v.attente + dt if v.v < 0.4 and v.arret <= 0 else 0.0
+		v.bloc = v.bloc + dt if v.v < 0.4 else maxf(0.0, v.bloc - dt * 4.0)
 		if v.attente > 1.4 + (v.rang % 5) * 0.4: v.attente = 0; v.force = 2.5; if v.pos.distance_to(j) < 45 and _rng.randf() < 0.5: klaxon.emit(Vector3(v.pos.x, 1, v.pos.y))
 		var a := v.v * dt
 		while a > 0 and v.i < v.pts.size() - 1:

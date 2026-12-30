@@ -1457,13 +1457,6 @@
 ],
 [
 "banque",
-"Xotsui Financial Logistic",
-234.5,
-543.6,
-1
-],
-[
-"banque",
 "Coopec-ad",
 316.0,
 955.4,
@@ -1667,13 +1660,6 @@
 ],
 [
 "siege",
-"Pharmacie De La Victoire",
--13.5,
-109.0,
-1
-],
-[
-"siege",
 "Saphyr Tours Africa - STA",
 -4.0,
 232.2,
@@ -1733,6 +1719,13 @@
 "Erbium Groupe",
 13.7,
 -150.2,
+1
+],
+[
+"siege",
+"Shalom tech & Siafrik",
+-73.6,
+-135.4,
 1
 ],
 [
@@ -1835,16 +1828,16 @@
 ],
 [
 "siege",
-"Vibes Chasers rec'",
-599.6,
-363.1,
+"Santé Education",
+137.3,
+147.6,
 1
 ],
 [
 "siege",
-"Santé Education",
-137.3,
-147.6,
+"Radio Télévision Delta Santé",
+434.0,
+552.6,
 1
 ],
 [
@@ -2094,9 +2087,9 @@
 ],
 [
 "ecole",
-"Lomé-Togo",
-449.5,
-657.7,
+"Pinnacle College Akweteyman",
+233.2,
+550.8,
 1
 ],
 [
@@ -2192,13 +2185,6 @@
 ],
 [
 "commissariat",
-"Casef",
-434.5,
-839.6,
-1
-],
-[
-"commissariat",
 "CNLS Togo",
 664.4,
 383.4,
@@ -2220,23 +2206,30 @@
 ],
 [
 "commissariat",
-"Pnlp Lomé",
-443.9,
-890.6,
-1
-],
-[
-"commissariat",
-"Hcrrun TOGO",
-427.2,
-203.6,
-1
-],
-[
-"commissariat",
 "ASECNA-Togo",
 816.7,
 390.3,
+1
+],
+[
+"commissariat",
+"Mairie d'Agoè-Nyivé",
+74.1,
+-345.6,
+1
+],
+[
+"commissariat",
+"Embaixada do Brasil em Lomé",
+472.2,
+206.0,
+1
+],
+[
+"commissariat",
+"Commissariat d'Akodésséwa Capitole",
+1057.2,
+579.6,
 1
 ],
 [
@@ -2251,13 +2244,6 @@
 "MIB Services",
 733.2,
 835.8,
-2
-],
-[
-"boutique",
-"Abdoulaye",
-299.8,
--168.6,
 2
 ],
 [
@@ -2310,6 +2296,13 @@
 1
 ],
 [
+"boutique",
+"HK&S Computer",
+168.0,
+174.5,
+1
+],
+[
 "supermarche",
 "Transit du Togo",
 1242.4,
@@ -2332,16 +2325,16 @@
 ],
 [
 "bar",
-"Repro 2000, Tokoin Ramco",
-481.0,
-546.8,
+"CafÉ Royal V.I.P",
+293.1,
+171.5,
 1
 ],
 [
 "bar",
-"CafÉ Royal V.I.P",
-293.1,
-171.5,
+"Le Croustillant",
+785.9,
+814.1,
 1
 ]
 ]
