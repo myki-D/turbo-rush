@@ -157,8 +157,8 @@ for i in R.sample(range(len(xs)), min(len(xs), 900)): # navires à quai, parall�
         B.append(["cargo", round(x, 2), round(y, 2), round(a, 4)]); occuper(x, y, a, F["cargo"], 4); nq += 1; n_ = math.hypot(gx_, gy_)
         if nq < 4: gx__, gy__ = x + gx_ / n_ * 44, y + gy_ / n_ * 44; libre(gx__, gy__, math.atan2(-gx_, -gy_), F["grue"], 1, 0) and pose("grue", gx__, gy__, math.atan2(-gx_, -gy_), 0, True)
 print("navires :", nq)
-CENTRE, BOUL, RUE = "immeuble_1 immeuble_1 immeuble_2 coin_orange immeuble_carrele boutique echoppes boutique_1 boutique_2 pharmacie hotel_brique appart_djidjole immeuble_3".split(), "immeuble_1 echoppes echoppes boutique_1 boutique_2 boutique_3 villa_1 immeuble_carrele appart_djidjole hotel_brique villa_portail immeuble_2 maison_2 immeuble_djidjole pharmacie coin_orange".split(), "maison_1 maison_2 maison_3 maison_4 maison_5 maison_6 villa_1 villa_2 villa_3 villa_4 villa_portail echoppes boutique_1 maison_anges".split()
-RANG2 = RUE[:10]; RARE = {"immeuble_djidjole": 12, "pharmacie": 4, "coin_orange": 26, "hotel_brique": 22, "appart_djidjole": 30, "immeuble_3": 14, "villa_portail": 80, "immeuble_carrele": 60, "boutique": 60, "banque": 14, "siege": 10}; nb = {}
+CENTRE, BOUL, RUE = "immeuble_1 immeuble_1 immeuble_2 coin_orange immeuble_carrele boutique echoppes boutique_1 boutique_2 pharmacie hotel_brique appart_djidjole immeuble_3 immeuble_loggias immeuble_loggias tour_verre".split(), "immeuble_1 echoppes echoppes boutique_1 boutique_2 boutique_3 villa_1 immeuble_carrele appart_djidjole hotel_brique villa_portail immeuble_2 maison_2 immeuble_djidjole pharmacie coin_orange immeuble_loggias chantier villa_cube".split(), "maison_1 maison_2 maison_3 maison_4 maison_5 maison_6 villa_1 villa_2 villa_3 villa_4 villa_portail echoppes boutique_1 maison_anges villa_cube villa_cube chantier immeuble_loggias".split()
+RANG2 = RUE[:10]; RARE = {"tour_verre": 16, "immeuble_loggias": 90, "chantier": 34, "villa_cube": 110, "immeuble_djidjole": 12, "pharmacie": 4, "coin_orange": 26, "hotel_brique": 22, "appart_djidjole": 30, "immeuble_3": 14, "villa_portail": 80, "immeuble_carrele": 60, "boutique": 60, "banque": 14, "siege": 10}; nb = {}
 GROS = np.array([T(c[1:]) for c in CARREFOURS[:24]])
 def rang(P, hw, liste, recul, trou):
     cum = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(P, axis=0).T))]); ln = cum[-1]
@@ -219,7 +219,7 @@ for n, t, P in L:
                 if plante("poteau", *q, 1, 1.0, .5, math.atan2(-d[0], -d[1])):
                     if pot and 20 < math.hypot(q[0] - pot[0], q[1] - pot[1]) < 75: PL.append(["cable", *pot, math.atan2(pot[0] - q[0], pot[1] - q[1]), 1., math.hypot(q[0] - pot[0], q[1] - pot[1])]) # fils jusqu'au poteau d'avant
                     pot = (round(q[0], 2), round(q[1], 2))
-            elif R.random() < (.62 if t < PA else .38): k = R.choice(["cocotier_1", "cocotier_2"] if mer_ else ["manguier_1", "manguier_3", "manguier_3", "palmier_royal", "cocotier_2", "flamboyant"] if t < PA else ["manguier_1", "manguier_3", "manguier_2"]); plante(k, *q, R.uniform(.75, 1.05), 1.2, 1.7)
+            elif R.random() < (.62 if t < PA else .38): k = R.choice(["cocotier_1", "cocotier_2"] if mer_ else ["manguier_1", "manguier_3", "manguier_3", "manguier_2", "manguier_1", "palmier_royal", "cocotier_2", *(["flamboyant"] if R.random() < .45 else ["manguier_2"])] if t < PA else ["manguier_1", "manguier_3", "manguier_2"]); plante(k, *q, R.uniform(.75, 1.05), 1.2, 1.7)
         if t <= AV and lit(sable, x, y, RZ) < .4:
             for sd in (-1, 1): # étals sous parasol, avec chaises et bricoles à renverser
                 if R.random() < (.42 if t == AV else .24):
@@ -246,14 +246,15 @@ for n, t, P in L: # voitures et motos garées entre le trottoir et les façades
         for sd in (-1, 1):
             nx, ny = -d[1] * sd, d[0] * sd; u = R.random(); o = LARG[t] + 3.45; q = (x + nx * o, y + ny * o)
             if lit(sable, *q, RZ) > .3: continue
-            if u < .30: plante(R.choice(["v_berline", "v_berline", "v_break", "v_taxi", "v_minibus"]), *q, 1, 2.9, 2.3, math.atan2(-d[0], -d[1]) + (math.pi if sd < 0 else 0) + R.uniform(-.04, .04))
+            if .90 < u and t == AV or u > .94: plante(R.choice(["kiosque_1", "kiosque_2"]), x + nx * (LARG[t] + 3.9), y + ny * (LARG[t] + 3.9), 1, 2.6, 1.6, math.atan2(-nx, -ny))
+            elif u < .30: plante(R.choice(["v_berline", "v_berline", "v_break", "v_taxi", "v_minibus"]), *q, 1, 2.9, 2.3, math.atan2(-d[0], -d[1]) + (math.pi if sd < 0 else 0) + R.uniform(-.04, .04))
             elif u < .52:
                 for j in range(R.randint(2, 4)): plante("moto_garee", q[0] + d[0] * j * 1.05, q[1] + d[1] * j * 1.05, 1, 2.6, .4, math.atan2(-nx, -ny) + R.uniform(-.15, .15))
 n0 = len(PL)
 for _ in range(30000): # arbres des cours, herbes hautes
     if len(PL) > n0 + 3200: break
     x, y = R.uniform(X0 + 8, X1 - 8), R.uniform(Y0 + 8, Y1 - 8); he = lit(herbe, x, y, RZ)
-    if lit(sable, x, y, RZ) < .2 and (he < .5 or R.random() < .25) and lit(usine, x, y, RZ) < .3 and not (T((770, 0))[0] < x < T((1100, 0))[0] and T((0, 200))[1] < y < T((0, 540))[1] and he > .4): plante(R.choice(["manguier_1", "manguier_2", "manguier_2", "manguier_3", "cocotier_1", "cocotier_2", "haie_1", "haie_2", "flamboyant"]), x, y, R.uniform(.8, 1.25), 4, 2.6)
+    if lit(sable, x, y, RZ) < .2 and (he < .5 or R.random() < .25) and lit(usine, x, y, RZ) < .3 and not (T((770, 0))[0] < x < T((1100, 0))[0] and T((0, 200))[1] < y < T((0, 540))[1] and he > .4): plante(R.choice(["manguier_1", "manguier_2", "manguier_2", "manguier_3", "cocotier_1", "cocotier_2", "haie_1", "haie_2", "flamboyant" if R.random() < .3 else "manguier_1"]), x, y, R.uniform(.8, 1.25), 4, 2.6)
 n1 = len(PL)
 for _ in range(60000):
     if len(PL) > n1 + 13000: break

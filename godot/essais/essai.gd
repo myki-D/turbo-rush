@@ -95,6 +95,14 @@ func _go() -> void:
 			await attendre(6); jeu.hud.carte.ouvrir(); var c: Carte = jeu.hud.carte; c._genre = a[7] if a.size() > 7 and a[7] != "-" else ""
 			if a.size() > 8: for l: Array in jeu.quartier.lieux: if a[8].replace("_", " ") in l[0]: jeu.guider(Vector2(l[1], l[2]), l[0]); c._pos = Vector2(l[1], l[2]) - jeu.quartier.origine; c._zoom = float(a[6]); c._cadrer(); c._toucher(c.size / 2); break
 			process_mode = PROCESS_MODE_ALWAYS; c._zoom = float(a[6]) if a.size() > 6 else c._zoom; c._cadrer(); c.queue_redraw(); await attendre(8); await photo(a[5])
+		"cherche": # cherche <nom> <texte> [montrer] : la recherche de la carte
+			await attendre(6); jeu.hud.carte.ouvrir(); var c: Carte = jeu.hud.carte; jeu.favoris = ["Cathédrale du Sacré-Cœur", "Colombe de la Paix", "Aéroport de Lomé-Tokoin"]; process_mode = PROCESS_MODE_ALWAYS; await attendre(3); c._cherche.text = a[6]; c._proposer(a[6])
+			if a.size() > 7: c.montrer(c._trouves[0])
+			await attendre(8); await photo(a[5])
+		"doigts": # doigts <nom> [menu] : les touches de l'écran tactile
+			jeu.hud.tactile = true; jeu.grands = true; await attendre(6); jeu.hud._doigts = {0: ["volant", Vector2(170, 560), Vector2(215, 556)]}
+			if a.size() > 6: process_mode = PROCESS_MODE_ALWAYS; jeu.hud.basculer_menu()
+			await attendre(8); await photo(a[5])
 		"orbite": # orbite <nom> <x,z> <cap> <lacet> <pente> [heure] : la voiture vue de côté
 			var c := a[6].split_floats(","); v.placer(jeu.quartier.retour(Vector3(c[0], 0, c[1]), Vector3(-sin(deg_to_rad(float(a[7]))), 0, -cos(deg_to_rad(float(a[7])))))); jeu.quartier.suivre(v.global_position, true); jeu.camera._pret = false; await attendre(20); jeu.camera.tenu = true; jeu.camera.tourner(Vector2(deg_to_rad(float(a[8])), deg_to_rad(float(a[9])))); await attendre(4); await photo(a[5])
 		"poids": # faces affichées par modèle au départ
@@ -173,7 +181,7 @@ func _entrees() -> void:
 	ok.append(["bande fermée", not h.choix_ouvert()]); var pa: Vector2 = h._boutons().auto[0]; _doigt(8, pa, true); _doigt(8, pa, false); await attendre(3); ok.append(["bande ouverte au doigt", h.choix_ouvert()])
 	var carte: Control = h._cartes["x90plus"]; h._defile.scroll_horizontal = int(carte.position.x) - 100; await attendre(3); var pc := carte.get_global_rect().get_center(); _doigt(9, pc, true); await attendre(2); _doigt(9, pc, false); await attendre(3)
 	ok.append(["carte touchée", v.fiche.cle == "x90plus"]); ok.append(["volant ignoré sur la bande", h._doigts.is_empty()]); pc = (h._cartes["c#c8102e"] as Control).get_global_rect().get_center(); _doigt(9, pc, true); await attendre(2); _doigt(9, pc, false); await attendre(3); ok.append(["couleur touchée", v.teinte.is_equal_approx(Color("#c8102e"))])
-	_touche(KEY_PAGEDOWN, true); _touche(KEY_PAGEDOWN, false); await attendre(2); ok.append(["page suivante", v.fiche.cle == "dashing"]); ok.append(["4 roues, 1 caisse", v._roues.size() == 4 and v._caisse.get_child_count() == 2]); await attendre(400); ok.append(["bande refermée seule", not h.choix_ouvert()])
+	_touche(KEY_PAGEDOWN, true); _touche(KEY_PAGEDOWN, false); await attendre(2); ok.append(["page suivante", v.fiche.cle == "dashing"]); ok.append(["4 roues, 1 caisse", v._roues.size() == 4 and v._caisse.get_child_count() == 3]); await attendre(400); ok.append(["bande refermée seule", not h.choix_ouvert()])
 	# vue : le curseur seul ne tourne rien ; clic droit maintenu, double clic et doigt tournent
 	h.tactile = false; var cam: Node3D = jeu.camera; var c := Vector2(700, 300); cam.recentrer(); _glisse(c, Vector2(90, 0)); ok.append(["curseur seul : la vue ne bouge pas", cam._lacet == 0.0])
 	_clic(MOUSE_BUTTON_LEFT, c, true); _glisse(c, Vector2(90, 0)); _clic(MOUSE_BUTTON_LEFT, c, false); ok.append(["clic simple : la vue ne bouge pas", cam._lacet == 0.0])
@@ -183,6 +191,10 @@ func _entrees() -> void:
 	_clic(MOUSE_BUTTON_LEFT, c, true, true); _glisse(c, Vector2(90, 0)); _clic(MOUSE_BUTTON_LEFT, c, false); ok.append(["double clic maintenu puis relâché", cam._lacet != av and not cam.tenu])
 	h.tactile = true; _doigt(3, Vector2(700, 250), true); av = cam._lacet; var g2 := InputEventScreenDrag.new(); g2.index = 3; g2.position = get_viewport().get_final_transform() * Vector2(850, 250); g2.relative = Vector2(150, 0); Input.parse_input_event(g2); Input.flush_buffered_events(); ok.append(["doigt : tourne autour de la voiture", cam._lacet != av]); _doigt(3, Vector2(850, 250), false); ok.append(["doigt levé", not cam.tenu])
 	_touche(KEY_M, true); _touche(KEY_M, false); await attendre(2); ok.append(["M ouvre la carte", h.carte.visible and get_viewport().disable_3d])
+	var ca: Carte = h.carte; var fav: Array = jeu.favoris.duplicate(); ca._cherche.grab_focus(); ca._cherche.text = "cathedrale"; ca._proposer("cathedrale"); await attendre(2); ok.append(["recherche sans accent", ca._trouves.size() > 0 and "Cathédrale" in jeu.quartier.lieux[ca._trouves[0]][0] and ca._liste.visible])
+	_touche(KEY_M, true); _touche(KEY_M, false); await attendre(2); ok.append(["M dans la recherche ne ferme pas la carte", ca.visible]); ca._proposer("zzzz"); ok.append(["recherche sans résultat", ca._trouves.is_empty() and ca._liste.visible]); ca._proposer("colombe"); var ic: int = ca._trouves[0]; ca.montrer(ic); await attendre(2); ok.append(["lieu montré", ca._choisi == ic and ca._bas.visible and not ca._liste.visible])
+	jeu.favoris.clear(); ca._favori(); ok.append(["favori ajouté", jeu.favoris.size() == 1]); ca.choisir_genre("favori"); await attendre(3); ok.append(["seul le favori est affiché", ca._groupes.size() == 1]); ca.montrer(ic); ca._favori(); ok.append(["favori retiré", jeu.favoris.is_empty()]); jeu.favoris = fav; jeu.sauver(); ca.choisir_genre("")
+	ca.fermer(); await attendre(2); jeu.gaz_auto = true; h.tactile = true; h._parti = false; ok.append(["accélération seule : attend le premier appui", h.commandes().gaz == 0.0]); _doigt(0, h._boutons().gaz[0], true); h.commandes(); _doigt(0, h._boutons().gaz[0], false); ok.append(["accélération seule", h.commandes().gaz > 0.5]); _doigt(0, h._boutons().frein[0], true); ok.append(["le frein coupe l'accélération seule", h.commandes().gaz == 0.0 and h.commandes().frein]); _doigt(0, h._boutons().frein[0], false); jeu.gaz_auto = false; h._parti = false; jeu.sauver(); ca.ouvrir(); await attendre(2)
 	var pts: int = h.carte._groupes.size(); h.carte._zoom = 0.01; h.carte._cadrer(); h.carte.queue_redraw(); await attendre(3); ok.append(["points filtrés : %d repères au départ, %d de loin, sur %d lieux" % [pts, h.carte._groupes.size(), jeu.quartier.lieux.size()], pts < 60 and h.carte._groupes.size() < 90])
 	_touche(KEY_M, true); _touche(KEY_M, false); await attendre(2); ok.append(["M ferme la carte", not h.carte.visible and not get_viewport().disable_3d and not get_tree().paused])
 	for i in 5: jeu.changer_definition(); await attendre(1); print("définition ", jeu.nom_definition(), " : ", jeu.nom_image())

@@ -2,7 +2,7 @@ class_name Vie extends Node3D
 ## La vie de la rue autour du joueur : circulation, passants, objets à renverser.
 ## Tout est dessiné par paquets ; seuls les véhicules proches ont un corps physique.
 signal klaxon(ou: Vector3)
-const VEHICULES := {"v_berline": [20, 2.2], "v_taxi": [14, 2.2], "v_break": [12, 2.2], "v_minibus": [8, 2.6], "v_bus": [3, 6.0], "v_camion": [4, 4.4], "v_zem": [30, 1.1], "v_zem2": [9, 1.1], "v_zem3": [7, 1.1]} # fréquence, demi-longueur
+const VEHICULES := {"v_berline": [20, 2.2], "v_taxi": [14, 2.2], "v_break": [12, 2.2], "v_minibus": [8, 2.6], "v_bus": [3, 6.0], "v_camion": [4, 4.4], "v_zem": [48, 1.1], "v_zem2": [20, 1.1], "v_zem3": [16, 1.1]} # fréquence, demi-longueur
 const PEINTURES := ["#d9dadb", "#8d9499", "#2f4a52", "#1d2023", "#b3262a", "#24477a", "#e9e6dc", "#5b6b4a", "#a8a08c"]
 const VITESSE := [13.5, 10.5, 7.0, 5.0]
 const VOIES := [[4.4, 10.0], [3.9], [2.7], [2.1]]
@@ -119,7 +119,7 @@ func _suite(v: Vehicule) -> void: # choisit la rue suivante et arrondit le virag
 	else:
 		var d0 := (p0 - v.pts[maxi(v.pts.size() - 2, 0)]).normalized() if v.pts.size() > 1 else v.dir; var d1 := (l[1] - l[0]).normalized(); var x: Variant = Geometry2D.line_intersects_line(p0, d0, p1, d1); var k: Vector2 = x if x != null and (x as Vector2).distance_to((p0 + p1) / 2) < 30 and ((x as Vector2) - p0).dot(d0) > 0 else (p0 + p1) / 2; var vir := 5.5 if absf(d0.angle_to(d1)) > 0.5 else 9.0
 		for j in range(1, 7): var s := j / 7.0; v.pts.append(p0.lerp(k, s).lerp(k.lerp(p1, s), s)); v.vits.append(vir)
-	for p in l: v.pts.append(p); v.vits.append(VITESSE[t.t] * (0.85 + 0.3 * v.teinte.a))
+	for p in l: v.pts.append(p); v.vits.append(VITESSE[t.t] * (0.85 + 0.3 * v.teinte.a) * (1.18 if v.demi < 1.5 else 1.0))
 	v.troncon = q[0]; v.fin = t.b if q[1] > 0 else t.a
 
 func _naitre(v: Vehicule, mini_: float, maxi_: float) -> bool: # pose un véhicule sur une rue, ni trop près ni trop loin du joueur
@@ -205,6 +205,7 @@ func heurter(corps: Object, n: Vector3, f: float) -> void:
 	v.arret = 2.6; v.v = 0; v.recul = (v.recul - Vector2(n.x, n.z) * clampf(f * 0.09, 0.1, 1.6)).limit_length(2.6); v.tour = clampf(v.tour + _rng.randf_range(-0.02, 0.02) * f, -0.5, 0.5)
 
 # ------------------------------------------------------------------ passants : trottoirs et étals. Ils s'écartent s'ils voient venir la voiture ; sinon ils tombent, puis se relèvent.
+var _duo: Passant
 var _tombes: Array[Passant] = []
 var _pietons: Array[Passant] = [] # en train de traverser : les véhicules les laissent passer
 func _placer(g: Passant, loin: float) -> void:
@@ -218,12 +219,19 @@ func _placer(g: Passant, loin: float) -> void:
 			if d < loin or d > 130: continue
 			var a: float = o[3] + (PI if _rng.randf() < 0.6 else 0.0) + _rng.randf_range(-0.5, 0.5); g.pos = p + Vector2(sin(a), cos(a)) * 1.25; if _gens.any(func(x: Passant) -> bool: return x != g and x.pos.distance_to(g.pos) < 0.8): continue
 			g.cap = atan2((g.pos - p).x, (g.pos - p).y); g.ancre = true; g.troncon = 0; return
+	if _duo and _duo != g and _duo.troncon >= 0 and not _duo.ancre and _duo.etat == 0 and _duo.pos.distance_to(j) > loin and _duo.pos.distance_to(j) < 140 and _rng.randf() < 0.7: # deux amis marchent côte à côte
+		g.troncon = _duo.troncon; g.seg = _duo.seg; g.sens = _duo.sens; g.cote = _duo.cote; g.allure = _duo.allure; g.large = _duo.large + (0.75 if _duo.large < 1.9 else -0.75); g.pos = _bord(g, g.seg); _duo = null; return
+	_duo = g
 	var pr := quartier.proches(j)
 	for _e in (40 if pr.size() else 0):
-		var k: int = pr[_rng.randi() % pr.size()]; var t: Dictionary = quartier.troncons[k]; var i: int = _rng.randi() % (t.p.size() - 1); var d: float = t.p[i].distance_to(j); if d < loin or d > 140: continue
+		var k: int = pr[_rng.randi() % pr.size()]; var t: Dictionary = quartier.troncons[k]; var i: int = _rng.randi() % (t.p.size() - 1); var d: float = t.p[i].distance_to(j); if d < loin or d > 140 or _coin(t, i): continue
 		g.troncon = k; g.seg = i; g.sens = 1 if _rng.randf() < 0.5 else -1; g.cote = 1.0 if _rng.randf() < 0.5 else -1.0; g.large = _rng.randf_range(1.0, 2.6); g.pos = _bord(g, i); return
 	g.troncon = -1
 
+## Trop près d'un carrefour : le trottoir s'arrête là, on fait demi-tour ou on traverse.
+func _coin(t: Dictionary, i: int) -> bool:
+	for c: int in [t.a, t.b]: var n: Array = quartier.noeuds[c]; if t.p[i].distance_to(Vector2(n[0], n[1])) < (n[2] + 15.0 if n[2] > 0 else 12.0): return true
+	return false
 func _bord(g: Passant, i: int) -> Vector2:
 	var t: Dictionary = quartier.troncons[g.troncon]; var p: PackedVector2Array = t.p; var d := (p[mini(i + 1, p.size() - 1)] - p[maxi(i - 1, 0)]).normalized(); return p[i] + Vector2(-d.y, d.x) * g.cote * (t.l + g.large)
 
@@ -239,7 +247,9 @@ func _marcher(dt: float) -> void:
 				if g.pause < -14 and _rng.randf() < dt * 0.05: g.pause = _rng.randf_range(2, 6)
 				if g.pause <= 0 and g.alerte <= 0:
 					var tr: Dictionary = quartier.troncons[g.troncon]; var k := g.seg + g.sens
-					if k < 1 or k >= tr.p.size() - 1: g.sens = -g.sens; k = clampi(g.seg + g.sens, 0, tr.p.size() - 1)
+					if k < 1 or k >= tr.p.size() - 1 or _coin(tr, k):
+						g.sens = -g.sens; k = clampi(g.seg + g.sens, 0, tr.p.size() - 1); if _coin(tr, k): k = g.seg
+						if not g.traverse and tr.t < 4 and _rng.randf() < 0.5: g.cote = -g.cote; g.traverse = true; _pietons.append(g) # sur le passage piéton
 					var r := _bord(g, k) - g.pos; var l := r.length(); al = g.allure; anim = "marche"; cad = g.allure
 					if l < 0.5:
 						g.seg = k; if g.traverse: g.traverse = false; _pietons.erase(g)

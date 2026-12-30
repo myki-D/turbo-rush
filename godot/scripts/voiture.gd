@@ -51,6 +51,7 @@ var _v_tang := 0.0 # vitesses des ressorts de la caisse
 var _v_roul := 0.0
 var arriere := INF # distance de l'obstacle derrière, en marche arrière
 var _bip_t := 0.0
+var _appui := 0.0 # la pédale de frein s'enfonce en un quart de seconde
 var _roulis := 0.0
 var _av := 0.0
 var _montee := 0.0
@@ -116,8 +117,8 @@ func _modele() -> void:
 		var x := Matieres.couleur(c, r, m); x.clearcoat_enabled = true; x.clearcoat = 1.0; x.clearcoat_roughness = 0.03; return x
 	var lum := func(c: Color, e: float) -> StandardMaterial3D:
 		var x := Matieres.couleur(c, 0.2); x.emission_enabled = true; x.emission = c; x.emission_energy_multiplier = e; return x
-	_stop = lum.call(Color("#ff1c1c"), 0.8)
-	var vitre := Matieres.couleur(Color(0.02, 0.025, 0.03), 0.03, 0.0); vitre.metallic_specular = 0.9; vitre.clearcoat_enabled = true; vitre.clearcoat_roughness = 0.0
+	_stop = lum.call(Color("#c4040a"), 0.35)
+	var vitre := Matieres.couleur(Color(0.03, 0.045, 0.05, 0.38), 0.03, 0.0); vitre.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; vitre.metallic_specular = 0.9; vitre.clearcoat_enabled = true; vitre.clearcoat_roughness = 0.0
 	Matieres.habiller(scene, {"peinture": _peinture, "toit": vernis.call(Color(0.02, 0.02, 0.023)), "laque": vernis.call(Color(0.015, 0.016, 0.018)), "vitre": vitre, "feu_rouge": _stop, "feu_blanc": lum.call(Color("#eef4ff"), 2.2), "chrome": Matieres.couleur(Color("#e4e8ee"), 0.07, 1.0), "optique": Matieres.couleur(Color("#aab4c2"), 0.08, 0.7),
 		"alu": Matieres.couleur(Color("#b8bdc4"), 0.3, 0.9), "jante": Matieres.couleur(Color("#2b2d31"), 0.28, 0.8), "jante_usinee": Matieres.couleur(Color("#c8ccd4"), 0.2, 0.95), "pneu": Matieres.couleur(Color("#121213"), 0.86), "plastique": Matieres.couleur(Color("#161617"), 0.62), "noir": Matieres.couleur(Color("#08080a"), 0.7)})
 	for n: Node3D in scene.find_children("*", "MeshInstance3D", true, false):
@@ -133,7 +134,26 @@ func _modele() -> void:
 				var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = me; mm.instance_count = 2; mm.custom_aabb = AABB(Vector3(-2, -1, -3.5), Vector3(4, 3, 7)); var tr := MultiMeshInstance3D.new(); tr.multimesh = mm; tr.layers = 2; tr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(tr); _trains.append(tr)
 			n.free()
 		else: _caisse.add_child(n)
-	scene.free(); for i in 4: _trains[i % 2].multimesh.set_instance_transform(i / 2, _roues[i].transform)
+	_habitacle(); scene.free(); for i in 4: _trains[i % 2].multimesh.set_instance_transform(i / 2, _roues[i].transform)
+
+## Ce qu'on voit derrière les vitres : planche de bord, volant, sièges, conducteur. Un seul maillage.
+func _habitacle() -> void:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var h: float = float(fiche.boite[5]) - 1.88; var l := float(fiche.boite[3]) / 1.169
+	var piece := func(m: PrimitiveMesh, c: Color, o: Vector3, r := Vector3.ZERO) -> void:
+		var a := m.get_mesh_arrays(); var b := Basis.from_euler(r); var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]; var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		for i: int in a[Mesh.ARRAY_INDEX]: st.set_color(c.srgb_to_linear()); st.set_normal(b * n[i]); st.add_vertex((b * v[i] + o) * Vector3(l, 1, 1) + Vector3(0, h, 0))
+	var bloc := func(t: Vector3) -> BoxMesh: var m := BoxMesh.new(); m.size = t; return m
+	var gelule := func(r: float, ht: float) -> CapsuleMesh: var m := CapsuleMesh.new(); m.radius = r; m.height = ht; m.radial_segments = 12; m.rings = 3; return m
+	var noir := Color("#1b1c1f"); var cuir := Color("#6b4a34"); var gris := Color("#3a3d42")
+	piece.call(bloc.call(Vector3(1.36, 0.16, 0.34)), noir, Vector3(0, 1.10, -1.02), Vector3(0.12, 0, 0)); piece.call(bloc.call(Vector3(0.42, 0.17, 0.02)), Color("#27506b"), Vector3(0.02, 1.23, -0.88), Vector3(-0.2, 0, 0)); piece.call(bloc.call(Vector3(0.30, 0.12, 0.02)), Color("#2d5a74"), Vector3(-0.38, 1.21, -0.90), Vector3(-0.2, 0, 0))
+	for x: float in [-0.38, 0.38]: # dossier, coussin, appuie-tête
+		piece.call(bloc.call(Vector3(0.50, 0.62, 0.13)), cuir, Vector3(x, 1.10, -0.22), Vector3(-0.2, 0, 0)); piece.call(bloc.call(Vector3(0.27, 0.17, 0.10)), cuir.lightened(0.08), Vector3(x, 1.50, -0.14), Vector3(-0.2, 0, 0))
+	piece.call(bloc.call(Vector3(1.24, 0.5, 0.13)), cuir, Vector3(0, 1.10, 1.98), Vector3(-0.25, 0, 0))
+	var tore := TorusMesh.new(); tore.inner_radius = 0.155; tore.outer_radius = 0.185; tore.rings = 20; tore.ring_segments = 6; piece.call(tore, noir, Vector3(-0.38, 1.13, -0.74), Vector3(1.15, 0, 0)); piece.call(bloc.call(Vector3(0.30, 0.03, 0.07)), gris, Vector3(-0.38, 1.13, -0.74), Vector3(1.15, 0, 0))
+	var peau := Color("#5a3a28"); var polo := Color("#e6e2d8") # le conducteur, mains sur le volant
+	piece.call(gelule.call(0.17, 0.62), polo, Vector3(-0.38, 1.05, -0.36), Vector3(-0.12, 0, 0)); piece.call(gelule.call(0.105, 0.25), peau, Vector3(-0.38, 1.47, -0.34)); piece.call(gelule.call(0.112, 0.20), Color("#15110f"), Vector3(-0.38, 1.53, -0.32))
+	for s: float in [-1.0, 1.0]: piece.call(gelule.call(0.055, 0.34), polo, Vector3(-0.38 + s * 0.21, 1.15, -0.44), Vector3(0.75, 0, 0)); piece.call(gelule.call(0.043, 0.32), peau, Vector3(-0.38 + s * 0.19, 1.10, -0.62), Vector3(1.35, 0, 0))
+	var mt := StandardMaterial3D.new(); mt.vertex_color_use_as_albedo = true; mt.roughness = 0.75; var n := MeshInstance3D.new(); n.mesh = st.commit(); n.material_override = mt; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.layers = 2; _caisse.add_child(n)
 
 func peindre(c: Color) -> void:
 	teinte = c
@@ -207,8 +227,10 @@ func _physics_process(dt: float) -> void:
 		if gaz > 0 and vf >= 0 and passage <= 0: vf += pousse * gaz * dt
 		elif gaz > 0 and vf < 0: vf += acc * 0.8 * dt
 		if frein:
-			if vf > 3: vf -= (24 + 0.4 * vf) * dt
+			_appui = move_toward(_appui, 1.0, dt * 4.5)
+			if vf > 3: vf -= (24 + 0.4 * vf) * (0.35 + 0.65 * _appui) * dt
 			elif vf > -vmax * 0.18: vf -= acc * 0.3 * dt
+		else: _appui = 0.0
 		if gaz <= 0 and not frein: vf -= vf * 0.32 * dt
 		if vf > vmax: vf -= (vf - vmax) * 2.5 * dt
 		vf -= signf(vf) * vf * vf / (vmax_base * vmax_base) * acc * 0.1 * dt
@@ -295,7 +317,7 @@ func _habillage(dt: float, vf: float, a: float) -> void:
 	for i in 4:
 		var p := _roues[i]; var b: Vector3 = p.get_meta("base"); p.position = Vector3(b.x, lerpf(p.position.y, maxf(h[i], -0.12) + b.y, minf(1, dt * 22)), b.z); p.rotation.y = -_braq * 0.5 if b.z < 0 else 0.0
 		p.get_child(0).rotation = Vector3(_rot, 0, 0); _trains[i % 2].multimesh.set_instance_transform(i / 2, p.transform * p.get_child(0).transform)
-	_stop.emission_energy_multiplier = 6.0 if frein or frein_main else 0.8
+	_stop.emission_energy_multiplier = 7.0 if frein or frein_main else 1.3 if _phares[0].visible else 0.35
 	var v := absf(vf); var patine := derape or (frein_main and v > 6) or (gaz > 0.9 and v < 9 and v > 0.5); var pous := not sur_route and v > 7
 	for i in 2:
 		var g := _fumees[i]; g.emitting = not vol and (patine or pous); (g.process_material as ParticleProcessMaterial).color = Color(0.72, 0.47, 0.31, 0.6) if not sur_route else Color(0.86, 0.86, 0.88, 0.62)
@@ -305,7 +327,7 @@ func _habillage(dt: float, vf: float, a: float) -> void:
 			if d == Vector3.INF or d.distance_to(q) > 3: _trace_p[i] = q
 			elif d.distance_to(q) > 0.45: _tracer(d, q); _trace_p[i] = q
 		else: _trace_p[i] = Vector3.INF
-	var rg := ton * lerpf(0.55, 2.35, clampf(regime, 0, 1.05)); _son.moteur.pitch_scale = lerpf(_son.moteur.pitch_scale, rg, minf(1, dt * 14)); _son.moteur.volume_db = lerpf(_son.moteur.volume_db, -15.0 + 7.0 * gaz, minf(1, dt * 8))
+	var rg := ton * lerpf(0.55, 2.35, clampf(regime, 0, 1.05)); _son.moteur.pitch_scale = lerpf(_son.moteur.pitch_scale, rg, minf(1, dt * 14)); _son.moteur.volume_db = lerpf(_son.moteur.volume_db, -17.0 + 7.0 * gaz + 4.0 * clampf(regime, 0, 1) - (8.0 if passage > 0 else 0.0), minf(1, dt * (22 if passage > 0 else 8)))
 	_son.pneus.volume_db = lerpf(_son.pneus.volume_db, linear_to_db(clampf((glisse - 4) / 22, 0.0005, 0.4)) if sur_route and not vol else -60.0, minf(1, dt * 12)); _son.vent.volume_db = linear_to_db(clampf(v / vmax_base, 0.001, 1) ** 2 * 0.35 + 0.0005)
 
 func _tracer(a: Vector3, b: Vector3) -> void:

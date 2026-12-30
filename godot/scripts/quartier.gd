@@ -65,7 +65,20 @@ func _sol() -> void:
 	mat.set_shader_parameter("carte", ImageTexture.create_from_image(pixels)); mat.set_shader_parameter("zones", tz); mat.set_shader_parameter("origine", origine); mat.set_shader_parameter("etendue", etendue)
 	var plan := PlaneMesh.new(); plan.size = Vector2(9000, 9000); plan.subdivide_width = 24; plan.subdivide_depth = 24; plan.material = mat
 	var mi := MeshInstance3D.new(); mi.name = "Sol"; mi.mesh = plan; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi)
+	_brins(tz)
 	var corps := StaticBody3D.new(); corps.name = "SolCorps"; corps.collision_layer = 1; var f := CollisionShape3D.new(); f.shape = WorldBoundaryShape3D.new(); corps.add_child(f); add_child(corps)
+
+## Touffes d'herbe : placées par la carte graphique autour de la caméra (shaders/brins.gdshader).
+var herbes := MultiMeshInstance3D.new()
+func _brins(tz: Texture2D) -> void:
+	var al := RandomNumberGenerator.new(); al.seed = 5; var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 7: # sept brins par touffe
+		var a := al.randf() * TAU; var o := Vector3(al.randf_range(-0.16, 0.16), 0, al.randf_range(-0.16, 0.16)); var l := Vector3(cos(a), 0, sin(a)) * 0.022; var h := al.randf_range(0.16, 0.38); var p := Vector3(al.randf_range(-0.12, 0.12), 0, al.randf_range(-0.12, 0.12)); var mi := o + Vector3.UP * h * 0.55 + p * 0.35; var so := o + Vector3.UP * h + p
+		for q: Array in [[o - l, 0.0], [o + l, 0.0], [mi + l * 0.7, 0.55], [o - l, 0.0], [mi + l * 0.7, 0.55], [mi - l * 0.7, 0.55], [mi - l * 0.7, 0.55], [mi + l * 0.7, 0.55], [so, 1.0]]: st.set_uv(Vector2(0, q[1])); st.set_normal(Vector3.UP); st.add_vertex(q[0])
+	var m := Matieres.shader("brins"); m.set_shader_parameter("carte", Matieres.shader("sol").get_shader_parameter("carte")); m.set_shader_parameter("zones", tz); m.set_shader_parameter("origine", origine); m.set_shader_parameter("etendue", etendue); var me := st.commit(); me.surface_set_material(0, m)
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = me; mm.instance_count = 5000; mm.custom_aabb = AABB(Vector3(-9000, -5, -9000), Vector3(18000, 20, 18000))
+	for i in mm.instance_count: mm.set_instance_transform(i, Transform3D.IDENTITY); mm.set_instance_custom_data(i, Color(al.randf(), al.randf(), al.randf(), 0))
+	herbes.multimesh = mm; herbes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; herbes.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(herbes)
 
 ## Le décor est rangé par petites cases. Autour du joueur on affiche les vrais modèles, un seul paquet par modèle ; plus loin, des boîtes de quelques faces.
 func _decor(d: Dictionary) -> void:

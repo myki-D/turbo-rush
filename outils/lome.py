@@ -119,6 +119,10 @@ def lions():
 @lieu
 def colombe():
     m = M(); m.tube([(0, 0, 0), (0, 0, .35)], [7.4, 7.2], "#d9d4c8", "pierre", 48)
+    for i in range(48): # parvis pavé : quartiers clairs et rouge brique, cercles blancs
+        a, b = i * pi / 24, (i + 1) * pi / 24
+        for r, R_, c, k in ((7.2, 8.6, "#c9b79c", "carreau"), (8.6, 8.95, "#f1efe8", "uni"), (8.95, 11.2, ("#a8482f", "#d9c9ad")[i // 6 % 2], "carreau"), (11.2, 11.55, "#f1efe8", "uni")): m.f([(cos(a) * r, sin(a) * r, .07), (cos(a) * R_, sin(a) * R_, .07), (cos(b) * R_, sin(b) * R_, .07), (cos(b) * r, sin(b) * r, .07)], c, k)
+        m.f([(cos(a) * 11.55, sin(a) * 11.55, 0), (cos(b) * 11.55, sin(b) * 11.55, 0), (cos(b) * 11.55, sin(b) * 11.55, .07), (cos(a) * 11.55, sin(a) * 11.55, .07)], "#f1efe8")
     for i in range(14): # pieds de béton courbes
         a = i * 2 * pi / 14; P = []
         for t in (0, .15, .35, .55, .75, .9, 1): r = 4.9 * (1 - t) ** 2.1 + 1.0; P.append((cos(a) * r, sin(a) * r, .3 + 11.2 * t))
@@ -331,6 +335,7 @@ if __name__ == "__main__":
     try: vie = open(os.path.join(ICI, "lome_vie.py"), encoding="utf-8").read(); exec(vie)
     except FileNotFoundError: pass
     exec(open(os.path.join(ICI, "lome_lieux.py"), encoding="utf-8").read())
+    exec(open(os.path.join(ICI, "lome_moderne.py"), encoding="utf-8").read())
     bpy.ops.wm.read_factory_settings(use_empty=True); ch = os.path.join(G, "donnees", "lieux.json"); F = json.load(open(ch)) if os.path.exists(ch) else {}
     L = sys.argv[1:] or list(LIEUX); k = [x for x in L if "/" in x]; L = list(LIEUX)[int(k[0][0])::int(k[0][2])] if k else L # « 0/4 » : un quart des modèles
     for n in L:

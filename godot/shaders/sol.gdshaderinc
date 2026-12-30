@@ -8,7 +8,7 @@ uniform sampler2D terre : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D ombre : filter_linear, repeat_disable;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform vec2 origine; uniform vec2 etendue;
-uniform vec3 laterite : source_color = vec3(0.64, 0.49, 0.37); uniform vec3 orange : source_color = vec3(0.62, 0.42, 0.29); uniform vec3 herbe : source_color = vec3(0.40, 0.43, 0.22); uniform vec3 plage : source_color = vec3(0.86, 0.77, 0.60);
+uniform vec3 laterite : source_color = vec3(0.69, 0.50, 0.36); uniform vec3 orange : source_color = vec3(0.70, 0.41, 0.25); uniform vec3 herbe : source_color = vec3(0.40, 0.43, 0.22); uniform vec3 plage : source_color = vec3(0.86, 0.77, 0.60);
 uniform float nuit = 0.0; uniform int pas = 0; uniform float humide = 1.0;
 varying vec3 monde;
 void vertex() { monde = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }

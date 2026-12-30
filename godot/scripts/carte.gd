@@ -13,7 +13,7 @@ var _nom: Label
 var _detail: Label
 var _haut: HFlowContainer
 var _k := 1.0
-const GENRES := {"" : ["Principaux", "#f4f1ea", []], "quartier": ["Quartiers", "#ffd678", ["quartier"]], "monument": ["Monuments", "#ff8f6b", ["cathedrale", "independance", "marche", "halle", "stade", "stade_petit", "grande_roue", "palais", "universite", "plage", "aeroport", "usine"]], "hotel": ["Hôtels", "#c79bff", ["hotel", "hotel_tour"]], "station": ["Stations", "#ff5d5d", ["station"]], "sante": ["Santé", "#4fd98a", ["pharmacie_2", "clinique", "hopital"]], "societe": ["Sociétés", "#7fc0ff", ["siege", "siege_gta", "banque", "banque_tour", "commissariat", "concession", "boutique"]], "sortie": ["Courses, bars", "#ffb14a", ["supermarche", "bar", "halle"]], "autre": ["Écoles, cultes, gares", "#d9d3c4", ["ecole", "eglise", "temple", "mosquee", "gare"]]}
+const GENRES := {"" : ["Principaux", "#f4f1ea", []], "favori": ["Favoris", "#ffc930", []], "quartier": ["Quartiers", "#ffd678", ["quartier"]], "monument": ["Monuments", "#ff8f6b", ["cathedrale", "independance", "marche", "halle", "stade", "stade_petit", "grande_roue", "palais", "universite", "plage", "aeroport", "usine"]], "hotel": ["Hôtels", "#c79bff", ["hotel", "hotel_tour"]], "station": ["Stations", "#ff5d5d", ["station"]], "sante": ["Santé", "#4fd98a", ["pharmacie_2", "clinique", "hopital"]], "societe": ["Sociétés", "#7fc0ff", ["siege", "siege_gta", "banque", "banque_tour", "commissariat", "concession", "boutique"]], "sortie": ["Courses, bars", "#ffb14a", ["supermarche", "bar", "halle"]], "autre": ["Écoles, cultes, gares", "#d9d3c4", ["ecole", "eglise", "temple", "mosquee", "gare"]]}
 const MOTS := {"quartier": "Quartier", "station": "Station-service", "hotel": "Hôtel", "hotel_tour": "Hôtel", "pharmacie_2": "Pharmacie", "clinique": "Clinique", "hopital": "Hôpital", "siege": "Société", "siege_gta": "Société", "banque": "Banque et finance", "banque_tour": "Banque", "commissariat": "Administration", "concession": "Automobiles", "boutique": "Boutique", "supermarche": "Supermarché", "bar": "Bar, restaurant", "halle": "Marché", "marche": "Marché", "ecole": "École", "universite": "Université", "eglise": "Église", "temple": "Église", "cathedrale": "Cathédrale", "mosquee": "Mosquée", "gare": "Gare routière", "independance": "Monument", "stade": "Stade", "stade_petit": "Stade", "grande_roue": "Loisirs", "palais": "Palais et parc", "plage": "Promenade", "aeroport": "Aéroport", "usine": "Industrie"}
 var _couleur := {}
 var _famille := {}
@@ -42,10 +42,52 @@ func _ready() -> void:
 	var mt := ShaderMaterial.new(); mt.shader = load("res://shaders/carte.gdshader"); preparer(mt, jeu.quartier); _fond.material = mt; _fond.show_behind_parent = true; _fond.mouse_filter = MOUSE_FILTER_IGNORE; _fond.set_anchors_and_offsets_preset(PRESET_FULL_RECT); add_child(_fond)
 	_haut = HFlowContainer.new(); _haut.add_theme_constant_override("h_separation", 8); _haut.add_theme_constant_override("v_separation", 8); add_child(_haut)
 	_haut.add_child(_bouton("Fermer", fermer, "#e8784e"))
+	_cherche = LineEdit.new(); _cherche.placeholder_text = "Chercher un lieu"; _cherche.custom_minimum_size = Vector2(250, 42); _cherche.add_theme_font_size_override("font_size", 17); _cherche.clear_button_enabled = true; _cherche.text_changed.connect(_proposer); _cherche.text_submitted.connect(func(_t: String) -> void: if _trouves.size(): montrer(_trouves[0]))
+	for e: String in ["normal", "focus"]: var sc := StyleBoxFlat.new(); sc.bg_color = Color(0.09, 0.10, 0.13, 0.95); sc.set_corner_radius_all(21); sc.content_margin_left = 18; sc.content_margin_right = 14; sc.border_color = Color(1, 1, 1, 0.9 if e == "focus" else 0.45); sc.set_border_width_all(2); _cherche.add_theme_stylebox_override(e, sc)
+	_haut.add_child(_cherche)
 	for g: String in GENRES: _boutons[g] = _bouton(GENRES[g][0], choisir_genre.bind(g), GENRES[g][1]); _haut.add_child(_boutons[g])
 	_bas = PanelContainer.new(); var s := StyleBoxFlat.new(); s.bg_color = Color(0.05, 0.06, 0.08, 0.92); s.set_corner_radius_all(20); s.set_content_margin_all(16); s.border_color = Color(1, 1, 1, 0.16); s.set_border_width_all(1); _bas.add_theme_stylebox_override("panel", s); _bas.visible = false; add_child(_bas)
+	_liste = PanelContainer.new(); _liste.add_theme_stylebox_override("panel", s); _liste.visible = false; add_child(_liste); var vl := VBoxContainer.new(); vl.add_theme_constant_override("separation", 6); _liste.add_child(vl)
 	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 6); _bas.add_child(v); _nom = Label.new(); _nom.add_theme_font_size_override("font_size", 24); v.add_child(_nom); _detail = Label.new(); _detail.add_theme_font_size_override("font_size", 17); _detail.modulate.a = 0.75; v.add_child(_detail)
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 10); v.add_child(h); h.add_child(_bouton("Y aller", func() -> void: var l: Array = jeu.quartier.lieux[_choisi]; fermer(); jeu.aller(Vector2(l[1], l[2])), "#e8784e")); h.add_child(_bouton("Me guider", func() -> void: var l: Array = jeu.quartier.lieux[_choisi]; fermer(); jeu.guider(Vector2(l[1], l[2]), l[0]), "#6faee6"))
+	_etoile = _bouton("Ajouter aux favoris", _favori, "#ffc930"); h.add_child(_etoile)
+
+## Recherche : sans accents ni majuscules ; les noms qui commencent par le texte viennent d'abord.
+var _cherche: LineEdit
+var _liste: PanelContainer
+var _etoile: Button
+var _trouves: Array = []
+var _simples: Array = []
+static func simple(t: String) -> String:
+	t = t.to_lower(); var a := "àâäéèêëîïôöùûüçñóíáú'-"; var b := "aaaeeeeiioouuucnoiau  "
+	for i in a.length(): t = t.replace(a[i], b[i])
+	return t
+func _proposer(t: String) -> void:
+	var l: Array = jeu.quartier.lieux; var c := simple(t).strip_edges(); _trouves.clear()
+	if _simples.is_empty(): for x: Array in l: _simples.append(simple(x[0] + " " + MOTS.get(x[3], "")))
+	if c.length() > 0:
+		var mots := c.split(" ", false); var notes := {}
+		for i in l.size():
+			var n: String = _simples[i]; var bon := true
+			for m: String in mots: if not n.contains(m): bon = false
+			if bon: notes[i] = (0 if n.begins_with(c) else 10 if n.contains(" " + c) else 20) - int(l[i][4]); _trouves.append(i)
+		_trouves.sort_custom(func(a: int, b: int) -> bool: return notes[a] < notes[b] or notes[a] == notes[b] and a < b); _trouves = _trouves.slice(0, 6)
+	var v := _liste.get_child(0); for x in v.get_children(): v.remove_child(x); x.queue_free()
+	for i: int in _trouves: var b := _bouton("%s  ·  %s" % [l[i][0], MOTS.get(l[i][3], "Lieu")], montrer.bind(i), "#8a8f98"); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; v.add_child(b)
+	if c != "" and _trouves.is_empty(): var r := Label.new(); r.text = "Aucun lieu trouvé"; v.add_child(r)
+	_liste.visible = c != ""; _cadrer()
+func montrer(i: int) -> void: # centre la carte sur un lieu et ouvre sa fiche
+	var l: Array = jeu.quartier.lieux[i]; _liste.visible = false; _cherche.release_focus(); if _genre != "" and not _visible_(l): choisir_genre("")
+	_zoom = 3.0 * _k; _pos = Vector2(l[1], l[2]) - jeu.quartier.origine; _choisi = i; _fiche()
+func _fiche() -> void:
+	var l: Array = jeu.quartier.lieux; _bas.visible = _choisi >= 0
+	if _choisi >= 0: var v: Vector3 = jeu.voiture.global_position; _nom.text = l[_choisi][0]; _detail.text = "%s · à %d m" % [MOTS.get(l[_choisi][3], "Lieu"), roundi(Vector2(v.x, v.z).distance_to(Vector2(l[_choisi][1], l[_choisi][2])) / 10.0) * 10]; _etoile.text = "Retirer des favoris" if jeu.favoris.has(l[_choisi][0]) else "Ajouter aux favoris"
+	_cadrer(); queue_redraw()
+func _favori() -> void:
+	var n: String = jeu.quartier.lieux[_choisi][0]
+	if jeu.favoris.has(n): jeu.favoris.erase(n)
+	else: jeu.favoris.append(n)
+	jeu.sauver(); _fiche()
 
 func _bouton(t: String, f: Callable, c: String) -> Button:
 	var b := Button.new(); b.text = t; b.focus_mode = FOCUS_NONE; b.custom_minimum_size = Vector2(0, 42); b.add_theme_font_size_override("font_size", 17); b.pressed.connect(f)
@@ -58,19 +100,21 @@ func choisir_genre(g: String) -> void:
 
 func ouvrir() -> void:
 	get_viewport().disable_3d = true; jeu.hud.relacher(); choisir_genre(_genre)
-	var q: Quartier = jeu.quartier; var p: Vector3 = jeu.voiture.global_position; _pos = Vector2(p.x, p.z) - q.origine; visible = true; _choisi = -1; _bas.visible = false; _doigts.clear(); get_tree().paused = true; _k = clampf(minf(size.x, size.y) / 720.0, 0.7, 1.6); _zoom = maxf(size.x / q.etendue.x, 0.62 * _k); _cadrer(); queue_redraw()
+	var q: Quartier = jeu.quartier; var p: Vector3 = jeu.voiture.global_position; _pos = Vector2(p.x, p.z) - q.origine; visible = true; _choisi = -1; _bas.visible = false; _liste.visible = false; _cherche.text = ""; _doigts.clear(); get_tree().paused = true; _k = clampf(minf(size.x, size.y) / 720.0, 0.7, 1.6); _zoom = maxf(size.x / q.etendue.x, 0.62 * _k); _cadrer(); queue_redraw()
 func fermer() -> void: visible = false; get_viewport().disable_3d = false; get_tree().paused = false
 
 func _cadrer() -> void:
 	if _bas == null: return
-	_k = clampf(minf(size.x, size.y) / 720.0, 0.7, 1.6); _haut.scale = Vector2.ONE * _k; _haut.position = Vector2(14, 14) * _k; _haut.size = Vector2(size.x / _k - 28, 0); _bas.scale = Vector2.ONE * _k; _bas.reset_size(); _bas.position = Vector2((size.x - _bas.size.x * _k) / 2, size.y - (_bas.size.y + 18) * _k)
+	_k = clampf(minf(size.x, size.y) / 720.0, 0.7, 1.6); _haut.scale = Vector2.ONE * _k; _haut.position = Vector2(14, 14) * _k; _haut.size = Vector2(size.x / _k - 28, 0); _bas.scale = Vector2.ONE * _k; _bas.reset_size(); if _liste.visible: _liste.scale = Vector2.ONE * _k; _liste.reset_size(); _liste.position = _cherche.global_position + Vector2(0, 50) * _k
+	_bas.position = Vector2((size.x - _bas.size.x * _k) / 2, size.y - (_bas.size.y + 18) * _k)
 	var e: Vector2 = jeu.quartier.etendue; _zoom = clampf(_zoom, size.x / e.x * 0.8, 6.0 * _k); _pos = _pos.clamp(Vector2.ZERO, e)
 
 func _ecran(p: Vector2) -> Vector2: return (p - jeu.quartier.origine - _pos) * _zoom + size / 2
 func _grossir(f: float, o: Vector2) -> void: var a := (o - size / 2) / _zoom + _pos; _zoom *= f; _cadrer(); _pos = a - (o - size / 2) / _zoom; _cadrer(); queue_redraw()
 func _visible_(l: Array) -> bool:
+	if _genre == "favori": return jeu.favoris.has(l[0])
 	if _genre != "": return l[3] in GENRES[_genre][2]
-	return l[3] == "quartier" or l[4] > 2 or _zoom > (1.7 if l[4] > 1 else 2.8) * _k
+	return l[3] == "quartier" or l[4] > 2 or jeu.favoris.has(l[0]) or _zoom > (1.7 if l[4] > 1 else 2.8) * _k
 
 func _gui_input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
@@ -92,16 +136,17 @@ func _gui_input(e: InputEvent) -> void:
 	accept_event()
 
 func _input(e: InputEvent) -> void:
+	if visible and _cherche.has_focus(): # on écrit : les touches du jeu se taisent
+		if e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE: _cherche.release_focus(); _liste.visible = false; get_viewport().set_input_as_handled()
+		return
 	if visible and e is InputEventKey and e.pressed and e.physical_keycode in [KEY_ESCAPE, KEY_TAB, KEY_P] or visible and e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_M: fermer(); get_viewport().set_input_as_handled()
 
 func _toucher(p: Vector2) -> void: # le point touché ; un groupe s'ouvre en zoomant
-	var mieux := 30.0 * _k; var g: Array = []; _choisi = -1; var l: Array = jeu.quartier.lieux
+	var mieux := 30.0 * _k; var g: Array = []; _choisi = -1; _liste.visible = false; _cherche.release_focus()
 	for x: Array in _groupes: var d := (x[0] as Vector2).distance_to(p); if d < mieux: mieux = d; g = x[1]
 	if g.size() > 1 and _zoom < 5.5 * _k: _bas.visible = false; _grossir(1.9, p); return
 	if g.size(): _choisi = g[0]
-	_bas.visible = _choisi >= 0
-	if _choisi >= 0: var v: Vector3 = jeu.voiture.global_position; _nom.text = l[_choisi][0]; _detail.text = "%s · à %d m" % [MOTS.get(l[_choisi][3], "Lieu"), roundi(Vector2(v.x, v.z).distance_to(Vector2(l[_choisi][1], l[_choisi][2])) / 10.0) * 10]; _cadrer()
-	queue_redraw()
+	_fiche()
 
 func _notification(n: int) -> void: if n == NOTIFICATION_RESIZED and is_node_ready(): _cadrer(); queue_redraw()
 
@@ -132,7 +177,7 @@ func _draw() -> void:
 		var t := PackedVector2Array(); for p: Vector2 in jeu.trajet: t.append(_ecran(p))
 		draw_polyline(t, Color("#0d3a86"), 9 * _k, true); draw_polyline(t, Color("#3f97ff"), 6 * _k, true)
 	_groupes.clear(); var pts: Array = []; var ordre := []
-	for i in q.lieux.size(): if q.lieux[i][3] != "quartier" and (i == _choisi or _visible_(q.lieux[i])): ordre.append(i)
+	for i in q.lieux.size(): if (q.lieux[i][3] != "quartier" or _genre == "favori") and (i == _choisi or _visible_(q.lieux[i])): ordre.append(i)
 	ordre.sort_custom(func(a: int, b: int) -> bool: return a == _choisi or b != _choisi and q.lieux[a][4] > q.lieux[b][4])
 	for i: int in ordre:
 		var p := _ecran(Vector2(q.lieux[i][1], q.lieux[i][2])); if not ecran.grow(30).has_point(p): continue
@@ -154,6 +199,7 @@ func _draw() -> void:
 			pris.append(b); _groupes.append([b.get_center(), [i]]); _texte(o, l[0], zq, Color("#d9541e") if i == _choisi else Color("#ffd678") if nuit else Color("#7a4a12"), bord)
 	for x: Array in pts:
 		var i: int = x[1][0]; var l: Array = q.lieux[i]; var c: Color = _couleur.get(l[3], Color.GRAY); _repere(x[0], _famille.get(l[3], "autre"), c, 1.35 if i == _choisi else 1.0, 1 if i == _choisi else x[1].size())
+		if jeu.favoris.has(l[0]): var et := PackedVector2Array(); for n in 10: et.append(x[0] + Vector2(10, -10) * _k + Vector2.from_angle(-PI / 2 + n * PI / 5) * _k * (8.5 if n % 2 == 0 else 3.8)); if et.size() == 10: draw_colored_polygon(et, Color("#ffc930")); draw_polyline(et + PackedVector2Array([et[0]]), Color("#6b4a00"), 1.2 * _k, true)
 		if x[1].size() > 1 and i != _choisi: continue
 		var z := int(15 * _k); var w := _large(l[0], z); var o: Vector2 = x[0] + Vector2(17 * _k, z * 0.35); var b := Rect2(o.x, o.y - z, w + 4, z * 1.3)
 		if i != _choisi and pris.any(func(y: Rect2) -> bool: return y.intersects(b)): continue

@@ -63,9 +63,10 @@ func _faire_menu() -> void:
 	_menu = PanelContainer.new(); _menu.visible = false; _menu.set_anchors_and_offsets_preset(PRESET_CENTER); _menu.grow_horizontal = GROW_DIRECTION_BOTH; _menu.grow_vertical = GROW_DIRECTION_BOTH; _menu.process_mode = PROCESS_MODE_WHEN_PAUSED
 	var st := StyleBoxFlat.new(); st.bg_color = Color(0.05, 0.06, 0.08, 0.86); st.set_corner_radius_all(22); st.set_content_margin_all(24); st.border_color = Color(1, 1, 1, 0.14); st.set_border_width_all(1); _menu.add_theme_stylebox_override("panel", st)
 	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 10); _menu.add_child(v); var t := Label.new(); t.text = "Lomé Driving"; t.add_theme_font_size_override("font_size", 30); t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(t)
+	var gr := GridContainer.new(); gr.columns = 2; gr.add_theme_constant_override("h_separation", 10); gr.add_theme_constant_override("v_separation", 10); v.add_child(gr)
 	var b := func(texte: Callable, action: Callable) -> void:
 		var x := Button.new(); x.text = texte.call(); x.custom_minimum_size = Vector2(320, 50); x.add_theme_font_size_override("font_size", 20); var s := StyleBoxFlat.new(); s.bg_color = Color(1, 1, 1, 0.09); s.set_corner_radius_all(26); x.add_theme_stylebox_override("normal", s); var s2 := s.duplicate(); s2.bg_color = Color("#e8784e"); x.add_theme_stylebox_override("pressed", s2); x.add_theme_stylebox_override("hover", s); x.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		x.pressed.connect(func() -> void: action.call(); x.text = texte.call()); v.add_child(x)
+		x.pressed.connect(func() -> void: action.call(); x.text = texte.call()); gr.add_child(x)
 	b.call(func() -> String: return "Reprendre", basculer_menu)
 	b.call(func() -> String: return "Carte de Lomé", func() -> void: basculer_menu(); carte.ouvrir())
 	b.call(func() -> String: return "Image : " + jeu.nom_qualite(), func() -> void: jeu.changer_qualite())
@@ -74,6 +75,8 @@ func _faire_menu() -> void:
 	b.call(func() -> String: return "Heure : " + jeu.heure, func() -> void: jeu.changer_heure())
 	b.call(func() -> String: return "Conduite : " + jeu.conduite, func() -> void: jeu.changer_conduite())
 	b.call(func() -> String: return "Direction : " + ("Flèches" if jeu.fleches else "Volant"), func() -> void: jeu.changer_direction())
+	b.call(func() -> String: return "Accélération au doigt : " + ("Seule" if jeu.gaz_auto else "Touche"), func() -> void: jeu.changer_gaz())
+	b.call(func() -> String: return "Touches : " + ("Grandes" if jeu.grands else "Normales"), func() -> void: jeu.changer_touches())
 	b.call(func() -> String: return "Son : " + ("Oui" if jeu.son else "Non"), func() -> void: jeu.changer_son())
 	if not jeu.web: b.call(func() -> String: return "Quitter", func() -> void: get_tree().quit())
 	add_child(_menu)
@@ -109,7 +112,7 @@ func ouvrir_choix(on: bool) -> void:
 func _cadrer() -> void:
 	_choix.scale = Vector2.ONE * _k; _choix.position = Vector2(20, 72) * _k; _choix.size = Vector2(minf((size.x - 220 * _k) / _k, 11 * 148 + 12), 0)
 
-func basculer_menu() -> void: _menu.pivot_offset = _menu.size / 2; _menu.scale = Vector2.ONE * minf(_k, size.y / 640.0); _menu.visible = not _menu.visible; get_tree().paused = _menu.visible; _doigts.clear(); relacher()
+func basculer_menu() -> void: _menu.pivot_offset = _menu.size / 2; _menu.scale = Vector2.ONE * minf(minf(_k, size.y / 540.0), size.x / 740.0); _menu.visible = not _menu.visible; get_tree().paused = _menu.visible; _doigts.clear(); relacher()
 
 func relacher() -> void: _tourne = false; _libre = false; jeu.camera.tenu = false
 
@@ -118,7 +121,7 @@ func _notification(n: int) -> void:
 	if n == NOTIFICATION_WM_GO_BACK_REQUEST and _menu: basculer_menu()
 
 func _boutons() -> Dictionary: # nom -> [centre, rayon]
-	var s := size; var m := 26 * _k; var r := 58 * _k; var d := {}
+	var s := size; var m := 26 * _k; var r := (68 if jeu.grands else 58) * _k; var d := {}
 	d.auto = [Vector2(20 * _k + _large + 30 * _k, 37 * _k), 19 * _k]
 	d.pause = [Vector2(s.x / 2, 30 * _k), 22 * _k]; d.carte = [Vector2(s.x - 96 * _k, 94 * _k), 76 * _k]
 	if tactile:
@@ -172,6 +175,7 @@ func _input(e: InputEvent) -> void:
 			_tourne = true; _bouge = 0.0
 		jeu.camera.tenu = _tourne or _libre
 
+var _parti := false # l'accélération seule commence au premier appui
 func commandes() -> Dictionary:
 	var c := {volant = 0.0, gaz = 0.0, frein = false, main = false, nitro = false}
 	for d: Array in _doigts.values():
@@ -183,6 +187,8 @@ func commandes() -> Dictionary:
 			"nitro": c.nitro = true; c.gaz = 1.0
 			"main": c.main = true
 			"frein": c.frein = true
+	_parti = tactile and (_parti or c.gaz > 0) and not (c.frein and jeu.voiture.vitesse_kmh() < 4.0) # freiner jusqu'à l'arrêt : on reste arrêté
+	if _parti and jeu.gaz_auto and not c.frein and not c.main: c.gaz = maxf(c.gaz, 0.75)
 	return c
 
 func _process(dt: float) -> void:
@@ -245,5 +251,11 @@ func _draw() -> void:
 			_: var tx := "N2O" if nom == "nitro" else "DRIFT"; var zt := int(r * 0.42); var wt := f.get_string_size(tx, 0, -1, zt).x; draw_string(f, o + Vector2(-wt / 2, zt * 0.36), tx, 0, -1, zt, blanc)
 		if nom == "nitro": draw_arc(o, r + 5 * k, -PI / 2, -PI / 2 + TAU * maxf(v.nitro, 0.01), 48, Color("#7fc0ff"), 4 * k, true)
 	for d: Array in _doigts.values():
-		if d[0] == "volant": draw_circle(d[1], 80 * k, Color(1, 1, 1, 0.08), true, -1, true); draw_arc(d[1], 80 * k, 0, TAU, 48, Color(1, 1, 1, 0.3), 2 * k, true); draw_circle(d[1] + (d[2] - d[1]).limit_length(80 * k), 32 * k, Color(1, 1, 1, 0.45), true, -1, true)
-	if tactile and not jeu.fleches and not tenu.has("volant"): var ot := Vector2(130 * k, size.y - 120 * k); draw_arc(ot, 62 * k, 0, TAU, 48, Color(1, 1, 1, 0.2), 2 * k, true); draw_string(f, ot + Vector2(-62 * k, 5 * k), "volant", HORIZONTAL_ALIGNMENT_CENTER, 124 * k, int(16 * k), Color(1, 1, 1, 0.5))
+		if d[0] == "volant": _volant(d[1], 84 * k, commandes().volant, 0.75)
+	if tactile and not jeu.fleches and not tenu.has("volant"): _volant(Vector2(130 * k, size.y - 120 * k), 70 * k, 0.0, 0.38)
+
+## Un vrai volant sous le pouce : il tourne avec le doigt.
+func _volant(o: Vector2, r: float, v: float, a: float) -> void:
+	var t := v * 1.9; var c := Color(1, 1, 1, a); draw_circle(o, r * 1.08, Color(0.05, 0.06, 0.08, a * 0.45), true, -1, true); draw_arc(o, r, 0, TAU, 56, Color(0.05, 0.06, 0.08, a), r * 0.24, true); draw_arc(o, r, 0, TAU, 56, c, r * 0.13, true)
+	for x: float in [0.0, PI, PI / 2]: draw_line(o + Vector2.from_angle(t + x) * r * 0.26, o + Vector2.from_angle(t + x) * r * 0.95, c, r * 0.12, true)
+	draw_circle(o, r * 0.28, c, true, -1, true); draw_arc(o, r, t - PI / 2 - 0.12, t - PI / 2 + 0.12, 8, Color("#e8784e"), r * 0.15, true)

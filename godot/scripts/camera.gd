@@ -42,7 +42,7 @@ func _process(dt: float) -> void:
 	else:
 		var d := ((6.9 if mode == 0 else 5.0) + (-float(b[1]) - 2.47) + k * 0.9) * _zoom; var h := (2.65 if mode == 0 else 1.85) + k * 0.15 + 0.25 * _ar; var libre := clampf(maxf(absf(_lacet) * 1.6, absf(_pente) * 3.0), 0, 1)
 		var c := t.origin + Vector3.UP * 1.0; var el := atan2(h - 1.0, d) + _pente; but = c + (-av * cos(el) + Vector3.UP * sin(el)) * d; but.y = maxf(but.y, t.origin.y + 0.35)
-		vise = t.origin + av * lerpf(6.0, 0.6, libre) + Vector3.UP * lerpf(1.15 if mode == 0 else 1.05, 0.9, libre)
+		vise = t.origin + av * lerpf(6.0, 0.6, libre) + Vector3.UP * lerpf(1.15 if mode == 0 else 1.05, 0.9, libre) + t.basis.x * voiture._braq * minf(vit * 0.05, 1.3) * (1.0 - libre) * (1.0 - _ar) # le regard va vers la sortie du virage
 		var r := PhysicsRayQueryParameters3D.create(t.origin + Vector3.UP * 1.6, but, 2); var q := get_world_3d().direct_space_state.intersect_ray(r)
 		if q: but = q.position + (t.origin - q.position).normalized() * 0.4 + Vector3.UP * 0.2
 	_pos = but if not _pret or mode == 2 else Vector3(but.x, lerpf(_pos.y, but.y, 1 - exp(-dt * 12)), but.z); _pret = true

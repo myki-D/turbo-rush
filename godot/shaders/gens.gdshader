@@ -11,15 +11,16 @@ void vertex() {
 	int k = int(UV2.x + 0.5), a = k % 16, b = k / 16, l0 = int(INSTANCE_CUSTOM.x + 0.5), l1 = int(INSTANCE_CUSTOM.y + 0.5); float w = UV2.y, m = fract(INSTANCE_CUSTOM.w) / 0.98; vec4 p = vec4(VERTEX, 1.0), n = vec4(NORMAL, 0.0);
 	loc = VERTEX; tt = INSTANCE_CUSTOM; tissu = COLOR.a * 8.0; vec3 q = mix(rang(a, l0, p), rang(a, l1, p), m), r = rang(a, l0, n);
 	if (w < 0.985) { q = mix(mix(rang(b, l0, p), rang(b, l1, p), m), q, w); r = mix(rang(b, l0, n), r, w); }
-	VERTEX = q; NORMAL = normalize(r);
+	float ep = smoothstep(1.24, 1.42, q.y) * (1.0 - smoothstep(1.50, 1.58, q.y)) * smoothstep(0.07, 0.22, abs(q.x)); q.y -= 0.050 * ep; q.x *= 1.0 - 0.09 * ep; // épaules tombantes
+	VERTEX = q; NORMAL = normalize(r + vec3(sign(q.x) * 0.25 * ep, 0.0, 0.0));
 }
 vec3 pal(float h) { h = fract(h) * 10.0; return h < 1.0 ? vec3(0.88, 0.86, 0.80) : h < 2.0 ? vec3(0.13, 0.28, 0.52) : h < 3.0 ? vec3(0.60, 0.14, 0.13) : h < 4.0 ? vec3(0.84, 0.62, 0.16) : h < 5.0 ? vec3(0.13, 0.38, 0.29) : h < 6.0 ? vec3(0.38, 0.17, 0.40) : h < 7.0 ? vec3(0.78, 0.38, 0.14) : h < 8.0 ? vec3(0.36, 0.55, 0.68) : h < 9.0 ? vec3(0.26, 0.27, 0.31) : vec3(0.72, 0.72, 0.74); }
 void fragment() {
 	vec3 c = COLOR.rgb * COLOR.rgb; int m = int(tissu + 0.5); float g = bruit(grain, loc.xy * 70.0 + loc.z * 31.0), ru = 0.85, sp = 0.25, pli = bruit(grain, vec2(loc.x * 22.0 + loc.z * 17.0, loc.y * 5.0));
-	if (m == 0) { c *= 0.42 + 0.78 * floor(tt.w) / 9.0; ru = 0.5; sp = 0.45; c *= 0.94 + 0.12 * g; }
-	else if (m == 1) { c = lin(pal(tt.z)); float r = fract(tt.z * 37.0); if (r > 0.7) { c = mix(c, vec3(0.70), step(0.5, fract(loc.y * 11.0)) * 0.85); } else if (r > 0.45) { vec2 q = abs(fract(vec2(loc.x + loc.z * 0.4, loc.y) * 9.0) - 0.5); c *= 1.0 - 0.35 * step(0.36, q.x) - 0.3 * step(0.36, q.y); } }
+	if (m == 0) { c *= 0.42 + 0.78 * floor(tt.w) / 9.0; ru = 0.62; sp = 0.35; c *= 0.94 + 0.12 * g; c.r *= 1.05; }
+	else if (m == 1) { c = lin(pal(tt.z)); float r = fract(tt.z * 37.0); if (r > 0.92) { float fi = fwidth(loc.y) * 24.0; c = mix(c, vec3(0.62), smoothstep(0.28 - fi, 0.28 + fi, abs(fract(loc.y * 24.0) - 0.5)) * 0.7); } else if (r > 0.72) { c = mix(c, vec3(0.66), smoothstep(0.013, 0.008, abs(loc.y - 1.22)) * 0.8 + smoothstep(0.03, 0.025, abs(loc.y - 1.30)) * 0.55); } else if (r > 0.52) { vec2 q = abs(fract(vec2(loc.x + loc.z * 0.4, loc.y) * 9.0) - 0.5); c *= 1.0 - 0.35 * step(0.36, q.x) - 0.3 * step(0.36, q.y); } }
 	else if (m == 2 || m == 6) { // pagne wax : médaillons et losanges ; le foulard prend les mêmes couleurs
-		vec3 a = lin(pal(tt.z * 3.7 + 0.13)), b = lin(pal(tt.z * 7.3 + 0.41)), d = lin(pal(tt.z * 5.1 + 0.77)); vec2 q = vec2(atan(loc.x, loc.z) * 1.6, loc.y * 7.0); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 f = fract(q) - 0.5; float l = length(f), an = atan(f.y, f.x); c = mix(a, b, smoothstep(0.40, 0.37, l + 0.03 * sin(an * 8.0))); c = mix(c, d, smoothstep(0.24, 0.21, l)); c = mix(c, a, smoothstep(0.12, 0.10, l)); c = mix(c, d, step(0.44, max(abs(f.x), abs(f.y)))); if (m == 6) { c = mix(a, b, step(0.5, fract((loc.x + loc.y * 1.5) * 16.0))); } }
+		vec3 a = lin(pal(tt.z * 3.7 + 0.13)), b = lin(pal(tt.z * 7.3 + 0.41)), d = lin(pal(tt.z * 5.1 + 0.77)); vec2 q = vec2(atan(loc.x, loc.z) * 2.86, loc.y * 12.0); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 f = fract(q) - 0.5; float l = length(f), an = atan(f.y, f.x); c = mix(a, b, smoothstep(0.40, 0.37, l + 0.03 * sin(an * 8.0))); c = mix(c, d, smoothstep(0.24, 0.21, l)); c = mix(c, a, smoothstep(0.12, 0.10, l)); c = mix(c, d, step(0.44, max(abs(f.x), abs(f.y)))); if (m == 6) { c = mix(a, b, step(0.5, fract((loc.x + loc.y * 1.5) * 16.0))); } }
 	else if (m == 3) { float h = fract(tt.z * 11.0); c = h < 0.4 ? vec3(0.060, 0.095, 0.170) : h < 0.6 ? vec3(0.040, 0.040, 0.046) : h < 0.8 ? vec3(0.30, 0.23, 0.14) : vec3(0.13, 0.145, 0.16); c *= 0.8 + 0.4 * g; }
 	else if (m == 4) { c *= 0.7 + 0.8 * g; ru = 0.95; sp = 0.1; } else if (m == 5) { ru = 0.45; sp = 0.4; } else if (m == 8) { ru = 0.15; sp = 0.6; }
 	if (m == 1 || m == 2 || m == 3 || m == 7) { c *= 0.78 + 0.40 * pli; }
