@@ -238,12 +238,15 @@ func _accroche(q: Vector2) -> Vector2i: # tronçon et point les plus proches
 	return r
 
 ## Point de route le plus proche, dans la bonne voie, avec sa direction.
+func _hors_rond(c: Vector2) -> bool: # jamais au milieu d'un rond-point
+	for n: Array in noeuds: if n[2] and c.distance_to(Vector2(n[0], n[1])) < n[2] + 8.0: return false
+	return true
 func retour(p: Vector3, cap: Vector3) -> Transform3D:
 	var q := Vector2(p.x, p.z); var mieux := INF; var ou := q; var dir := Vector2.UP; var l := 8.0
 	for t: Dictionary in troncons:
 		for i in t.p.size() - 1:
 			var c := Geometry2D.get_closest_point_to_segment(q, t.p[i], t.p[i + 1]); var d := q.distance_squared_to(c)
-			if d < mieux: mieux = d; ou = c; dir = (t.p[i + 1] - t.p[i]).normalized(); l = t.l
+			if d < mieux and _hors_rond(c): mieux = d; ou = c; dir = (t.p[i + 1] - t.p[i]).normalized(); l = t.l
 	if dir.dot(Vector2(cap.x, cap.z)) < 0: dir = -dir
 	ou += Vector2(-dir.y, dir.x) * l * 0.5
 	return Transform3D(Basis(Vector3.UP, atan2(-dir.x, -dir.y)), Vector3(ou.x, 0.05, ou.y))

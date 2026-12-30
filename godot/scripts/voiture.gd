@@ -238,6 +238,7 @@ func _physics_process(dt: float) -> void:
 	_bute = _bute + dt if gaz > 0 and not frein and Vector2(get_real_velocity().x, get_real_velocity().z).length() < 1.2 else maxf(0.0, _bute - dt * 0.7)
 	if _bute > 0.3: _contourner(dr, dt)
 	elif _bute == 0.0: _cote = 0.0
+	if global_position.y < -0.25: global_position.y = 0.03; velocity.y = 0.0 # le sol est plat : poussée dessous, la voiture remonte aussitôt
 	if global_position.y < -5: placer(quartier.retour(global_position, av))
 	distance += Vector2(velocity.x, velocity.z).length() * dt
 	_habillage(dt, vf, (vf - vf0) / dt)

@@ -47,6 +47,14 @@ func _go() -> void:
 			var c := a[6].split_floats(","); v.placer(jeu.quartier.retour(Vector3(c[0], 0, c[1]), Vector3(-sin(deg_to_rad(float(a[7]))), 0, -cos(deg_to_rad(float(a[7])))))); if a.size() > 8: jeu.choisir(a[8])
 			jeu.camera._pret = false; await attendre(26); await photo(a[5])
 		"vie": await _vie()
+		"lieux": # « Y aller » et « Me guider » pour chaque lieu : sur la route, sans tomber, itinéraire trouvé
+			var q: Quartier = jeu.quartier; var rate := []; var o := Vector2(q.depart.x, q.depart.z); var loin := 0.0; var t0 := Time.get_ticks_usec(); var trop := 0
+			for l: Array in q.lieux:
+				var p := Vector2(l[1], l[2]); jeu.aller(p); for _k in 15: await get_tree().physics_frame
+				var g := v.global_position; var d := p.distance_to(Vector2(g.x, g.z)); loin = maxf(loin, d); trop += 1 if d > 60 else 0
+				var it := q.itineraire(o, p); var saut := 0.0; for i in it.size() - 1: saut = maxf(saut, it[i].distance_to(it[i + 1]))
+				if not q.sur_route(g) or g.y < -0.2 or it.size() < 2 and o.distance_to(p) > 60 or saut > 60: rate.append([l[0], roundi(d), it.size(), roundi(saut), snappedf(g.y, 0.1)])
+			print("lieux %d, ratés %d %s, plus loin %.0f m, à plus de 60 m : %d, %.1f ms par lieu" % [q.lieux.size(), rate.size(), rate.slice(0, 8), loin, trop, (Time.get_ticks_usec() - t0) / 1000.0 / q.lieux.size()])
 		"carte": # carte <nom> [zoom] [genre] [lieu] : la grande carte
 			await attendre(6); jeu.hud.carte.ouvrir(); var c: Carte = jeu.hud.carte; c._genre = a[7] if a.size() > 7 and a[7] != "-" else ""
 			if a.size() > 8: for l: Array in jeu.quartier.lieux: if a[8].replace("_", " ") in l[0]: jeu.guider(Vector2(l[1], l[2]), l[0]); c._pos = Vector2(l[1], l[2]) - jeu.quartier.origine; c._zoom = float(a[6]); c._cadrer(); c._toucher(c.size / 2); break

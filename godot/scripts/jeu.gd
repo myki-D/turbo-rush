@@ -212,7 +212,7 @@ func _suivre_trajet(dt: float) -> void:
 	elif k > 0: trajet = trajet.slice(k)
 	reste = 0.0; for i in trajet.size() - 1: reste += trajet[i].distance_to(trajet[i + 1])
 	if reste < 25 or p.distance_to(but) < 45: but_nom = ""; trajet = PackedVector2Array()
-func aller(p: Vector2) -> void: but_nom = ""; trajet = PackedVector2Array(); voiture.placer(quartier.retour(Vector3(p.x, 0, p.y), -voiture.global_basis.z)); camera._pret = false; camera.recentrer(); quartier.suivre(voiture.global_position, true)
+func aller(p: Vector2) -> void: but_nom = ""; trajet = PackedVector2Array(); voiture.placer(quartier.retour(Vector3(p.x, 0, p.y), -voiture.global_basis.z)); camera._pret = false; camera.recentrer(); quartier.suivre(voiture.global_position, true); vie.degager(Vector2(voiture.global_position.x, voiture.global_position.z)); hud._rue_t = 0
 func remettre() -> void: voiture.placer(quartier.retour(voiture.global_position, -voiture.global_basis.z)); camera._pret = false; camera.recentrer(); quartier.suivre(voiture.global_position, true)
 func changer_conduite() -> void: var k := Voiture.CONDUITES.keys(); conduite = k[(k.find(conduite) + 1) % k.size()]; voiture.regler(conduite); sauver()
 func changer_direction() -> void: fleches = not fleches; sauver()

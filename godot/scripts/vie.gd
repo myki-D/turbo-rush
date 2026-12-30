@@ -116,6 +116,13 @@ func _naitre(v: Vehicule, mini_: float, maxi_: float) -> bool: # pose un véhicu
 ## Vert pour l'axe 0 ou 1 : 7 s chacun, avec 1,5 s de rouge partout entre les deux.
 func vert(axe: int) -> bool: var c := fmod(_t, CYCLE); return c < 7.0 if axe == 0 else c > 8.5 and c < 15.5
 
+## Fait de la place là où le joueur vient d'arriver.
+func degager(p: Vector2) -> void:
+	for v in _autos:
+		if v.pos.distance_to(p) < 16.0:
+			if v.corps: v.corps.free(); v.corps = null
+			_naitre(v, 110, 235)
+
 func _rouler(dt: float) -> void:
 	var j := Vector2(voiture.global_position.x, voiture.global_position.z); var jv := Vector2(voiture.velocity.x, voiture.velocity.z)
 	for v in _autos:
