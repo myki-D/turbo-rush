@@ -171,7 +171,7 @@ func _repere(p: Vector2, g: String, c: Color, gros: float, n: int) -> void:
 		_: draw_colored_polygon(PackedVector2Array([p + Vector2(-1.2, -0.1) * u, p + Vector2(0, -1.15) * u, p + Vector2(1.2, -0.1) * u]), b); draw_rect(Rect2(p + Vector2(-0.8, -0.1) * u, Vector2(1.6, 1.1) * u), b)
 
 func _draw() -> void:
-	var q: Quartier = jeu.quartier; var nuit: bool = jeu.heure == "Nuit"; var m: ShaderMaterial = _fond.material; m.set_shader_parameter("taille", size); m.set_shader_parameter("centre", _pos); m.set_shader_parameter("zoom", _zoom); m.set_shader_parameter("sombre", 1.0 if nuit else 0.0)
+	var q: Quartier = jeu.quartier; var nuit: bool = jeu.nuit > 0.8; var m: ShaderMaterial = _fond.material; m.set_shader_parameter("taille", size); m.set_shader_parameter("centre", _pos); m.set_shader_parameter("zoom", _zoom); m.set_shader_parameter("sombre", 1.0 if nuit else 0.0)
 	var enc := Color("#eef1f6") if nuit else Color("#2a2620"); var bord := Color(0.06, 0.07, 0.09, 0.9) if nuit else Color(1, 1, 1, 0.92); var gris := Color(enc, 0.72); var pris: Array[Rect2] = []; var ecran := Rect2(Vector2.ZERO, size)
 	if jeu.trajet.size() > 1:
 		var t := PackedVector2Array(); for p: Vector2 in jeu.trajet: t.append(_ecran(p))

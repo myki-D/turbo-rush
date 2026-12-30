@@ -73,6 +73,25 @@ var _trace_n := 0
 var _trace_p: Array = [Vector3.INF, Vector3.INF]
 var _son := {}
 var _forme := CollisionShape3D.new()
+var mouille := 0.0 # chaussée humide : un peu moins d'adhérence
+var degats := 0.0
+var casse := true
+var _bosses: Array[Vector4] = []
+var _vapeur: GPUParticles3D
+var clignotant := 0 # -1 gauche, 1 droite, 2 détresse
+var feux_oranges := 0 # ce qui clignote vraiment, à la main ou tout seul
+var allume := false
+var _cligno_t := 0.0
+var _cligno_auto := 0.0
+var _cligno_vu := false
+var _oranges := MultiMeshInstance3D.new()
+var dedans := false # vue au volant
+var _direction: Node3D
+var _cabine: MeshInstance3D
+var _verre: StandardMaterial3D
+var _garnis: Array[StandardMaterial3D] = []
+static var _peint_dedans: Shader
+static var _creux := {} # maillage plein -> le même sans ce qui remplit l'habitacle
 
 func _ready() -> void:
 	collision_layer = 4; collision_mask = 3
@@ -100,7 +119,7 @@ func changer(cle: String, couleur := "") -> void:
 		for q in [Vector2(-e - 0.2, 0), Vector2(e + 0.2, 0), Vector2(av, 0.45), Vector2(ar, 0.45), Vector2(av + 0.05, h * 0.6), Vector2(ar - 0.05, h * 0.6), Vector2(-0.6, h), Vector2(ar - 0.5, h)]: p.append(Vector3(x, q.y, q.x))
 	f.points = p; _forme.shape = f
 	for i in 2: _phares[i].position.z = av + 0.05; _fumees[i].position.z = e + 0.1
-	_modele()
+	reparer(); _placer_oranges(); _modele()
 
 func regler(c: String) -> void:
 	conduite = c if CONDUITES.has(c) else "Facile"; if fiche.is_empty(): return
@@ -117,11 +136,13 @@ func _modele() -> void:
 		var x := Matieres.couleur(c, r, m); x.clearcoat_enabled = true; x.clearcoat = 1.0; x.clearcoat_roughness = 0.03; return x
 	var lum := func(c: Color, e: float) -> StandardMaterial3D:
 		var x := Matieres.couleur(c, 0.2); x.emission_enabled = true; x.emission = c; x.emission_energy_multiplier = e; return x
+	_verre = null; _garnis.clear()
 	_stop = lum.call(Color("#c4040a"), 0.35)
-	var vitre := Matieres.couleur(Color(0.03, 0.045, 0.05, 0.38), 0.03, 0.0); vitre.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; vitre.metallic_specular = 0.9; vitre.clearcoat_enabled = true; vitre.clearcoat_roughness = 0.0
+	var vitre := Matieres.couleur(Color(0.03, 0.045, 0.05, 0.38), 0.03, 0.0); vitre.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; vitre.metallic_specular = 0.9; vitre.clearcoat_enabled = true; vitre.clearcoat_roughness = 0.0; _verre = vitre
 	Matieres.habiller(scene, {"peinture": _peinture, "toit": vernis.call(Color(0.02, 0.02, 0.023)), "laque": vernis.call(Color(0.015, 0.016, 0.018)), "vitre": vitre, "feu_rouge": _stop, "feu_blanc": lum.call(Color("#eef4ff"), 2.2), "chrome": Matieres.couleur(Color("#e4e8ee"), 0.07, 1.0), "optique": Matieres.couleur(Color("#aab4c2"), 0.08, 0.7),
 		"alu": Matieres.couleur(Color("#b8bdc4"), 0.3, 0.9), "jante": Matieres.couleur(Color("#2b2d31"), 0.28, 0.8), "jante_usinee": Matieres.couleur(Color("#c8ccd4"), 0.2, 0.95), "pneu": Matieres.couleur(Color("#121213"), 0.86), "plastique": Matieres.couleur(Color("#161617"), 0.62), "noir": Matieres.couleur(Color("#08080a"), 0.7)})
 	for n: Node3D in scene.find_children("*", "MeshInstance3D", true, false):
+		for i in (n as MeshInstance3D).mesh.get_surface_count(): var mg := (n as MeshInstance3D).get_active_material(i); if mg is StandardMaterial3D and mg != _verre and not n.name.begins_with("Roue"): _garnis.append(mg)
 		n.owner = null
 		n.get_parent().remove_child(n)
 		(n as VisualInstance3D).layers = 2 # invisible pour la sonde de reflets
@@ -134,11 +155,13 @@ func _modele() -> void:
 				var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = me; mm.instance_count = 2; mm.custom_aabb = AABB(Vector3(-2, -1, -3.5), Vector3(4, 3, 7)); var tr := MultiMeshInstance3D.new(); tr.multimesh = mm; tr.layers = 2; tr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(tr); _trains.append(tr)
 			n.free()
 		else: _caisse.add_child(n)
-	_habitacle(); scene.free(); for i in 4: _trains[i % 2].multimesh.set_instance_transform(i / 2, _roues[i].transform)
+	_cabine = null; _direction = null; _habitacle(); _vetir(); scene.free(); for i in 4: _trains[i % 2].multimesh.set_instance_transform(i / 2, _roues[i].transform)
 
 ## Ce qu'on voit derrière les vitres : planche de bord, volant, sièges, conducteur. Un seul maillage.
 func _habitacle() -> void:
-	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var h: float = float(fiche.boite[5]) - 1.88; var l := float(fiche.boite[3]) / 1.169
+	for x: Node in [_cabine, _direction]:
+		if x: _caisse.remove_child(x); x.queue_free()
+	_cabine = null; _direction = null; var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var h: float = float(fiche.boite[5]) - 1.88; var l := float(fiche.boite[3]) / 1.169
 	var piece := func(m: PrimitiveMesh, c: Color, o: Vector3, r := Vector3.ZERO) -> void:
 		var a := m.get_mesh_arrays(); var b := Basis.from_euler(r); var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]; var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
 		for i: int in a[Mesh.ARRAY_INDEX]: st.set_color(c.srgb_to_linear()); st.set_normal(b * n[i]); st.add_vertex((b * v[i] + o) * Vector3(l, 1, 1) + Vector3(0, h, 0))
@@ -149,15 +172,102 @@ func _habitacle() -> void:
 	for x: float in [-0.38, 0.38]: # dossier, coussin, appuie-tête
 		piece.call(bloc.call(Vector3(0.50, 0.62, 0.13)), cuir, Vector3(x, 1.10, -0.22), Vector3(-0.2, 0, 0)); piece.call(bloc.call(Vector3(0.27, 0.17, 0.10)), cuir.lightened(0.08), Vector3(x, 1.50, -0.14), Vector3(-0.2, 0, 0))
 	piece.call(bloc.call(Vector3(1.24, 0.5, 0.13)), cuir, Vector3(0, 1.10, 1.98), Vector3(-0.25, 0, 0))
-	var tore := TorusMesh.new(); tore.inner_radius = 0.155; tore.outer_radius = 0.185; tore.rings = 20; tore.ring_segments = 6; piece.call(tore, noir, Vector3(-0.38, 1.13, -0.74), Vector3(1.15, 0, 0)); piece.call(bloc.call(Vector3(0.30, 0.03, 0.07)), gris, Vector3(-0.38, 1.13, -0.74), Vector3(1.15, 0, 0))
+	var tore := TorusMesh.new(); tore.inner_radius = 0.155; tore.outer_radius = 0.185; tore.rings = 20; tore.ring_segments = 6
+	if dedans: _poste(l, h, noir, gris, cuir, piece, bloc); _finir(st); return
+	piece.call(tore, noir, Vector3(-0.38, 1.13, -0.74), Vector3(1.15, 0, 0)); piece.call(bloc.call(Vector3(0.30, 0.03, 0.07)), gris, Vector3(-0.38, 1.13, -0.74), Vector3(1.15, 0, 0))
 	var peau := Color("#5a3a28"); var polo := Color("#e6e2d8") # le conducteur, mains sur le volant
 	piece.call(gelule.call(0.17, 0.62), polo, Vector3(-0.38, 1.05, -0.36), Vector3(-0.12, 0, 0)); piece.call(gelule.call(0.105, 0.25), peau, Vector3(-0.38, 1.47, -0.34)); piece.call(gelule.call(0.112, 0.20), Color("#15110f"), Vector3(-0.38, 1.53, -0.32))
 	for s: float in [-1.0, 1.0]: piece.call(gelule.call(0.055, 0.34), polo, Vector3(-0.38 + s * 0.21, 1.15, -0.44), Vector3(0.75, 0, 0)); piece.call(gelule.call(0.043, 0.32), peau, Vector3(-0.38 + s * 0.19, 1.10, -0.62), Vector3(1.35, 0, 0))
-	var mt := StandardMaterial3D.new(); mt.vertex_color_use_as_albedo = true; mt.roughness = 0.75; var n := MeshInstance3D.new(); n.mesh = st.commit(); n.material_override = mt; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.layers = 2; _caisse.add_child(n)
+	_finir(st)
+
+func _finir(st: SurfaceTool) -> void:
+	var mt := StandardMaterial3D.new(); mt.vertex_color_use_as_albedo = true; mt.roughness = 0.75; mt.metallic_specular = 0.12 if dedans else 0.5; mt.albedo_color = Color(3.4, 3.3, 3.2) if dedans else Color.WHITE; mt.disable_receive_shadows = dedans; var n := MeshInstance3D.new(); n.mesh = st.commit(); n.material_override = mt; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.layers = 2; _caisse.add_child(n); _cabine = n
+
+## Vue au volant : planche de bord détaillée, contre-portes, et un volant qui tourne avec les mains.
+func _poste(l: float, h: float, noir: Color, gris: Color, cuir: Color, piece: Callable, bloc: Callable) -> void:
+	piece.call(bloc.call(Vector3(1.66, 0.05, 0.92)), Color("#101113"), Vector3(0, 1.15, -1.34), Vector3(0.03, 0, 0)); piece.call(bloc.call(Vector3(1.60, 0.10, 0.42)), Color("#101113"), Vector3(0, 1.165, -1.50)); piece.call(bloc.call(Vector3(1.62, 0.34, 0.10)), noir, Vector3(0, 0.98, -0.92)); piece.call(bloc.call(Vector3(0.44, 0.05, 0.22)), Color("#101113"), Vector3(-0.38, 1.235, -0.98), Vector3(0.10, 0, 0)) # casquette des compteurs
+	piece.call(bloc.call(Vector3(1.40, 0.02, 0.02)), Color("#a9adb3"), Vector3(0, 1.075, -0.868)); piece.call(bloc.call(Vector3(0.22, 0.30, 0.95)), gris, Vector3(0, 0.80, -0.42)); piece.call(bloc.call(Vector3(0.05, 0.14, 0.05)), noir, Vector3(0, 1.0, -0.52), Vector3(-0.2, 0, 0))
+	for x: float in [-0.62, -0.16, 0.16, 0.62]: piece.call(bloc.call(Vector3(0.13, 0.07, 0.02)), Color("#0c0c0e"), Vector3(x, 1.115, -0.865)) # aérateurs
+	for i in 5: piece.call(bloc.call(Vector3(0.05, 0.03, 0.012)), Color("#5b7f94") if i % 2 else Color("#8f979f"), Vector3(-0.12 + i * 0.06, 1.02, -0.865))
+	for s: float in [-1.0, 1.0]: piece.call(bloc.call(Vector3(0.06, 0.46, 1.5)), gris, Vector3(s * 0.79, 0.90, -0.15)); piece.call(bloc.call(Vector3(0.10, 0.05, 0.62)), cuir, Vector3(s * 0.74, 1.0, -0.25))
+	piece.call(bloc.call(Vector3(1.5, 0.04, 2.9)), Color("#141416"), Vector3(0, 0.50, 0.55)); piece.call(bloc.call(Vector3(0.22, 0.062, 0.03)), Color("#0e0f11"), Vector3(0.0, 1.635, -0.86), Vector3(0.15, 0.25, 0)); piece.call(bloc.call(Vector3(0.20, 0.048, 0.005)), Color("#46525c"), Vector3(-0.004, 1.634, -0.843), Vector3(0.15, 0.25, 0)) # plancher, rétroviseur
+	var ciel_ := Color("#5d5b57"); piece.call(bloc.call(Vector3(1.40, 0.04, 2.7)), ciel_, Vector3(0, 1.775, 0.62)); piece.call(bloc.call(Vector3(1.40, 0.07, 0.12)), ciel_, Vector3(0, 1.755, -0.72), Vector3(0.5, 0, 0)) # pavillon
+	for s: float in [-1.0, 1.0]:
+		var bas_ := Vector3(s * 0.80, 1.12, -1.36); var ht := Vector3(s * 0.66, 1.77, -0.70); var ax := (ht - bas_).normalized(); var ba := Basis(ax.cross(Vector3.FORWARD).normalized(), ax, ax.cross(Vector3.FORWARD).normalized().cross(ax)); piece.call(bloc.call(Vector3(0.075, 0.95, 0.10)), ciel_.darkened(0.25), (bas_ + ht) / 2, ba.get_euler()) # montants du pare-brise
+		for z: float in [0.36, 1.45]: piece.call(bloc.call(Vector3(0.06, 0.80, 0.13)), ciel_.darkened(0.3), Vector3(s * 0.74, 1.42, z), Vector3(0, 0, s * 0.17))
+		piece.call(bloc.call(Vector3(0.05, 0.07, 2.6)), ciel_.darkened(0.2), Vector3(s * 0.68, 1.745, 0.55)); piece.call(bloc.call(Vector3(0.03, 0.10, 0.10)), ciel_.darkened(0.45), Vector3(s * 0.655, 1.68, 0.12))
+	_direction = Node3D.new(); _direction.position = Vector3(-0.38 * l, 1.13 + h, -0.70); _direction.rotation.x = 1.15; _caisse.add_child(_direction); var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var p := func(m: PrimitiveMesh, c: Color, o: Vector3, r := Vector3.ZERO) -> void:
+		var a := m.get_mesh_arrays(); var b := Basis.from_euler(r); var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]; var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		for i: int in a[Mesh.ARRAY_INDEX]: st.set_color(c.srgb_to_linear()); st.set_normal(b * n[i]); st.add_vertex(b * v[i] + o)
+	var t := TorusMesh.new(); t.inner_radius = 0.160; t.outer_radius = 0.192; t.rings = 40; t.ring_segments = 10; p.call(t, noir, Vector3.ZERO); var moy := CylinderMesh.new(); moy.top_radius = 0.052; moy.bottom_radius = 0.062; moy.height = 0.05; moy.radial_segments = 20; p.call(moy, gris, Vector3.ZERO)
+	for a: Array in [[Vector3(0.10, 0, 0), Vector3(0.14, 0.02, 0.035)], [Vector3(-0.10, 0, 0), Vector3(0.14, 0.02, 0.035)], [Vector3(0, 0, 0.10), Vector3(0.035, 0.02, 0.14)]]: p.call(bloc.call(a[1]), Color("#54585d"), a[0])
+	var peau := Color("#3d2d25")
+	for s: float in [-1.0, 1.0]: # mains à neuf heures et quart
+		var pa := SphereMesh.new(); pa.radius = 0.042; pa.height = 0.11; pa.radial_segments = 12; pa.rings = 6; p.call(pa, peau, Vector3(s * 0.186, 0.012, 0.0), Vector3(PI / 2, 0, 0))
+		for i in 4: var d := CapsuleMesh.new(); d.radius = 0.0125; d.height = 0.062; d.radial_segments = 8; d.rings = 2; p.call(d, peau, Vector3(s * 0.176, 0.036, -0.034 + i * 0.023), Vector3(0, 0, PI / 2))
+		var av := CapsuleMesh.new(); av.radius = 0.038; av.height = 0.30; av.radial_segments = 10; av.rings = 3; p.call(av, peau, Vector3(s * 0.225, 0.075, 0.125), Vector3(1.05, 0, s * 0.18))
+	var mt := StandardMaterial3D.new(); mt.vertex_color_use_as_albedo = true; mt.roughness = 0.6; mt.metallic_specular = 0.25; mt.albedo_color = Color(2.6, 2.5, 2.4); mt.disable_receive_shadows = true; var n := MeshInstance3D.new(); n.mesh = st.commit(); n.material_override = mt; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.layers = 2; _direction.add_child(n)
+
+func voir_dedans(on: bool) -> void:
+	if on == dedans: return
+	dedans = on; if _caisse: _habitacle(); _vetir()
+
+## De l'intérieur, la caisse se voit par l'envers : garnitures sombres et vitres claires.
+func _vetir() -> void:
+	if _peint_dedans == null: _peint_dedans = Shader.new(); _peint_dedans.code = (load("res://shaders/peinture.gdshader") as Shader).code.replace("shader_type spatial;", "shader_type spatial;\nrender_mode cull_disabled;")
+	_peinture.shader = _peint_dedans if dedans else load("res://shaders/peinture.gdshader")
+	for m in _garnis: m.cull_mode = BaseMaterial3D.CULL_DISABLED if dedans else BaseMaterial3D.CULL_BACK
+	for n: MeshInstance3D in _caisse.find_children("*", "MeshInstance3D", true, false):
+		if n == _cabine or n.name.begins_with("Ombre") or _direction and _direction.is_ancestor_of(n): continue
+		if dedans and not n.has_meta("plein"): n.set_meta("plein", n.mesh); n.mesh = _creuser(n.mesh)
+		elif not dedans and n.has_meta("plein"): n.mesh = n.get_meta("plein"); n.remove_meta("plein")
+	if _verre: _verre.albedo_color.a = 0.05 if dedans else 0.38; _verre.metallic_specular = 0.25 if dedans else 0.9; _verre.clearcoat_enabled = not dedans
+
+func _creuser(m: Mesh) -> Mesh:
+	if _creux.has(m): return _creux[m]
+	var h: float = float(fiche.boite[5]) - 1.88; var l := 0.80 * float(fiche.boite[3]) / 1.169; var r := ArrayMesh.new()
+	for s in m.get_surface_count():
+		var a := m.surface_get_arrays(s); var ma := m.surface_get_material(s); var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]; var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]; var g := PackedInt32Array()
+		if ma == null or ma.resource_name != "vitre":
+			for i in range(0, ix.size(), 3):
+				var c := (v[ix[i]] + v[ix[i + 1]] + v[ix[i + 2]]) / 3.0; var large := maxf(absf(v[ix[i]].x - v[ix[i + 1]].x), absf(v[ix[i]].x - v[ix[i + 2]].x))
+				if not (absf(c.x) < l and c.z > (-1.42 if c.y > 1.0 + h else -1.12) and c.z < 2.05 and c.y > 0.3 and c.y < 1.40 + h or large > 0.5 and c.z > -1.12 and c.z < 1.9 and c.y > 0.3 and c.y < 1.40 + h): g.append(ix[i]); g.append(ix[i + 1]); g.append(ix[i + 2])
+			if g.is_empty(): g = PackedInt32Array([0, 0, 0])
+			a[Mesh.ARRAY_INDEX] = g
+		r.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); r.surface_set_material(s, ma)
+	_creux[m] = r; return r
+
+func reparer() -> void: degats = 0.0; _bosses.clear(); _marquer()
+func _marquer() -> void:
+	var t: Array = _bosses.duplicate()
+	while t.size() < 6: t.append(Vector4.ZERO)
+	if _peinture: _peinture.set_shader_parameter("bosses", t); _peinture.set_shader_parameter("nb_bosses", _bosses.size())
+	if _vapeur: _vapeur.emitting = degats > 0.65; _vapeur.visible = degats > 0.65
+
+## Clignotants : à la main, ou tout seuls quand on braque à basse vitesse.
+func clignoter(s: int) -> void: clignotant = 0 if clignotant == s else s; _cligno_t = 0.0; _cligno_vu = false
+func _placer_oranges() -> void:
+	var b: Array = fiche.boite; var i := 0
+	for x: float in [-0.80, 0.80]:
+		for z: float in [-float(b[4]) - 0.02, -float(b[1]) + 0.02]: _oranges.multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(x, 0.47 * float(b[5]), z + signf(z) * 0.05))); i += 1
+func _clignoter(dt: float, v: float) -> void:
+	_cligno_auto = minf(1.0, _cligno_auto + dt * 2.2) if absf(_braq) > 0.42 and v > 1.0 and v < 12.5 else maxf(0.0, _cligno_auto - dt * 1.4)
+	if absf(clignotant) == 1: # il se coupe quand le virage est fini
+		if signf(_braq) == clignotant and absf(_braq) > 0.3: _cligno_vu = true
+		elif _cligno_vu and absf(_braq) < 0.08: clignotant = 0
+	feux_oranges = clignotant if clignotant else (int(signf(_braq)) if _cligno_auto > 0.55 and absf(_braq) > 0.1 else 0); var on := false
+	if feux_oranges: _cligno_t += dt; on = fmod(_cligno_t, 0.72) < 0.38
+	else: _cligno_t = 0.0
+	if on != allume:
+		allume = on; _oranges.visible = on; if clignotant or dedans: _son.tic.pitch_scale = 1.15 if on else 0.9; _son.tic.play()
+		if on:
+			var mm := _oranges.multimesh; mm.visible_instance_count = 4 if feux_oranges == 2 else 2; _placer_oranges()
+			if feux_oranges == 1: for i in 2: mm.set_instance_transform(i, mm.get_instance_transform(i + 2))
 
 func peindre(c: Color) -> void:
 	teinte = c
-	if _peinture: _peinture.set_shader_parameter("teinte", c)
+	if _peinture: _peinture.set_shader_parameter("teinte", c); _marquer()
 
 func _effets() -> void:
 	var boule := StandardMaterial3D.new()
@@ -171,6 +281,9 @@ func _effets() -> void:
 		var cs := Curve.new(); cs.add_point(Vector2(0, 0.35)); cs.add_point(Vector2(1, 1)); cs.max_value = 2.6; cs.set_point_value(1, 2.6); var ct := CurveTexture.new(); ct.curve = cs; m.scale_curve = ct
 		var ga := Gradient.new(); ga.set_color(0, Color(1, 1, 1, 0.75)); ga.set_color(1, Color(1, 1, 1, 0)); var gt := GradientTexture1D.new(); gt.gradient = ga; m.color_ramp = gt
 		g.process_material = m; g.draw_pass_1 = q; g.amount = 48; g.lifetime = 1.3; g.local_coords = false; g.emitting = false; g.position = Vector3(x, 0.25, 1.5); g.visibility_aabb = AABB(Vector3(-20, -5, -20), Vector3(40, 20, 40)); g.layers = 2; add_child(g); _fumees.append(g)
+	var or_ := StandardMaterial3D.new(); or_.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; or_.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; or_.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; or_.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED; or_.albedo_color = Color(2.4, 0.78, 0.04); or_.albedo_texture = tex
+	var oq := QuadMesh.new(); oq.size = Vector2(0.60, 0.40); oq.material = or_; var om := MultiMesh.new(); om.transform_format = MultiMesh.TRANSFORM_3D; om.mesh = oq; om.instance_count = 4; om.custom_aabb = AABB(Vector3(-2, 0, -4), Vector3(4, 3, 8)); _oranges.multimesh = om; _oranges.visible = false; _oranges.layers = 2; _oranges.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(_oranges)
+	_vapeur = _fumees[0].duplicate(); _vapeur.process_material = _fumees[0].process_material.duplicate(); _vapeur.amount = 18; _vapeur.lifetime = 1.6; _vapeur.position = Vector3(0, 1.05, -1.75); _vapeur.emitting = false; _vapeur.visible = false; (_vapeur.process_material as ParticleProcessMaterial).color = Color(0.42, 0.42, 0.44, 0.5); (_vapeur.process_material as ParticleProcessMaterial).direction = Vector3(0, 1, 0.2); add_child(_vapeur)
 	var em := ParticleProcessMaterial.new(); em.direction = Vector3(0, 1, 0); em.spread = 75; em.initial_velocity_min = 2.5; em.initial_velocity_max = 8.0; em.gravity = Vector3(0, -14, 0); em.scale_min = 0.5; em.scale_max = 1.2; var eg := Gradient.new(); eg.set_color(0, Color(1.0, 0.85, 0.5)); eg.set_color(1, Color(1.0, 0.25, 0.05, 0.0)); var et := GradientTexture1D.new(); et.gradient = eg; em.color_ramp = et
 	var eq := QuadMesh.new(); eq.size = Vector2(0.03, 0.16); var es := StandardMaterial3D.new(); es.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; es.vertex_color_use_as_albedo = true; es.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; es.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; es.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; es.albedo_color = Color(3, 2.4, 1.6); eq.material = es
 	_etincelles.process_material = em; _etincelles.draw_pass_1 = eq; _etincelles.amount = 40; _etincelles.lifetime = 0.55; _etincelles.one_shot = true; _etincelles.explosiveness = 0.95; _etincelles.emitting = false; _etincelles.top_level = true; _etincelles.layers = 2; _etincelles.visibility_aabb = AABB(Vector3(-8, -4, -8), Vector3(16, 12, 16)); add_child(_etincelles)
@@ -190,6 +303,9 @@ func _sons() -> void:
 	var b := AudioStreamWAV.new(); var d := PackedByteArray(); d.resize(3600); b.format = AudioStreamWAV.FORMAT_16_BITS; b.mix_rate = 22050
 	for i in 1800: d.encode_s16(i * 2, int(sin(i * TAU * 1050.0 / 22050.0) * 9000.0 * minf(1.0, minf(i, 1800 - i) / 120.0)))
 	b.data = d; var ab := AudioStreamPlayer.new(); ab.stream = b; ab.volume_db = -13.0; add_child(ab); _son.bip = ab
+	var tw := AudioStreamWAV.new(); var td := PackedByteArray(); td.resize(1200); tw.format = AudioStreamWAV.FORMAT_16_BITS; tw.mix_rate = 22050 # relais des clignotants
+	for i in 600: td.encode_s16(i * 2, int((sin(i * TAU * 2300.0 / 22050.0) + 0.6 * sin(i * TAU * 3700.0 / 22050.0)) * 9000.0 * exp(-i / 70.0)))
+	tw.data = td; var at := AudioStreamPlayer.new(); at.stream = tw; at.volume_db = -16.0; add_child(at); _son.tic = at
 
 func phares(on: bool) -> void:
 	for l in _phares: l.visible = on
@@ -234,6 +350,7 @@ func _physics_process(dt: float) -> void:
 		if gaz <= 0 and not frein: vf -= vf * 0.32 * dt
 		if vf > vmax: vf -= (vf - vmax) * 2.5 * dt
 		vf -= signf(vf) * vf * vf / (vmax_base * vmax_base) * acc * 0.1 * dt
+		adh *= 1.0 - mouille * (0.10 if conduite == "Facile" else 0.24); vmax *= 1.0 - 0.14 * degats
 		if frein_main: adh *= 0.35; vf -= vf * 0.25 * dt
 		var tient := adherence * 12.5 * (1.3 if frein_main else 1.0) * (1.0 if sur_route else 0.8)
 		rotate_y(-_braq * (1.15 if frein_main else 1.0) * clampf(vf / 11.0, -1, 1) * minf(minf(braquage, k.lacet), minf(tient, k.lateral * (1.6 if frein_main else 1.0)) / maxf(6, absf(vf))) * dt)
@@ -281,6 +398,14 @@ func _contourner(dr: Vector3, dt: float) -> void:
 ## Un choc : bruit, étincelles, secousse.
 func touche(f: float, ou: Vector3) -> void:
 	choc.emit(f); if f > 3 or not _son.choc.playing: _son.choc.volume_db = linear_to_db(clampf(f / 30, 0.05, 1)); _son.choc.pitch_scale = randf_range(0.85, 1.15); _son.choc.play()
+	if casse and f > 7:
+		degats = minf(1.0, degats + (f - 5.0) * 0.007); var p := to_local(ou); p.y = clampf(p.y, 0.55, 0.95); var w := clampf((f - 5.0) * 0.013, 0.04, 0.17); var i := 0
+		while i < _bosses.size() and Vector3(_bosses[i].x, _bosses[i].y, _bosses[i].z).distance_to(p) > 0.55: i += 1
+		if i < _bosses.size(): _bosses[i].w = minf(0.20, _bosses[i].w + w * 0.6)
+		else:
+			if i >= 6: _bosses.pop_front()
+			_bosses.append(Vector4(p.x, p.y, p.z, w))
+		_marquer()
 	if f > 5: _etincelles.global_position = ou; _etincelles.amount_ratio = clampf(f / 25.0, 0.25, 1.0); _etincelles.restart()
 
 ## Radar de recul : des bips de plus en plus serrés à l'approche d'un obstacle.
@@ -311,7 +436,7 @@ func _habillage(dt: float, vf: float, a: float) -> void:
 	_nez = lerpf(_nez, clampf(velocity.y * 0.018, -0.3, 0.25) if vol else atan2(hav - har, 2 * float(fiche.essieu)), minf(1, dt * (3.0 if vol else 12.0)))
 	_av = lerpf(_av, clampf(a, -30, 30), minf(1, dt * 8)); var pas := minf(dt, 0.033); _v_tang += ((_av * 0.0021 - _tangage) * 95.0 - _v_tang * 11.0) * pas; _tangage += _v_tang * pas # ressorts amortis : la caisse plonge, se cabre et penche
 	_v_roul += ((clampf(_braq * absf(vf) * 0.0019, -0.075, 0.075) - _roulis) * 70.0 - _v_roul * 9.5) * pas; _roulis += _v_roul * pas
-	_radar(dt, vf)
+	_radar(dt, vf); _clignoter(dt, vf); if _direction: _direction.rotation = Vector3(1.15, 0, 0); _direction.rotate_object_local(Vector3.UP, -_braq * 1.7)
 	_caisse.position.y = _haut; _caisse.rotation = Vector3(_nez + _tangage, 0, _roulis)
 	_rot = fposmod(_rot - vf * dt / rayon, TAU)
 	for i in 4:
@@ -327,7 +452,7 @@ func _habillage(dt: float, vf: float, a: float) -> void:
 			if d == Vector3.INF or d.distance_to(q) > 3: _trace_p[i] = q
 			elif d.distance_to(q) > 0.45: _tracer(d, q); _trace_p[i] = q
 		else: _trace_p[i] = Vector3.INF
-	var rg := ton * lerpf(0.55, 2.35, clampf(regime, 0, 1.05)); _son.moteur.pitch_scale = lerpf(_son.moteur.pitch_scale, rg, minf(1, dt * 14)); _son.moteur.volume_db = lerpf(_son.moteur.volume_db, -17.0 + 7.0 * gaz + 4.0 * clampf(regime, 0, 1) - (8.0 if passage > 0 else 0.0), minf(1, dt * (22 if passage > 0 else 8)))
+	var rg := ton * lerpf(0.55, 2.35, clampf(regime, 0, 1.05)); _son.moteur.pitch_scale = lerpf(_son.moteur.pitch_scale, rg, minf(1, dt * 14)); _son.moteur.volume_db = lerpf(_son.moteur.volume_db, -17.0 + 7.0 * gaz + 4.0 * clampf(regime, 0, 1) - (8.0 if passage > 0 else 0.0) - (4.0 if dedans else 0.0), minf(1, dt * (22 if passage > 0 else 8)))
 	_son.pneus.volume_db = lerpf(_son.pneus.volume_db, linear_to_db(clampf((glisse - 4) / 22, 0.0005, 0.4)) if sur_route and not vol else -60.0, minf(1, dt * 12)); _son.vent.volume_db = linear_to_db(clampf(v / vmax_base, 0.001, 1) ** 2 * 0.35 + 0.0005)
 
 func _tracer(a: Vector3, b: Vector3) -> void:

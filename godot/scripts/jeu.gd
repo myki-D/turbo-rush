@@ -1,10 +1,14 @@
 extends Node3D
 ## Lomé Driving : onze voitures, la ville de Lomé, trois heures du jour, image automatique pour rester fluide.
 const HEURES := {
-	"Jour": {soleil = Vector3(-46, 128, 0), force = 1.55, couleur = Color("#fff3df"), haut = Color("#2f6fb8"), bas = Color("#bcd2e2"), halo = Color("#ffe9c9"), ciel = 1.0, ambiant = 1.0, brume = Color("#c3d2dc"), nuit = 0.0},
-	"Soir": {soleil = Vector3(-11, 118, 0), force = 1.5, couleur = Color("#ffb070"), haut = Color("#3a5a94"), bas = Color("#f0b88c"), halo = Color("#ff8a3c"), ciel = 0.85, ambiant = 0.9, brume = Color("#e0a57c"), nuit = 0.55},
-	"Nuit": {soleil = Vector3(-38, 60, 0), force = 0.10, couleur = Color("#9db8ff"), haut = Color("#0a1024"), bas = Color("#2a2f4a"), halo = Color("#6f7fb8"), ciel = 0.42, ambiant = 0.85, brume = Color("#1a2038"), nuit = 1.0},
+	"Jour": {soleil = Vector3(-46, 128, 0), force = 1.55, couleur = Color("#fff3df"), haut = Color("#2f6fb8"), bas = Color("#bcd2e2"), halo = Color("#ffe9c9"), ciel = 1.0, ambiant = 1.0, brume = Color("#c3d2dc"), nuit = 0.0, expo = 1.15, douce = 0.86, etoiles = 0.0},
+	"Soir": {soleil = Vector3(-11, -112, 0), force = 1.5, couleur = Color("#ffb070"), haut = Color("#3a5a94"), bas = Color("#f0b88c"), halo = Color("#ff8a3c"), ciel = 0.85, ambiant = 0.9, brume = Color("#e0a57c"), nuit = 0.55, expo = 1.5, douce = 0.68, etoiles = 0.0},
+	"Nuit": {soleil = Vector3(-38, 60, 0), force = 0.10, couleur = Color("#9db8ff"), haut = Color("#0a1024"), bas = Color("#2a2f4a"), halo = Color("#6f7fb8"), ciel = 0.42, ambiant = 0.85, brume = Color("#1a2038"), nuit = 1.0, expo = 1.6, douce = 2.7, etoiles = 1.6},
+	"Matin": {soleil = Vector3(-10, 112, 0), force = 1.35, couleur = Color("#ffcf9e"), haut = Color("#4f7fb8"), bas = Color("#f0d6bd"), halo = Color("#ffbf82"), ciel = 0.92, ambiant = 0.95, brume = Color("#e2cbb4"), nuit = 0.25, expo = 1.35, douce = 0.74, etoiles = 0.0},
 }
+## Mode « Cycle » : une journée entière en 16 minutes, lever et coucher du soleil compris.
+const MOMENTS := [[0.0, "Nuit"], [5.2, "Nuit"], [6.6, "Matin"], [9.0, "Jour"], [16.0, "Jour"], [18.0, "Soir"], [19.6, "Nuit"], [24.1, "Nuit"]]
+const JOURNEE := 960.0
 const QUALITES := ["Auto", "Léger", "Beau", "Ultra"]
 ## Du plus rapide au plus beau. haut : lignes d'image 3D ; ombre : portée ; coupes : cascades ; r : rayon des vrais modèles.
 const NIVEAUX := [
@@ -56,7 +60,9 @@ func _ready() -> void:
 	niveau = 1 if doigts() else 4
 	var f := ConfigFile.new()
 	if f.load(REGLAGES) == OK: definition = clampi(f.get_value("image", "definition", 0), 0, 4); compteur = f.get_value("image", "compteur", false); qualite = clampi(f.get_value("image", "mode", 0), 0, 3); niveau = clampi(f.get_value("image", "niveau06", niveau), 0, 5); heure = f.get_value("image", "heure", heure); _cle = f.get_value("voiture", "cle", _cle); _couleur = f.get_value("voiture", "couleur", _couleur); conduite = f.get_value("jeu", "conduite", conduite); fleches = f.get_value("jeu", "fleches", fleches); gaz_auto = f.get_value("jeu", "gaz_auto", false); grands = f.get_value("jeu", "grands", false); favoris = Array(f.get_value("carte", "favoris", [])); son = f.get_value("jeu", "son", son)
-	if not HEURES.has(heure): heure = "Jour"
+	if not HEURES.has(heure) and heure != "Cycle": heure = "Jour"
+	meteo.mode = f.get_value("jeu", "meteo", meteo.mode); if meteo.mode not in Meteo.MODES: meteo.mode = "Averses"
+	ambiance.station = clampi(f.get_value("jeu", "radio", 0), 0, 3); missions.argent = maxi(0, f.get_value("jeu", "argent", 0)); missions.faites = f.get_value("jeu", "courses", 0); casse = f.get_value("jeu", "casse", true)
 	var w := WorldEnvironment.new(); w.environment = env; add_child(w); add_child(soleil)
 	ciel = ShaderMaterial.new(); ciel.shader = load("res://shaders/ciel.gdshader"); ciel.set_shader_parameter("grain", load("res://textures/bruit.png"))
 	var sk := Sky.new(); sk.sky_material = ciel; sk.radiance_size = Sky.RADIANCE_SIZE_128; sk.process_mode = Sky.PROCESS_MODE_INCREMENTAL
@@ -68,7 +74,8 @@ func _ready() -> void:
 	vie = Vie.new(); vie.voiture = voiture; vie.quartier = quartier; add_child(vie); voiture.contact.connect(vie.heurter); vie.klaxon.connect(_klaxon_rue); vie.cri.connect(_voix_rue)
 	AudioServer.set_bus_mute(0, not son)
 	for i in 6: var l := OmniLight3D.new(); l.omni_range = 19; l.light_color = Color("#ffc98a"); l.light_energy = 16; l.omni_attenuation = 1.3; l.visible = false; add_child(l); _lampes.append(l)
-	_ambiance()
+	_ambiance(); voiture.casse = casse
+	for n: Node3D in [meteo, ambiance, missions]: n.jeu = self; add_child(n)
 	if web: puce = str(JavaScriptBridge.eval("(()=>{try{const g=document.createElement('canvas').getContext('webgl2'),e=g.getExtension('WEBGL_debug_renderer_info'),n=e?String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)):'';g.getExtension('WEBGL_lose_context')?.loseContext();const m=n.match(/ANGLE \\([^,]*, *(.*?)(?: Direct3D| \\(0x|, |$)/);return (m?m[1]:n).slice(0,48)}catch(e){return ''}})()", true))
 	hud = Hud.new(); hud.jeu = self; var c := CanvasLayer.new(); c.add_child(hud); add_child(c)
 	appliquer(); quartier.suivre(voiture.global_position, true)
@@ -77,26 +84,50 @@ func _ready() -> void:
 func appliquer() -> void:
 	if qualite: niveau = [0, 1, 4, 6][qualite]
 	reglage(); var beau := 0 if niveau < 4 else 1 if niveau < 6 else 2
-	var h: Dictionary = HEURES[heure]; var rd := RenderingServer.get_current_rendering_method(); var plein := rd == "forward_plus"
-	soleil.rotation_degrees = h.soleil; soleil.light_energy = h.force; soleil.light_color = h.couleur; soleil.light_angular_distance = 0.5 if beau == 2 else 0.0
-	for k in ["haut", "bas", "halo"]: ciel.set_shader_parameter(k, h[k])
-	ciel.set_shader_parameter("energie", h.ciel); ciel.set_shader_parameter("etoiles", 1.6 if heure == "Nuit" else 0.0)
-	env.tonemap_exposure = {"Jour": 1.15, "Soir": 1.5, "Nuit": 1.6}[heure]
-	env.ambient_light_energy = h.ambiant; env.ambient_light_sky_contribution = 1.0
-	env.fog_enabled = true; env.fog_light_color = h.brume; env.fog_light_energy = 1.0 if heure != "Nuit" else 0.5; env.fog_density = 0.00055; env.fog_aerial_perspective = 0.55; env.fog_sun_scatter = 0.18; env.fog_sky_affect = 0.0
+	var rd := RenderingServer.get_current_rendering_method(); var plein := rd == "forward_plus"
+	soleil.light_angular_distance = 0.5 if beau == 2 else 0.0
+	env.ambient_light_sky_contribution = 1.0; env.fog_enabled = true; env.fog_aerial_perspective = 0.55; env.fog_sun_scatter = 0.18; env.fog_sky_affect = 0.0
 	env.glow_intensity = 0.5; env.glow_bloom = 0.03; env.glow_hdr_threshold = 1.15; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT if plein and false else Environment.GLOW_BLEND_MODE_SCREEN
 	env.ssao_enabled = plein and beau > 0; env.ssao_radius = 1.6; env.ssao_intensity = 2.2; env.ssil_enabled = plein and beau == 2; env.ssil_intensity = 0.8
 	env.ssr_enabled = plein and beau > 0; env.ssr_max_steps = 48 if beau < 2 else 96; env.ssr_fade_in = 0.1; env.ssr_fade_out = 1.6
 	env.sdfgi_enabled = plein and beau == 2; env.sdfgi_cascades = 4; env.sdfgi_min_cell_size = 0.3; env.sdfgi_use_occlusion = true; env.sdfgi_energy = 0.9
-	env.volumetric_fog_enabled = plein and beau > 0; env.volumetric_fog_density = 0.0045 if heure == "Soir" else 0.0022; env.volumetric_fog_albedo = h.brume.lightened(0.4); env.volumetric_fog_length = 180; env.volumetric_fog_anisotropy = 0.7; env.volumetric_fog_ambient_inject = 0.15; env.volumetric_fog_sky_affect = 0.25
+	env.volumetric_fog_enabled = plein and beau > 0; env.volumetric_fog_density = 0.0045 if heure == "Soir" else 0.0022; env.volumetric_fog_length = 180; env.volumetric_fog_anisotropy = 0.7; env.volumetric_fog_ambient_inject = 0.15; env.volumetric_fog_sky_affect = 0.25
 	if rd == "gl_compatibility": # vieux téléphones : lumière ambiante simple, sans sonde de reflets
-		sonde.visible = false; env.sky.process_mode = Sky.PROCESS_MODE_QUALITY; env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = h.haut.lerp(h.bas, 0.82).lerp(Color("#e6d3bd"), 0.25 if heure == "Jour" else 0.0); env.ambient_light_energy = [0.86, 0.68, 2.7][HEURES.keys().find(heure)]
-	Matieres.nuit(h.nuit); quartier.nuit(h.nuit); Matieres.shader("sol").set_shader_parameter("nuit", h.nuit)
-	Matieres.shader("bati").set_shader_parameter("ciel_haut", h.haut.lightened(0.15)); Matieres.shader("bati").set_shader_parameter("ciel_bas", h.bas); ciel.set_shader_parameter("couvert", 0.52)
-	voiture.phares(heure != "Jour")
-	for l in _lampes: l.visible = heure != "Jour"
+		sonde.visible = false; env.sky.process_mode = Sky.PROCESS_MODE_QUALITY; env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	eclairer()
 	sonde.enable_shadows = beau == 2; sonde.update_mode = ReflectionProbe.UPDATE_ALWAYS if beau == 2 else ReflectionProbe.UPDATE_ONCE
 	sauver()
+
+## Lumière du moment : heure et nuages. Ne touche à rien de lourd, pour suivre la journée en roulant.
+var nuit := 0.0
+var horloge := 7.5
+var meteo := Meteo.new()
+var ambiance := Ambiance.new()
+var missions := Missions.new()
+var casse := true # la carrosserie s'abîme
+var _soleil_t := 0.0
+func _moment() -> Dictionary:
+	if heure != "Cycle": return HEURES[heure].duplicate()
+	var i := 0
+	while MOMENTS[i + 1][0] <= horloge: i += 1
+	var a: Dictionary = HEURES[MOMENTS[i][1]]; var b: Dictionary = HEURES[MOMENTS[i + 1][1]]; var u := smoothstep(MOMENTS[i][0], MOMENTS[i + 1][0], horloge); var h := {}
+	for k: String in a: h[k] = lerp(a[k], b[k], u)
+	var an := (horloge - 6.0) / 12.0 * PI; var s := sin(an)
+	if s > 0: var v := Vector3(cos(an), s * 0.95, 0.32).normalized(); h.soleil = Vector3(-rad_to_deg(asin(v.y)), rad_to_deg(atan2(v.x, v.z)), 0); h.force = maxf(h.force, 0.6) * smoothstep(0.0, 0.32, s)
+	else: h.soleil = HEURES.Nuit.soleil; h.force = 0.10 * smoothstep(0.0, 0.12, -s); h.couleur = HEURES.Nuit.couleur # la lune
+	return h
+func eclairer() -> void:
+	var h := _moment(); var g := meteo.ciel; var gris := Color("#76828e").darkened(h.nuit * 0.74); nuit = h.nuit
+	h.haut = h.haut.lerp(gris, 0.85 * g); h.bas = h.bas.lerp(gris.lightened(0.35 * (1.0 - h.nuit)), 0.8 * g); h.halo = h.halo.lerp(gris, 0.8 * g); h.brume = h.brume.lerp(gris.lightened(0.25 * (1.0 - h.nuit)), 0.8 * g); h.force *= 1.0 - 0.74 * g; h.couleur = h.couleur.lerp(Color("#dfe6ee"), 0.7 * g)
+	soleil.rotation_degrees = h.soleil; soleil.light_energy = h.force; soleil.light_color = h.couleur
+	for k in ["haut", "bas", "halo"]: ciel.set_shader_parameter(k, h[k])
+	ciel.set_shader_parameter("energie", h.ciel); ciel.set_shader_parameter("etoiles", h.etoiles * (1.0 - g)); ciel.set_shader_parameter("couvert", lerpf(0.52, 0.86, g)); ciel.set_shader_parameter("gris", g)
+	env.tonemap_exposure = h.expo; env.fog_light_color = h.brume; env.fog_light_energy = lerpf(1.0, 0.5, smoothstep(0.55, 1.0, h.nuit)); env.fog_density = 0.00055 + 0.0022 * g; env.volumetric_fog_albedo = h.brume.lightened(0.4)
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility": env.ambient_light_color = h.haut.lerp(h.bas, 0.82).lerp(Color("#e6d3bd"), 0.25 * (1.0 - smoothstep(0.0, 0.3, h.nuit)) * (1.0 - g)); env.ambient_light_energy = h.douce * (1.0 + (0.12 + 1.1 * h.nuit) * g)
+	else: env.ambient_light_energy = h.ambiant
+	Matieres.nuit(h.nuit); quartier.nuit(h.nuit); Matieres.shader("sol").set_shader_parameter("nuit", h.nuit); Matieres.shader("bati").set_shader_parameter("ciel_haut", h.haut.lightened(0.15)); Matieres.shader("bati").set_shader_parameter("ciel_bas", h.bas)
+	voiture.phares(h.nuit > 0.2 or g > 0.6)
+	for l in _lampes: l.visible = h.nuit > 0.2
 
 ## Tout ce qui pèse sur la fluidité, d'un seul coup.
 func reglage() -> void:
@@ -144,7 +175,7 @@ var _calme := 0.0
 func _niveau(n: int) -> void: _calme = 0.0; niveau = n; _pause = 1.2; appliquer()
 
 func sauver() -> void:
-	var f := ConfigFile.new(); f.set_value("image", "mode", qualite); f.set_value("image", "niveau06", niveau); f.set_value("image", "definition", definition); f.set_value("image", "compteur", compteur); f.set_value("image", "heure", heure); f.set_value("jeu", "conduite", conduite); f.set_value("jeu", "fleches", fleches); f.set_value("jeu", "son", son); f.set_value("jeu", "gaz_auto", gaz_auto); f.set_value("jeu", "grands", grands); f.set_value("carte", "favoris", favoris); f.set_value("voiture", "cle", _cle); f.set_value("voiture", "couleur", _couleur); f.save(REGLAGES)
+	var f := ConfigFile.new(); f.set_value("image", "mode", qualite); f.set_value("image", "niveau06", niveau); f.set_value("image", "definition", definition); f.set_value("image", "compteur", compteur); f.set_value("image", "heure", heure); f.set_value("jeu", "conduite", conduite); f.set_value("jeu", "fleches", fleches); f.set_value("jeu", "son", son); f.set_value("jeu", "gaz_auto", gaz_auto); f.set_value("jeu", "grands", grands); f.set_value("carte", "favoris", favoris); f.set_value("jeu", "meteo", meteo.mode); f.set_value("jeu", "radio", ambiance.station); f.set_value("jeu", "argent", missions.argent); f.set_value("jeu", "courses", missions.faites); f.set_value("jeu", "casse", casse); f.set_value("voiture", "cle", _cle); f.set_value("voiture", "couleur", _couleur); f.save(REGLAGES)
 
 func choisir(cle: String, couleur := "") -> void: _cle = cle; _couleur = couleur; voiture.changer(cle, couleur); hud.marquer(); sauver(); _telecharger(cle)
 func voisine(pas: int) -> void:
@@ -173,6 +204,9 @@ func _ambiance() -> void:
 	var a := AudioStreamPlayer.new(); var w: AudioStreamWAV = load("res://sons/ville.wav").duplicate(); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_end = int(w.get_length() * w.mix_rate); a.stream = w; a.volume_db = -20; add_child(a); a.play()
 
 func _process(_dt: float) -> void:
+	meteo.suivre(_dt); ambiance.suivre(_dt); missions.suivre(_dt)
+	if heure == "Cycle":
+		horloge = fmod(horloge + _dt * 24.0 / JOURNEE, 24.0); _soleil_t -= _dt; if _soleil_t <= 0: _soleil_t = 1.0; eclairer()
 	_suivre_trajet(_dt); var p := voiture.global_position; quartier.suivre(p); quartier.regarder(camera); Matieres.shader("brins").set_shader_parameter("voiture", voiture.global_position); _surveiller(); var but := (p / 12.0).round() * 12.0 if niveau < 6 else p
 	but.y = 0
 	if sonde.position.distance_to(but) > 0.01: sonde.position = but
@@ -207,6 +241,12 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_K: klaxonner()
 			KEY_B: changer_son()
 			KEY_F: changer_compteur()
+			KEY_O: changer_radio()
+			KEY_J: hud.ouvrir_missions(not hud.missions_ouvertes())
+			KEY_L: changer_meteo()
+			KEY_Q: voiture.clignoter(-1)
+			KEY_E: voiture.clignoter(1)
+			KEY_H: voiture.clignoter(2)
 			KEY_TAB, KEY_P: hud.carte.ouvrir()
 			KEY_V: hud.ouvrir_choix(not hud.choix_ouvert())
 			KEY_PAGEDOWN: voisine(1)
@@ -236,7 +276,7 @@ func _suivre_trajet(dt: float) -> void:
 	elif k > 0: trajet = trajet.slice(k)
 	reste = 0.0; for i in trajet.size() - 1: reste += trajet[i].distance_to(trajet[i + 1])
 	if reste < 25 or p.distance_to(but) < 45: but_nom = ""; trajet = PackedVector2Array()
-func aller(p: Vector2) -> void: but_nom = ""; trajet = PackedVector2Array(); voiture.placer(quartier.retour(Vector3(p.x, 0, p.y), -voiture.global_basis.z)); camera._pret = false; camera.recentrer(); quartier.suivre(voiture.global_position, true); vie.degager(Vector2(voiture.global_position.x, voiture.global_position.z)); hud._rue_t = 0
+func aller(p: Vector2) -> void: missions.arreter(); but_nom = ""; trajet = PackedVector2Array(); voiture.placer(quartier.retour(Vector3(p.x, 0, p.y), -voiture.global_basis.z)); camera._pret = false; camera.recentrer(); quartier.suivre(voiture.global_position, true); vie.degager(Vector2(voiture.global_position.x, voiture.global_position.z)); hud._rue_t = 0
 func remettre() -> void: voiture.placer(quartier.retour(voiture.global_position, -voiture.global_basis.z)); camera._pret = false; camera.recentrer(); quartier.suivre(voiture.global_position, true)
 func changer_conduite() -> void: var k := Voiture.CONDUITES.keys(); conduite = k[(k.find(conduite) + 1) % k.size()]; voiture.regler(conduite); sauver()
 var gaz_auto := false # au doigt : la voiture accélère seule
@@ -246,7 +286,15 @@ func changer_gaz() -> void: gaz_auto = not gaz_auto; sauver()
 func changer_touches() -> void: grands = not grands; sauver()
 func changer_direction() -> void: fleches = not fleches; sauver()
 func changer_son() -> void: son = not son; AudioServer.set_bus_mute(0, not son); sauver()
-func changer_heure() -> void: var k := HEURES.keys(); heure = k[(k.find(heure) + 1) % k.size()]; appliquer()
+func changer_heure() -> void: var k := HEURES.keys() + ["Cycle"]; heure = k[(k.find(heure) + 1) % k.size()]; appliquer()
+func changer_meteo() -> void: meteo.changer(); hud.annoncer("Météo : " + meteo.mode); sauver()
+func changer_radio() -> void: ambiance.regler(ambiance.station + 1); hud.annoncer("Radio : " + ambiance.nom()); sauver()
+func changer_casse() -> void:
+	casse = not casse; voiture.casse = casse; if not casse: voiture.reparer()
+	sauver()
+func reparer() -> void: # 500 F au garage, offert quand la caisse est vide
+	if voiture.degats < 0.02: return
+	var p := mini(500, missions.argent); missions.argent -= p; voiture.reparer(); sauver(); hud.annoncer("Voiture réparée" + (" · " + Missions.prix(p) if p else ""))
 func changer_qualite() -> void:
 	qualite = (qualite + 1) % 4; _reprendre(); if qualite == 0: niveau = 1 if doigts() else 4
 	appliquer()

@@ -120,6 +120,26 @@ func _go() -> void:
 				var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.use_custom_data = true; mm.mesh = co[m][int(a[6])]; mm.instance_count = 1; var ps: Array = [[Corps.anim.marche[0] + 3], [Corps.anim.repos[0]], [Corps.anim.marche[0] + 8], [Corps.anim.repos[0] + 4], [Corps.anim.course[0] + 4], [Corps.anim.fache[0]], [Corps.anim.repos[0]]]
 				var l: float = ps[i][0] if a.size() < 8 else float(a[7]); mm.set_instance_transform(0, Transform3D(Basis(Vector3.UP, v.rotation.y + (PI + 0.35 if a.size() < 9 else deg_to_rad(float(a[8])))), o + dr * (i - 3) * 0.85 + av * 1.0)); mm.set_instance_color(0, Color.WHITE); mm.set_instance_custom_data(0, Color(l, l, 0.13 + i * 0.137, 2.0 + i)); var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; jeu.add_child(mi); i += 1
 			jeu.camera.set_process(false); jeu.camera.fov = 34; jeu.camera.global_position = o - av * 4.6 + Vector3.UP * 1.35; jeu.camera.look_at(o + av * 1.0 + Vector3.UP * 0.92); await attendre(8); await photo(a[5])
+		"tetes": # tetes <nom> : gros plan sur trois visages
+			var cp := Corps.tous(); var k := 0; jeu.vie.nombre(0, 0); var o := v.global_position; v.visible = false
+			for m: String in ["homme", "femme", "tresses"]:
+				var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.use_custom_data = true; mm.mesh = cp[m][0]; mm.instance_count = 1; var h: float = cp[m][2]
+				mm.set_instance_transform(0, Transform3D(Basis(Vector3.UP, -0.35 + k * 0.45), o + Vector3((k - 1) * 0.55, 1.7 - h, 0))); mm.set_instance_color(0, Color.WHITE); var l: float = Corps.anim.repos[0]; mm.set_instance_custom_data(0, Color(l, l, 0.13 + k * 0.237, 4.0 + k)); var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; jeu.add_child(mi); k += 1
+			jeu.camera.set_process(false); jeu.camera.fov = 24; jeu.camera.global_position = o + Vector3(0, 1.6, -2.4); jeu.camera.look_at(o + Vector3(0, 1.5, 0)); await attendre(8); await photo(a[5])
+		"temps": # temps <nom> <x,z> <cap> <pluie 0..1> [heure du cycle] [mode de vue] : météo et heure
+			var c := a[6].split_floats(","); v.placer(jeu.quartier.retour(Vector3(c[0], 0, c[1]), Vector3(-sin(deg_to_rad(float(a[7]))), 0, -cos(deg_to_rad(float(a[7]))))));
+			if a.size() > 9: jeu.heure = "Cycle"; jeu.horloge = float(a[9])
+			if a.size() > 10: jeu.camera.mode = int(a[10]); v.voir_dedans(jeu.camera.mode == 3)
+			jeu.meteo.mode = "Pluie" if float(a[8]) > 0 else "Beau temps"; jeu.meteo.fixer(float(a[8])); jeu.camera._pret = false; await attendre(26); await photo(a[5])
+		"abime": # abime <nom> <voiture> : la carrosserie après des chocs, clignotants allumés
+			jeu.choisir(a[6]); await attendre(3); for q: Vector3 in [Vector3(-0.8, 0.7, -2.2), Vector3(0.95, 0.8, -1.2), Vector3(0.9, 0.75, 1.1)]: v.touche(20.0, v.to_global(q))
+			v.clignoter(2); jeu.camera._zoom = 0.72; jeu.camera.tourner(Vector2(float(a[7]), -0.02)); jeu.camera.tenu = true; await attendre(20); v._cligno_t = 0.05; await attendre(2); await photo(a[5])
+		"mission": # mission <nom> <étape 0..2> : panneau, rendez-vous, course
+			await attendre(6); jeu.missions.argent = 12450; jeu.missions.faites = 7; if a[6] == "0": v.degats = 0.3; jeu.hud.ouvrir_missions(true)
+			else:
+				jeu.missions.proposer(); var o: Dictionary = jeu.missions.offres[0]; jeu.missions.accepter(o); var bz: Vector3 = jeu.missions._balise.position; v.placer(jeu.quartier.retour(Vector3(bz.x, 0, bz.z), Vector3.FORWARD)); v.global_position += v.global_basis.z * (16.0 if a[6] == "1" else 0.0); jeu.camera._pret = false
+				if a[6] == "2": await attendre(50)
+			await attendre(30); await photo(a[5])
 		"percute": # percute <nom> <vitesse> <images après> : un passant devant la voiture
 			var vie: Vie = jeu.vie; vie.nombre(0, 4); await attendre(6); jeu.set_physics_process(false); var av := -v.global_basis.z; var g: Vie.Passant = vie._gens[0]; var o := v.global_position + av * 9.0; g.ancre = true; g.etat = 0; g.pos = Vector2(o.x, o.z); g.ecart = Vector2.ZERO; g.alerte = 0; v.velocity = av * float(a[6]); v.gaz = 0.6
 			var k := 0; while g.etat == 0 and k < 120: g.pos = Vector2(o.x, o.z); g.ecart = Vector2.ZERO; await get_tree().physics_frame; k += 1
@@ -171,7 +191,7 @@ func _entrees() -> void:
 	ok.append(["doigts relâchés", v.gaz == 0 and v.volant == 0]); var n := v.nitro; _doigt(2, f.call("nitro"), true); for i in 30: await tick
 	ok.append(["nitro", v.nitro < n and v.gaz == 1.0]); _doigt(2, f.call("nitro"), false); _doigt(3, f.call("frein"), true); for i in 5: await tick
 	ok.append(["frein", v.frein]); _doigt(3, f.call("frein"), false); _doigt(4, f.call("main"), true); for i in 5: await tick
-	ok.append(["drift", v.frein_main]); _doigt(4, f.call("main"), false); var m: int = jeu.camera.mode; _doigt(5, f.call("vue"), true); _doigt(5, f.call("vue"), false); ok.append(["vue", jeu.camera.mode == (m + 1) % 3])
+	ok.append(["drift", v.frein_main]); _doigt(4, f.call("main"), false); var m: int = jeu.camera.mode; _doigt(5, f.call("vue"), true); _doigt(5, f.call("vue"), false); ok.append(["vue", jeu.camera.mode == (m + 1) % 4])
 	_doigt(6, f.call("retour"), true); _doigt(6, f.call("retour"), false); for i in 3: await tick
 	ok.append(["remise en route", v.vitesse_kmh() < 5 and v.sur_route]); _doigt(7, f.call("pause"), true); _doigt(7, f.call("pause"), false); ok.append(["pause", get_tree().paused])
 	for q in 4: jeu.changer_qualite(); await attendre(2)
@@ -198,6 +218,27 @@ func _entrees() -> void:
 	var pts: int = h.carte._groupes.size(); h.carte._zoom = 0.01; h.carte._cadrer(); h.carte.queue_redraw(); await attendre(3); ok.append(["points filtrés : %d repères au départ, %d de loin, sur %d lieux" % [pts, h.carte._groupes.size(), jeu.quartier.lieux.size()], pts < 60 and h.carte._groupes.size() < 90])
 	_touche(KEY_M, true); _touche(KEY_M, false); await attendre(2); ok.append(["M ferme la carte", not h.carte.visible and not get_viewport().disable_3d and not get_tree().paused])
 	for i in 5: jeu.changer_definition(); await attendre(1); print("définition ", jeu.nom_definition(), " : ", jeu.nom_image())
+	# nouveautés 0.8 : course complète, clignotants, vue au volant, dégâts, pluie, cycle du jour, radio
+	h.tactile = false; var mi: Missions = jeu.missions; mi.argent = 0; mi.faites = 0; var pm: Vector2 = h._boutons().mission[0]; _clic(MOUSE_BUTTON_LEFT, pm, true); _clic(MOUSE_BUTTON_LEFT, pm, false); await attendre(3); ok.append(["le bouton ouvre les courses", h.missions_ouvertes() and mi.offres.size() == 3])
+	(h._bureau_v.get_child(1) as Button).pressed.emit(); await attendre(2); ok.append(["course acceptée, itinéraire tracé", mi.etape == 1 and jeu.trajet.size() > 1 and not h.missions_ouvertes() and mi._corps.visible])
+	for et in [1, 2]:
+		var bp := mi._balise.position; v.placer(Transform3D(v.global_basis, Vector3(bp.x, 0.05, bp.z))); for i in 60: await tick
+		ok.append(["étape %d : arrêt dans la lumière" % et, mi.etape == (2 if et == 1 else 0) and v.sur_route])
+	ok.append(["payé : " + Missions.prix(mi.argent), mi.argent > 300 and mi.faites == 1 and jeu.but_nom == "" and not mi._balise.visible]); mi.proposer(); mi.accepter(mi.offres[1]); jeu.aller(Vector2(-300, -300)); ok.append(["« Y aller » annule la course", mi.etape == 0])
+	_touche(KEY_Q, true); _touche(KEY_Q, false); await attendre(4); ok.append(["clignotant gauche", v.feux_oranges == -1 and v.allume]); _touche(KEY_H, true); _touche(KEY_H, false); await attendre(4); ok.append(["feux de détresse", v.feux_oranges == 2]); _touche(KEY_H, true); _touche(KEY_H, false)
+	while jeu.camera.mode != 3: jeu.camera.suivante()
+	await attendre(4); ok.append(["vue au volant", v.dedans and v._direction != null and jeu.camera.global_position.distance_to(v.global_position) < 2.0]); jeu.choisir("s05"); await attendre(3); ok.append(["changer de voiture au volant", v._direction != null and v._caisse.get_child_count() == 4]); jeu.camera.suivante(); await attendre(3); ok.append(["retour derrière", not v.dedans and v._direction == null and v._caisse.get_child_count() == 3])
+	jeu.casse = true; v.casse = true; for i in 9: v.touche(18.0, v.to_global(Vector3(0.9, 0.7, -2.2 + i * 0.6)))
+	ok.append(["carrosserie abîmée", v.degats > 0.5 and v._bosses.size() == 6]); mi.argent = 900; jeu.reparer(); ok.append(["réparée pour 500 F", v.degats == 0.0 and mi.argent == 400]); mi.argent = 0; mi.faites = 0
+	var mt: Meteo = jeu.meteo; mt.fixer(0.0); mt.mode = "Pluie"; for i in 1500: mt.suivre(1.0 / 30.0)
+	ok.append(["la pluie arrive, le sol se mouille", mt.pluie == 1.0 and v.mouille == 1.0 and mt._gouttes.visible]); mt.mode = "Beau temps"; for i in 3600: mt.suivre(1.0 / 30.0)
+	ok.append(["le beau temps revient", mt.pluie == 0.0 and mt.mouille == 0.0 and not mt._gouttes.visible]); mt.mode = "Averses"; jeu.heure = "Cycle"; var saut := 0.0; var fo := -1.0; var midi := 0.0
+	for i in 1440:
+		jeu.horloge = i / 60.0; jeu.eclairer(); if fo >= 0: saut = maxf(saut, absf(jeu.soleil.light_energy - fo))
+		fo = jeu.soleil.light_energy; midi = fo if i == 720 else midi
+	ok.append(["un jour entier sans saut de lumière (%.3f par minute)" % saut, saut < 0.08 and midi > 1.4]); jeu.heure = "Jour"; jeu.appliquer()
+	for i in 4: _touche(KEY_O, true); _touche(KEY_O, false); await attendre(1)
+	ok.append(["quatre stations de radio", jeu.ambiance.station == 0]); jeu.sauver()
 	print("fenêtre ", get_window().size, " affichage ", h.size)
 	for x in ok: print("ok  " if x[1] else "RATÉ ", x[0])
 func _voitures() -> void:

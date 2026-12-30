@@ -6,7 +6,7 @@ render_mode cull_disabled;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform sampler2D murs : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D affiches : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
-uniform float nuit = 0.0; uniform vec3 ciel_haut : source_color = vec3(0.30, 0.52, 0.78); uniform vec3 ciel_bas : source_color = vec3(0.76, 0.84, 0.90); uniform float feux = 0.0;
+uniform float nuit = 0.0; uniform vec3 ciel_haut : source_color = vec3(0.30, 0.52, 0.78); uniform vec3 ciel_bas : source_color = vec3(0.76, 0.84, 0.90); uniform float feux = 0.0; uniform float mouille = 0.0;
 varying vec3 loc; varying vec3 monde; varying vec3 nl; varying flat float id; varying flat vec4 tt;
 void vertex() { loc = VERTEX; nl = NORMAL; id = floor(UV2.x * 32.0); tt = INSTANCE_CUSTOM; monde = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 float joint(vec2 q, vec2 t, float e, float px) { vec2 f = abs(fract(q / t) - 0.5) * t; return max(smoothstep(t.x * 0.5 - e, t.x * 0.5 - e * 0.4, f.x), smoothstep(t.y * 0.5 - e, t.y * 0.5 - e * 0.4, f.y)) * (1.0 - smoothstep(0.15, 0.6, px / min(t.x, t.y))); }
@@ -39,6 +39,7 @@ void fragment() {
 	else if (m == 22) { c *= 0.55 + 0.9 * bruit(grain, vec2(q.x * 26.0, q.y * 7.0)); ru = 0.95; sp = 0.15; }
 	else { c *= 0.88 + 0.24 * g2; ru = 0.72; }
 	if (enduit) { if (abs(n.y) < 0.5) { float cl = bruit(grain, vec2(q.x * 4.0, loc.y * 0.35)); c *= 1.0 - 0.20 * smoothstep(0.55, 0.85, cl) * smoothstep(0.3, 2.5, loc.y); c = mix(c, lin(vec3(0.60, 0.42, 0.29)), (1.0 - smoothstep(0.05, 1.1, loc.y + 0.9 * g2 - 0.4)) * 0.5); } }
+	if (mouille > 0.0 && m != 17 && m != 20 && m != 21) { c *= 1.0 - 0.24 * mouille * step(0.3, ru); ru = mix(ru, ru * 0.55, mouille); }
 	if (!FRONT_FACING) { NORMAL = -NORMAL; }
 	if (dot(w, w) > 0.0 && pres > 0.0) { vec3 a = abs(n.y) > 0.6 ? vec3(1.0, 0.0, 0.0) : normalize(cross(vec3(0.0, 1.0, 0.0), n)), b = cross(n, a); NORMAL = normalize(NORMAL + (VIEW_MATRIX * MODEL_MATRIX * vec4(a * w.x + b * w.y, 0.0)).xyz * pres); }
 	ALBEDO = c; ROUGHNESS = ru; METALLIC = me; SPECULAR = sp; EMISSION = em;
