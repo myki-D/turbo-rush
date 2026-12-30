@@ -59,7 +59,7 @@ const moteur=new Engine($GODOT_CONFIG),rate=e=>{console.error(e);mot.textContent
 const manque=Engine.getMissingFeatures({threads:false});
 if(manque.length)rate(manque.join(', '));
 else moteur.startGame({onProgress:(a,t)=>{const s=t||Object.values(TAILLES).reduce((x,y)=>x+y,0);if(s)barre.style.width=Math.min(100,a/s*100)+'%';if(a>=s)mot.textContent='Construction de la ville…'}})
-  .then(()=>{mot.textContent='Balade libre, quinze véhicules, une ville.';$('barre').remove();go.hidden=false;go.focus()},rate);
+  .then(()=>{mot.textContent='Balade libre, vingt et un véhicules, une ville.';$('barre').remove();go.hidden=false;go.focus()},rate);
 go.onclick=()=>{titre.classList.add('fini');toile.focus();
   if(matchMedia('(pointer:coarse)').matches){const p=document.documentElement.requestFullscreen?.();p?.then(()=>screen.orientation?.lock?.('landscape').catch(()=>{})).catch(()=>{})}};
 addEventListener('pointerdown',()=>titre.classList.contains('fini')&&toile.focus());

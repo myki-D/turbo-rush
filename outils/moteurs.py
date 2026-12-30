@@ -59,7 +59,24 @@ def bruits():
     n = int(SR * .62); t = np.arange(n) / SR; u = t / .62; ecrire("turbo", (bande(souffle(n), 1400, 5200) * (.55 + .45 * np.sin(2 * np.pi * 26 * t * (1 - .4 * u))) + .25 * np.sin(2 * np.pi * (2900 * t - 1700 * t * t))) * np.minimum(1, t / .012) * np.exp(-t * 6.5), .5) # soupape de décharge
     n = SR * 6; t = np.arange(n) / n; e = .45 + .35 * np.sin(2 * np.pi * t) + .20 * np.sin(2 * np.pi * 3 * t + 1); s = souffle(n); ecrire("brise", bande(s, 120, 520) * e + .25 * bande(s, 900, 2600) * e ** 3, .6) # rafales dans les feuilles
     n = int(SR * .2); t = np.arange(n) / SR; ecrire("pas", bande(souffle(n), 180, 1300) * (np.exp(-t * 60) + .5 * np.exp(-((t - .06) / .02) ** 2)), .5)
+# Berlines (six cylindres en ligne, rond), hypercars (douze cylindres qui hurle) et électrique (sifflement des moteurs) : tirage à part, les autres sons ne changent pas.
+SPORT = {
+    "berline": [dict(tr=1000, cyl=6, calage=[D, .02], echap=[(70, 26, 1.1), (150, 46, 1.), (310, 95, .30)], admission=[(460, 260, 1)], bruit=.06, dur=.0050, sat=1.25), dict(tr=3600, cyl=6, calage=[D, .015], echap=[(180, 60, 1.), (360, 95, 1.), (720, 200, .40), (1300, 380, .10)], admission=[(900, 480, 1)], bruit=.15, dur=.0026, sat=1.6, turbo=.03, coupe=3000)],
+    "hypercar": [dict(tr=1300, cyl=12, calage=[D, .05, -.02, .04], echap=[(130, 45, 1.2), (262, 80, 1.), (520, 160, .45)], admission=[(700, 380, 1)], bruit=.10, dur=.0026, sat=1.7), dict(tr=5400, cyl=12, calage=[D, .02], echap=[(270, 60, .55), (540, 130, 1.), (1080, 260, .85), (1900, 500, .35)], admission=[(1500, 800, 1)], bruit=.18, dur=.0011, sat=2.1, tours=96, coupe=4600)],
+}
+KLAXONS.update(berline=(415, 523, 1.), hypercar=(494, 622, 1.1), electrique=(587, 740, .8))
+def electrique(nom, base, aigu, vent): # ondes des moteurs et de l'onduleur, accordées pour boucler sur une seconde
+    n = SR; t = np.arange(n) / SR; x = np.zeros(n)
+    for r, a in ((1, 1.), (2, .55), (3, .32), (5.02, .16)): f = round(base * r); x += a * np.sin(2 * np.pi * f * t + .35 * np.sin(2 * np.pi * 4 * t) + r)
+    for r, a in ((1, 1.), (1.335, .7), (2.01, .35)): f = round(aigu * r); x += .30 * a * np.sin(2 * np.pi * f * t + .8 * np.sin(2 * np.pi * 3 * t))
+    b = bande(g.standard_normal(n), 300, 1600); ecrire(nom, bande(x + vent * b / b.std(), 40, 5200), .6)
+def sport():
+    global g
+    g = np.random.default_rng(21)
+    for k, (a, b) in SPORT.items(): moteur(f"moteur_{k}_bas", **a); moteur(f"moteur_{k}_haut", **b); klaxon(k, *KLAXONS[k])
+    electrique("moteur_electrique_bas", 96, 610, .10); electrique("moteur_electrique_haut", 212, 1370, .22); klaxon("electrique", *KLAXONS["electrique"])
+if __name__ == "__main__" and "sport" in os.sys.argv: sport(); raise SystemExit
 if __name__ == "__main__":
     for k, (a, b) in FAMILLES.items(): moteur(f"moteur_{k}_bas", **a); moteur(f"moteur_{k}_haut", **b); klaxon(k, *KLAXONS[k])
     voix("voix_h1", [("e", .16, 1.25, ""), ("o", .22, 1.05, "")], 128, rauque=.05); voix("voix_h2", [("o", .13, 1.1, "k"), ("a", .16, 1.35, "t"), ("e", .13, 1.2, "p"), ("a", .30, 1.0, "k")], 118, .97, .08); voix("voix_h3", [("a", .12, 1.2, "t"), ("u", .10, 1.15, ""), ("e", .18, 1.4, "s"), ("o", .12, 1.1, "k"), ("a", .26, .95, "p")], 108, .94, .10)
-    voix("voix_f1", [("e", .15, 1.3, ""), ("a", .26, 1.1, "")], 222, 1.14); voix("voix_f2", [("a", .12, 1.2, "t"), ("i", .11, 1.35, "k"), ("a", .14, 1.25, "p"), ("e", .28, 1.05, "")], 215, 1.15, .05); voix("voix_mal", [("u", .10, 1.0, ""), ("a", .16, .85, "")], 120, .96, .12); bruits()
+    voix("voix_f1", [("e", .15, 1.3, ""), ("a", .26, 1.1, "")], 222, 1.14); voix("voix_f2", [("a", .12, 1.2, "t"), ("i", .11, 1.35, "k"), ("a", .14, 1.25, "p"), ("e", .28, 1.05, "")], 215, 1.15, .05); voix("voix_mal", [("u", .10, 1.0, ""), ("a", .16, .85, "")], 120, .96, .12); bruits(); sport()

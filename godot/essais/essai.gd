@@ -66,7 +66,8 @@ func _go() -> void:
 				for i in Jantes.STYLES.size(): jeu.chausser(i, (i + 1) % 8); await attendre(1); bien = bien and v._jantes.has("corps") and v._jantes.has("flou") and v._jantes.has("rotor") == (i == 6) and v._jantes.corps.multimesh.instance_count == (6 if cle == "camion" else 4)
 				ok.append(["%s : toutes les jantes" % cle, bien and v._roues.size() == 4])
 			jeu.choisir("moto"); jeu.chausser(3); await attendre(2); ok.append(["moto : ses roues à elle", v._jantes.is_empty() and v._roues.size() == 4])
-			jeu.choisir("t2"); jeu.chausser(6, 4); jeu.set_physics_process(false); v.placer(jeu.quartier.retour(Vector3(60, 0, 150), Vector3(0, 0, -1))); await attendre(20); ok.append(["à l'arrêt : pas de flou", not v._jantes.flou.visible])
+			jeu.choisir("t2"); jeu.chausser(6, 4); jeu.set_physics_process(false); v.placer(jeu.quartier.retour(Vector3(60, 0, 150), Vector3(0, 0, -1))); await attendre(20); for i in 120: if v._apprete: await get_tree().physics_frame
+			await attendre(2); ok.append(["à l'arrêt : pas de flou", not v._jantes.flou.visible])
 			var o: Transform3D = v._jantes.corps.multimesh.get_instance_transform(0); var g: Transform3D = v._jantes.disque.multimesh.get_instance_transform(0)
 			v.gaz = 1.0; await attendre(200); ok.append(["lancée à %d km/h : flou" % (v.velocity.length() * 3.6), v._jantes.flou.visible and v._jantes.flou_rotor.visible]); ok.append(["la jante tourne, pas le disque", not o.basis.is_equal_approx(v._jantes.corps.multimesh.get_instance_transform(0).basis) and g.basis.get_rotation_quaternion().angle_to(v._jantes.disque.multimesh.get_instance_transform(0).basis.get_rotation_quaternion()) < 0.3])
 			ok.append(["le spinner suit la roue", signf(v._tour_rotor) == signf(v._tour) and absf(v._tour_rotor) > 10]); v.gaz = 0.0; v.frein = true; var chaud := 0.0
@@ -84,6 +85,8 @@ func _go() -> void:
 		"suivi": # suivi <nom> <x,z> <cap en degrés> [voiture] : la vue du joueur
 			var c := a[6].split_floats(","); v.placer(jeu.quartier.retour(Vector3(c[0], 0, c[1]), Vector3(-sin(deg_to_rad(float(a[7]))), 0, -cos(deg_to_rad(float(a[7])))))); if a.size() > 8: jeu.choisir(a[8])
 			jeu.camera._pret = false; await attendre(26); await photo(a[5])
+		"tour": # tour <nom> <x,z> <cap> <voiture> <mode> <lacet> <pente> : n'importe quelle voiture, de l'extérieur (0) ou au volant (3)
+			var c := a[6].split_floats(","); v.placer(jeu.quartier.retour(Vector3(c[0], 0, c[1]), Vector3(-sin(deg_to_rad(float(a[7]))), 0, -cos(deg_to_rad(float(a[7])))))); jeu.quartier.suivre(v.global_position, true); jeu.choisir(a[8]); jeu.camera.mode = int(a[9]); v.voir_dedans(jeu.camera.mode == 3); jeu.camera._pret = false; await attendre(20); jeu.camera.tenu = true; jeu.camera.tourner(Vector2(deg_to_rad(float(a[10])), deg_to_rad(float(a[11])))); await attendre(4); await photo(a[5])
 		"vie": await _vie()
 		"neuf":
 			var ok := []; await _neuf(ok, jeu.hud, v)
@@ -343,7 +346,7 @@ func _neuf(ok: Array, h: Hud, v: Voiture) -> void:
 	for f: Dictionary in Voiture.fiches():
 		v.changer(f.cle); sons[v.genre] = [v._son.moteur.stream, v._son.klaxon.stream]; if not vm.has(f.genre): vm[f.genre] = [INF, 0.0]
 		vm[f.genre][0] = minf(vm[f.genre][0], v.vmax_base); vm[f.genre][1] = maxf(vm[f.genre][1], v.vmax_base)
-	ok.append(["4x4 > crossover > SUV > pick-up", vm["4x4"][0] > vm.crossover[1] and vm.crossover[0] > vm.suv[1] and vm.suv[0] > vm.pickup[1]]); var uniques := {}; for g: String in sons: uniques[sons[g][0]] = 1; uniques[sons[g][1]] = 1
+	ok.append(["hypercars > 4x4 > berlines > crossovers", minf(vm.hypercar[0], vm.electrique[0]) > vm["4x4"][1] and vm["4x4"][0] > vm.berline[1] and vm.berline[0] > vm.crossover[1]]); ok.append(["4x4 > crossover > SUV > pick-up", vm["4x4"][0] > vm.crossover[1] and vm.crossover[0] > vm.suv[1] and vm.suv[0] > vm.pickup[1]]); var uniques := {}; for g: String in sons: uniques[sons[g][0]] = 1; uniques[sons[g][1]] = 1
 	ok.append(["un moteur et un klaxon par famille (%d)" % sons.size(), uniques.size() == sons.size() * 2]); var maxi := 0.0
 	for c: String in ["taxi", "moto", "bus", "camion"]:
 		for k: String in Voiture.CONDUITES: v.changer(c); v.regler(k); maxi = maxf(maxi, v.vmax_base * 3.6)

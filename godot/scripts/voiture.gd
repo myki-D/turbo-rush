@@ -18,6 +18,9 @@ const MOTEURS := {
 	"4x4": {bas = 1100.0, haut = 3300.0, mini = 850.0, maxi = 5400.0, turbo = -19.0, gain = 0.0},
 	"suv": {bas = 1100.0, haut = 3300.0, mini = 800.0, maxi = 4900.0, turbo = -60.0, gain = -2.5},
 	"crossover": {bas = 1150.0, haut = 3800.0, mini = 900.0, maxi = 6300.0, turbo = -17.0, gain = -1.0},
+	"berline": {bas = 1000.0, haut = 3600.0, mini = 800.0, maxi = 6600.0, turbo = -22.0, gain = -2.0},
+	"hypercar": {bas = 1300.0, haut = 5400.0, mini = 1100.0, maxi = 8800.0, turbo = -60.0, gain = 0.5},
+	"electrique": {bas = 1000.0, haut = 3000.0, mini = 500.0, maxi = 7200.0, turbo = -60.0, gain = -4.0},
 	"pickup": {bas = 900.0, haut = 2700.0, mini = 750.0, maxi = 4000.0, turbo = -20.0, gain = 0.0},
 	"camion": {bas = 650.0, haut = 1900.0, mini = 600.0, maxi = 2500.0, turbo = -15.0, gain = 1.0},
 	"taxi": {bas = 950.0, haut = 3100.0, mini = 850.0, maxi = 4600.0, turbo = -60.0, gain = -1.0},
@@ -269,7 +272,8 @@ func _habitacle() -> void:
 	piece.call(bloc.call(Vector3(1.36, 0.16, 0.34)), noir, Vector3(0, 1.10, -1.02), Vector3(0.12, 0, 0)); piece.call(bloc.call(Vector3(0.42, 0.17, 0.02)), Color("#27506b"), Vector3(0.02, 1.23, -0.88), Vector3(-0.2, 0, 0)); piece.call(bloc.call(Vector3(0.30, 0.12, 0.02)), Color("#2d5a74"), Vector3(-0.38, 1.21, -0.90), Vector3(-0.2, 0, 0))
 	for x: float in [-0.38, 0.38]: # dossier, coussin, appuie-tête
 		piece.call(bloc.call(Vector3(0.50, 0.62, 0.13)), cuir, Vector3(x, 1.10, -0.22), Vector3(-0.2, 0, 0)); piece.call(bloc.call(Vector3(0.27, 0.17, 0.10)), cuir.lightened(0.08), Vector3(x, 1.50, -0.14), Vector3(-0.2, 0, 0))
-	piece.call(bloc.call(Vector3(1.24, 0.5, 0.13)), cuir, Vector3(0, 1.10, 1.98), Vector3(-0.25, 0, 0))
+	var bas: Array = fiche.get("vue", []) # berlines : banquette plus avancée ; hypercars : deux places
+	if bas.is_empty() or bas[4] > 0.9: piece.call(bloc.call(Vector3(1.24, 0.5, 0.13)), cuir, Vector3(0, 1.10, 1.98 if bas.is_empty() else 1.05), Vector3(-0.25, 0, 0))
 	var tore := TorusMesh.new(); tore.inner_radius = 0.155; tore.outer_radius = 0.185; tore.rings = 20; tore.ring_segments = 6
 	if dedans: _poste(l, h, noir, gris, cuir, piece, bloc); _finir(st); return
 	piece.call(tore, noir, Vector3(-0.38, 1.13, -0.74), Vector3(1.15, 0, 0)); piece.call(bloc.call(Vector3(0.30, 0.03, 0.07)), gris, Vector3(-0.38, 1.13, -0.74), Vector3(1.15, 0, 0))
@@ -290,6 +294,9 @@ func _poste(l: float, h: float, noir: Color, gris: Color, cuir: Color, piece: Ca
 	for i in 5: piece.call(bloc.call(Vector3(0.05, 0.03, 0.012)), Color("#5b7f94") if i % 2 else Color("#8f979f"), Vector3(-0.12 + i * 0.06, 1.02, -0.865))
 	for s: float in [-1.0, 1.0]: piece.call(bloc.call(Vector3(0.06, 0.46, 1.5)), gris, Vector3(s * 0.79, 0.90, -0.15)); piece.call(bloc.call(Vector3(0.10, 0.05, 0.62)), cuir, Vector3(s * 0.74, 1.0, -0.25))
 	piece.call(bloc.call(Vector3(1.5, 0.04, 2.9)), Color("#141416"), Vector3(0, 0.50, 0.55)); piece.call(bloc.call(Vector3(0.22, 0.062, 0.03)), Color("#0e0f11"), Vector3(0.0, 1.635, -0.86), Vector3(0.15, 0.25, 0)); piece.call(bloc.call(Vector3(0.20, 0.048, 0.005)), Color("#46525c"), Vector3(-0.004, 1.634, -0.843), Vector3(0.15, 0.25, 0)) # plancher, rétroviseur
+	var vu: Array = fiche.get("vue", [])
+	if vu.size() > 4 and vu[4] < 0.9: # hypercars : dessus de porte garni
+		for s: float in [-1.0, 1.0]: piece.call(bloc.call(Vector3(0.20, 0.05, 1.9)), Color("#17181b"), Vector3(s * 0.79, float(vu[4]) - 0.04 - h, -0.25 - siege().z), Vector3(0.035, 0, s * -0.12))
 	var ciel_ := Color("#5d5b57"); piece.call(bloc.call(Vector3(1.40, 0.04, 2.7)), ciel_, Vector3(0, 1.775, 0.62)); piece.call(bloc.call(Vector3(1.40, 0.07, 0.12)), ciel_, Vector3(0, 1.755, -0.72), Vector3(0.5, 0, 0)) # pavillon
 	for s: float in [-1.0, 1.0]:
 		var bas_ := Vector3(s * 0.80, 1.12, -1.36); var ht := Vector3(s * 0.66, 1.77, -0.70); var ax := (ht - bas_).normalized(); var ba := Basis(ax.cross(Vector3.FORWARD).normalized(), ax, ax.cross(Vector3.FORWARD).normalized().cross(ax)); piece.call(bloc.call(Vector3(0.075, 0.95, 0.10)), ciel_.darkened(0.25), (bas_ + ht) / 2, ba.get_euler()) # montants du pare-brise
@@ -309,7 +316,9 @@ func _poste(l: float, h: float, noir: Color, gris: Color, cuir: Color, piece: Ca
 	var mt := StandardMaterial3D.new(); mt.vertex_color_use_as_albedo = true; mt.roughness = 0.6; mt.metallic_specular = 0.25; mt.albedo_color = Color(2.6, 2.5, 2.4); mt.disable_receive_shadows = true; var n := MeshInstance3D.new(); n.mesh = st.commit(); n.material_override = mt; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.layers = 2; _direction.add_child(n)
 
 ## Place du conducteur par rapport à une voiture ordinaire : hauteur et recul.
-func siege() -> Vector3: var s: Array = fiche.get("siege", [0, float(fiche.boite[5]) - 1.88, 0]); return Vector3(s[0], s[1], s[2])
+## Voitures basses : « vue » = rehausse, recul, puis la partie de caisse à vider (avant, arrière, hauteur).
+func siege() -> Vector3:
+	var w: Array = fiche.get("vue", [0, 0]); var s: Array = fiche.get("siege", [0, float(fiche.boite[5]) - 1.88 + float(w[0]), float(w[1])]); return Vector3(s[0], s[1], s[2])
 func asseoir(on: bool) -> void:
 	if on == conducteur: return
 	conducteur = on; if _caisse: _habitacle(); var pi_ := _caisse.find_child("Pilote*", false, false) as Node3D; if pi_: pi_.visible = on
@@ -335,12 +344,15 @@ func _vetir() -> void:
 
 func _creuser(m: Mesh) -> Mesh:
 	if _creux.has(m): return _creux[m]
-	var h: float = float(fiche.boite[5]) - 1.88; var l := 0.80 * float(fiche.boite[3]) / 1.169; var r := ArrayMesh.new()
+	var w: Array = fiche.get("vue", []); var h: float = float(fiche.boite[5]) - 1.88; var l := 0.80 * float(fiche.boite[3]) / 1.169; var r := ArrayMesh.new()
 	for s in m.get_surface_count():
 		var a := m.surface_get_arrays(s); var ma := m.surface_get_material(s); var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]; var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]; var g := PackedInt32Array()
 		if ma == null or ma.resource_name != "vitre":
 			for i in range(0, ix.size(), 3):
 				var c := (v[ix[i]] + v[ix[i + 1]] + v[ix[i + 2]]) / 3.0; var large := maxf(absf(v[ix[i]].x - v[ix[i + 1]].x), absf(v[ix[i]].x - v[ix[i + 2]].x))
+				if not w.is_empty():
+					if not ((absf(c.x) < l or large > 0.5) and c.z > w[2] and c.z < w[3] and c.y > 0.3 and c.y < w[4]): g.append(ix[i]); g.append(ix[i + 1]); g.append(ix[i + 2])
+					continue
 				if not (absf(c.x) < l and c.z > (-1.42 if c.y > 1.0 + h else -1.12) and c.z < 2.05 and c.y > 0.3 and c.y < 1.40 + h or large > 0.5 and c.z > -1.12 and c.z < 1.9 and c.y > 0.3 and c.y < 1.40 + h): g.append(ix[i]); g.append(ix[i + 1]); g.append(ix[i + 2])
 			if g.is_empty(): g = PackedInt32Array([0, 0, 0])
 			a[Mesh.ARRAY_INDEX] = g

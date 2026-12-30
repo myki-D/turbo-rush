@@ -180,4 +180,5 @@ if __name__ == "__main__":
     cle = sys.argv[1]
     if "--rendu" in sys.argv:
         a = sys.argv[sys.argv.index("--rendu") + 1:]; batir(cle); racine = COL; bpy.context.view_layer.update(); studio(); rendre(os.path.join(a[0], cle), a[1].split(",") if len(a) > 1 else ["avant", "arriere"], 720, 405, 8); print("rendu", cle, sum(len(p.vertices) - 2 for o in racine.objects if o.type == "MESH" for p in o.data.polygons))
-    else: globals().update({cle: lambda: batir(cle)}); sortir_auto = sortir
+    else: # même sortie que les utilitaires : une caisse, quatre roues, et la fiche
+        t = open(os.path.join(ICI, "utilitaires.py"), encoding="utf-8").read(); t = t[t.index("def sortir(cle):"):t.index("\nif __name__ ==")]; d = '{"taxi": taxi, "bus": bus, "camion": camion, "moto": moto}[cle]()'; assert d in t; exec(t.replace(d, "batir(cle)")); sortir(cle)
