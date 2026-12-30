@@ -9,7 +9,7 @@ from math import sin, cos, pi, radians, hypot
 ICI = os.path.dirname(os.path.abspath(__file__)); G = os.path.join(ICI, "..", "godot"); KIT = os.path.join(G, "modeles", "kit")
 def lin(h): return tuple((int(h[i:i + 2], 16) / 255) ** 2.2 for i in (1, 3, 5)) + (1,)
 
-IDS = {k: i for i, k in enumerate("uni mur mur0 vitre tole carreau brique beton bois tuile galets rideau affiche pierre granit dore toile lumiere tole2 peint phare stop ecorce feuille masse".split())}
+IDS = {k: i for i, k in enumerate("uni mur mur0 vitre tole carreau brique beton bois tuile galets rideau affiche pierre granit dore toile lumiere tole2 peint phare stop ecorce feuille masse tricolore".split())}
 class M:
     """petit atelier : on ajoute des formes, chacune avec sa couleur et sa matière"""
     def __init__(s): s.V, s.F, s.C, s.K, s.U, s.Z, s.N, s.T = [], [], [], [], [], [], [], Matrix()
@@ -316,7 +316,7 @@ def feu_tricolore():
     m = M(); m.tube([(0, 0, 0), (0, 0, 5.6)], [.09, .07], "#7d8388", n=8); m.tube([(0, 0, 5.4), (0, -3.6, 5.8)], .05, "#7d8388", n=6)
     for y, z in ((-3.5, 5.1), (-.15, 2.6)):
         m.boite((-.17, y - .1, z), (.17, y + .15, z + .95), "#17181a")
-        for i, c in enumerate(("#1fbf5c", "#3a2c10", "#3a1010")): m.tube([(0, y - .1, z + .17 + i * .3), (0, y - .13, z + .17 + i * .3)], .11, c, "lumiere" if i == 0 else "uni", 12)
+        for i, c in enumerate(("#1fdf6c", "#ffb020", "#ff2a1c")): m.tube([(0, y - .1, z + .17 + i * .3), (0, y - .13, z + .17 + i * .3)], .11, c, "tricolore", 12)
     return m
 @lieu
 def poteau():

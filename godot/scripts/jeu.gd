@@ -1,11 +1,21 @@
 extends Node3D
-## Lomé Driving : onze voitures, la ville de Lomé, trois heures du jour, trois qualités d'image.
+## Lomé Driving : onze voitures, la ville de Lomé, trois heures du jour, image automatique pour rester fluide.
 const HEURES := {
 	"Jour": {soleil = Vector3(-46, 128, 0), force = 1.55, couleur = Color("#fff3df"), haut = Color("#2f6fb8"), bas = Color("#bcd2e2"), halo = Color("#ffe9c9"), ciel = 1.0, ambiant = 1.0, brume = Color("#c3d2dc"), nuit = 0.0},
 	"Soir": {soleil = Vector3(-11, 118, 0), force = 1.5, couleur = Color("#ffb070"), haut = Color("#3a5a94"), bas = Color("#f0b88c"), halo = Color("#ff8a3c"), ciel = 0.85, ambiant = 0.9, brume = Color("#e0a57c"), nuit = 0.55},
 	"Nuit": {soleil = Vector3(-38, 60, 0), force = 0.10, couleur = Color("#9db8ff"), haut = Color("#0a1024"), bas = Color("#2a2f4a"), halo = Color("#6f7fb8"), ciel = 0.42, ambiant = 0.85, brume = Color("#1a2038"), nuit = 1.0},
 }
-const QUALITES := ["Léger", "Beau", "Ultra"]
+const QUALITES := ["Auto", "Léger", "Beau", "Ultra"]
+## Du plus rapide au plus beau. haut : lignes d'image 3D ; ombre : portée ; coupes : cascades ; r : rayon des vrais modèles.
+const NIVEAUX := [
+	{haut = 432, msaa = 0, ombre = 38.0, coupes = 1, atlas = 1024, r = 85.0, lueur = false, autos = 12, gens = 20, riche = false},
+	{haut = 540, msaa = 0, ombre = 50.0, coupes = 1, atlas = 2048, r = 110.0, lueur = false, autos = 16, gens = 30, riche = false},
+	{haut = 648, msaa = 1, ombre = 60.0, coupes = 1, atlas = 2048, r = 135.0, lueur = false, autos = 20, gens = 40, riche = false},
+	{haut = 720, msaa = 1, ombre = 75.0, coupes = 1, atlas = 2048, r = 165.0, lueur = true, autos = 24, gens = 52, riche = false},
+	{haut = 900, msaa = 1, ombre = 120.0, coupes = 2, atlas = 4096, r = 200.0, lueur = true, autos = 28, gens = 66, riche = true},
+	{haut = 1080, msaa = 1, ombre = 160.0, coupes = 2, atlas = 4096, r = 250.0, lueur = true, autos = 32, gens = 84, riche = true},
+	{haut = 1600, msaa = 2, ombre = 300.0, coupes = 4, atlas = 4096, r = 330.0, lueur = true, autos = 38, gens = 120, riche = true},
+]
 const REGLAGES := "user://reglages.cfg"
 
 var voiture: Voiture
@@ -16,7 +26,15 @@ var soleil := DirectionalLight3D.new()
 var sonde := ReflectionProbe.new()
 var ciel: ShaderMaterial
 var heure := "Jour"
-var qualite := 1
+var qualite := 0 # 0 : automatique, puis Léger, Beau, Ultra
+var niveau := 3
+var _plafond := 6
+var _temps := PackedFloat32Array()
+var _dernier := 0
+var _stable := 0.0
+var _pause := 1.5
+var _debut := 0.0
+var _fige := false
 var _cle := "t2"
 var _couleur := ""
 var _lampes: Array[OmniLight3D] = []
@@ -30,54 +48,81 @@ var _plouf := 0.0
 @onready var quartier: Quartier = $Quartier
 
 func _ready() -> void:
-	qualite = 0 if doigts() else 1
+	niveau = 1 if doigts() else 3
 	var f := ConfigFile.new()
-	if f.load(REGLAGES) == OK: qualite = clampi(f.get_value("image", "qualite", qualite), 0, 2); heure = f.get_value("image", "heure", heure); _cle = f.get_value("voiture", "cle", _cle); _couleur = f.get_value("voiture", "couleur", _couleur); conduite = f.get_value("jeu", "conduite", conduite); fleches = f.get_value("jeu", "fleches", fleches); son = f.get_value("jeu", "son", son)
+	if f.load(REGLAGES) == OK: qualite = clampi(f.get_value("image", "mode", 0), 0, 3); niveau = clampi(f.get_value("image", "niveau", niveau), 0, 5); heure = f.get_value("image", "heure", heure); _cle = f.get_value("voiture", "cle", _cle); _couleur = f.get_value("voiture", "couleur", _couleur); conduite = f.get_value("jeu", "conduite", conduite); fleches = f.get_value("jeu", "fleches", fleches); son = f.get_value("jeu", "son", son)
 	if not HEURES.has(heure): heure = "Jour"
 	var w := WorldEnvironment.new(); w.environment = env; add_child(w); add_child(soleil)
 	ciel = ShaderMaterial.new(); ciel.shader = load("res://shaders/ciel.gdshader"); ciel.set_shader_parameter("grain", load("res://textures/bruit.png"))
 	var sk := Sky.new(); sk.sky_material = ciel; sk.radiance_size = Sky.RADIANCE_SIZE_128; sk.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	env.background_mode = Environment.BG_SKY; env.sky = sk; env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.adjustment_enabled = true; env.adjustment_contrast = 1.08; env.adjustment_saturation = 1.18
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.adjustment_enabled = true; env.adjustment_contrast = 1.08; env.adjustment_saturation = 1.06
 	sonde.size = Vector3(260, 90, 260); sonde.origin_offset = Vector3(0, 1.4, 0); sonde.max_distance = 420; sonde.cull_mask = 1; sonde.enable_shadows = false; sonde.update_mode = ReflectionProbe.UPDATE_ONCE; sonde.blend_distance = 20; add_child(sonde)
 	voiture = Voiture.new(); voiture.quartier = quartier; voiture.conduite = conduite; add_child(voiture); voiture.changer(_cle, _couleur); _telecharger(_cle); voiture.placer(Transform3D(Basis(Vector3.UP, quartier.angle_depart), quartier.depart + Vector3.UP * 0.05))
 	camera = CameraSuiveuse.new(); camera.voiture = voiture; add_child(camera); camera.make_current(); voiture.choc.connect(func(x: float) -> void: camera.secouer(x))
-	vie = Vie.new(); vie.voiture = voiture; vie.quartier = quartier; add_child(vie); voiture.contact.connect(vie.heurter); vie.klaxon.connect(_klaxon_rue)
+	vie = Vie.new(); vie.voiture = voiture; vie.quartier = quartier; add_child(vie); voiture.contact.connect(vie.heurter); vie.klaxon.connect(_klaxon_rue); vie.cri.connect(_voix_rue)
 	AudioServer.set_bus_mute(0, not son)
 	for i in 6: var l := OmniLight3D.new(); l.omni_range = 19; l.light_color = Color("#ffc98a"); l.light_energy = 16; l.omni_attenuation = 1.3; l.visible = false; add_child(l); _lampes.append(l)
 	_ambiance()
 	hud = Hud.new(); hud.jeu = self; var c := CanvasLayer.new(); c.add_child(hud); add_child(c)
-	appliquer()
+	appliquer(); quartier.suivre(voiture.global_position, true)
 	if "essai" in OS.get_cmdline_user_args() and ResourceLoader.exists("res://essais/essai.gd"): var e: Node = load("res://essais/essai.gd").new(); e.jeu = self; add_child(e)
 
 func appliquer() -> void:
+	if qualite: niveau = [0, 1, 4, 6][qualite]
+	reglage(); var beau := 0 if niveau < 4 else 1 if niveau < 6 else 2
 	var h: Dictionary = HEURES[heure]; var rd := RenderingServer.get_current_rendering_method(); var plein := rd == "forward_plus"
-	soleil.rotation_degrees = h.soleil; soleil.light_energy = h.force; soleil.light_color = h.couleur; soleil.light_angular_distance = 0.5 if qualite == 2 else 0.0
-	soleil.shadow_enabled = true; soleil.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if qualite else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	soleil.directional_shadow_max_distance = [110.0, 240.0, 340.0][qualite]; soleil.directional_shadow_split_1 = 0.06; soleil.directional_shadow_split_2 = 0.18; soleil.directional_shadow_split_3 = 0.45; soleil.directional_shadow_blend_splits = qualite > 0; soleil.shadow_bias = 0.04; soleil.shadow_normal_bias = 1.4; soleil.light_volumetric_fog_energy = 1.6
+	soleil.rotation_degrees = h.soleil; soleil.light_energy = h.force; soleil.light_color = h.couleur; soleil.light_angular_distance = 0.5 if beau == 2 else 0.0
 	for k in ["haut", "bas", "halo"]: ciel.set_shader_parameter(k, h[k])
 	ciel.set_shader_parameter("energie", h.ciel); ciel.set_shader_parameter("etoiles", 1.6 if heure == "Nuit" else 0.0)
 	env.tonemap_exposure = {"Jour": 1.15, "Soir": 1.5, "Nuit": 1.6}[heure]
 	env.ambient_light_energy = h.ambiant; env.ambient_light_sky_contribution = 1.0
 	env.fog_enabled = true; env.fog_light_color = h.brume; env.fog_light_energy = 1.0 if heure != "Nuit" else 0.5; env.fog_density = 0.00055; env.fog_aerial_perspective = 0.55; env.fog_sun_scatter = 0.18; env.fog_sky_affect = 0.0
-	env.glow_enabled = true; env.glow_intensity = 0.5; env.glow_bloom = 0.03; env.glow_hdr_threshold = 1.15; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT if plein and false else Environment.GLOW_BLEND_MODE_SCREEN
-	env.ssao_enabled = plein and qualite > 0; env.ssao_radius = 1.6; env.ssao_intensity = 2.2; env.ssil_enabled = plein and qualite == 2; env.ssil_intensity = 0.8
-	env.ssr_enabled = plein and qualite > 0; env.ssr_max_steps = 48 if qualite < 2 else 96; env.ssr_fade_in = 0.1; env.ssr_fade_out = 1.6
-	env.sdfgi_enabled = plein and qualite == 2; env.sdfgi_cascades = 4; env.sdfgi_min_cell_size = 0.3; env.sdfgi_use_occlusion = true; env.sdfgi_energy = 0.9
-	env.volumetric_fog_enabled = plein and qualite > 0; env.volumetric_fog_density = 0.0045 if heure == "Soir" else 0.0022; env.volumetric_fog_albedo = h.brume.lightened(0.4); env.volumetric_fog_length = 180; env.volumetric_fog_anisotropy = 0.7; env.volumetric_fog_ambient_inject = 0.15; env.volumetric_fog_sky_affect = 0.25
+	env.glow_intensity = 0.5; env.glow_bloom = 0.03; env.glow_hdr_threshold = 1.15; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT if plein and false else Environment.GLOW_BLEND_MODE_SCREEN
+	env.ssao_enabled = plein and beau > 0; env.ssao_radius = 1.6; env.ssao_intensity = 2.2; env.ssil_enabled = plein and beau == 2; env.ssil_intensity = 0.8
+	env.ssr_enabled = plein and beau > 0; env.ssr_max_steps = 48 if beau < 2 else 96; env.ssr_fade_in = 0.1; env.ssr_fade_out = 1.6
+	env.sdfgi_enabled = plein and beau == 2; env.sdfgi_cascades = 4; env.sdfgi_min_cell_size = 0.3; env.sdfgi_use_occlusion = true; env.sdfgi_energy = 0.9
+	env.volumetric_fog_enabled = plein and beau > 0; env.volumetric_fog_density = 0.0045 if heure == "Soir" else 0.0022; env.volumetric_fog_albedo = h.brume.lightened(0.4); env.volumetric_fog_length = 180; env.volumetric_fog_anisotropy = 0.7; env.volumetric_fog_ambient_inject = 0.15; env.volumetric_fog_sky_affect = 0.25
 	if rd == "gl_compatibility": # vieux téléphones : lumière ambiante simple, sans sonde de reflets
 		sonde.visible = false; env.sky.process_mode = Sky.PROCESS_MODE_QUALITY; env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = h.haut.lerp(h.bas, 0.75); env.ambient_light_energy = [0.6, 0.55, 1.7][HEURES.keys().find(heure)]
-	Matieres.nuit(h.nuit); Matieres.shader("sol").set_shader_parameter("pas", [0, 16, 32][qualite] if not (web or doigts()) else [0, 0, 12][qualite])
-	quartier.portee([0.5, 1.0, 1.4][qualite]); var peu := 0.65 if web or doigts() else 1.0; vie.nombre(int([18, 30, 38][qualite] * (0.5 + peu * 0.5)), int([46, 100, 140][qualite] * peu)); Matieres.shader("sol").set_shader_parameter("nuit", h.nuit)
+	Matieres.nuit(h.nuit); quartier.nuit(h.nuit); Matieres.shader("sol").set_shader_parameter("nuit", h.nuit)
 	voiture.phares(heure != "Jour")
 	for l in _lampes: l.visible = heure != "Jour"
-	get_viewport().scaling_3d_scale = [0.7, 0.9, 1.0][qualite] if doigts() else 1.0
-	get_viewport().msaa_3d = Viewport.MSAA_2X if qualite < 2 else Viewport.MSAA_4X
-	sonde.enable_shadows = qualite == 2; sonde.update_mode = ReflectionProbe.UPDATE_ALWAYS if qualite == 2 else ReflectionProbe.UPDATE_ONCE
+	sonde.enable_shadows = beau == 2; sonde.update_mode = ReflectionProbe.UPDATE_ALWAYS if beau == 2 else ReflectionProbe.UPDATE_ONCE
 	sauver()
 
+## Tout ce qui pèse sur la fluidité, d'un seul coup.
+func reglage() -> void:
+	var n: Dictionary = NIVEAUX[niveau]; var plein := RenderingServer.get_current_rendering_method() == "forward_plus"; var v := get_viewport()
+	v.scaling_3d_scale = clampf(float(n.haut) / maxf(1.0, get_window().size.y), 0.4, 1.0); v.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][n.msaa]
+	soleil.shadow_enabled = true; soleil.directional_shadow_mode = {1: DirectionalLight3D.SHADOW_ORTHOGONAL, 2: DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, 4: DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS}[n.coupes]
+	soleil.directional_shadow_max_distance = n.ombre; soleil.directional_shadow_split_1 = 0.22 if n.coupes == 2 else 0.07; soleil.directional_shadow_split_2 = 0.2; soleil.directional_shadow_split_3 = 0.48; soleil.directional_shadow_blend_splits = n.coupes > 1; soleil.directional_shadow_fade_start = 0.75; soleil.shadow_bias = 0.04; soleil.shadow_normal_bias = 1.4
+	RenderingServer.directional_shadow_atlas_set_size(n.atlas, true); RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW if niveau < 4 else RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)
+	env.glow_enabled = n.lueur; quartier.portee(n.r); vie.nombre(n.autos, n.gens)
+	Matieres.richesse(n.riche); Matieres.shader("sol").set_shader_parameter("pas", 0 if web or doigts() or niveau < 4 else 16 if niveau < 6 else 32)
+
+func nom_qualite() -> String: return QUALITES[qualite]
+
+## Vise 60 images par seconde : descend vite quand ça rame, remonte prudemment, et retient ce qui n'a pas tenu.
+func _surveiller() -> void:
+	var t := Time.get_ticks_usec(); var ms := (t - _dernier) / 1000.0; _dernier = t
+	if qualite or _fige or ms > 400: _temps.clear(); return
+	if _pause > 0: _pause -= ms / 1000.0; return
+	_temps.append(ms); if _temps.size() < 40: return
+	var l := _temps.duplicate(); l.sort(); var med: float = l[l.size() / 2]; var haut: float = l[int(l.size() * 0.85)]; _temps.clear()
+	if med > 18.6 or haut > 27.0:
+		if _debut == 0.0: _debut = med
+		_stable = 0.0
+		if niveau > 0: _plafond = niveau - 1; _niveau(niveau - (2 if med > 30 and niveau > 1 else 1))
+		elif med > _debut * 0.9 and _debut > 0: _fige = true; _niveau(1) # l'écran ou la machine bloque ailleurs : inutile d'enlaidir
+		else: _fige = true
+	else:
+		_stable += 40.0 * med / 1000.0
+		if _stable > 7.0 and niveau < mini(_plafond, 5): _stable = 0.0; _niveau(niveau + 1)
+func _niveau(n: int) -> void: niveau = n; _pause = 1.2; appliquer()
+
 func sauver() -> void:
-	var f := ConfigFile.new(); f.set_value("image", "qualite", qualite); f.set_value("image", "heure", heure); f.set_value("jeu", "conduite", conduite); f.set_value("jeu", "fleches", fleches); f.set_value("jeu", "son", son); f.set_value("voiture", "cle", _cle); f.set_value("voiture", "couleur", _couleur); f.save(REGLAGES)
+	var f := ConfigFile.new(); f.set_value("image", "mode", qualite); f.set_value("image", "niveau", niveau); f.set_value("image", "heure", heure); f.set_value("jeu", "conduite", conduite); f.set_value("jeu", "fleches", fleches); f.set_value("jeu", "son", son); f.set_value("voiture", "cle", _cle); f.set_value("voiture", "couleur", _couleur); f.save(REGLAGES)
 
 func choisir(cle: String, couleur := "") -> void: _cle = cle; _couleur = couleur; voiture.changer(cle, couleur); hud.marquer(); sauver(); _telecharger(cle)
 func voisine(pas: int) -> void:
@@ -97,13 +142,16 @@ func _telecharger(cle: String) -> void:
 	_retours.append(ok); JavaScriptBridge.get_interface("window").chargerVoiture(cle, ok)
 
 var _rue: AudioStreamPlayer3D
+var _voix: AudioStreamPlayer3D
+func _voix_rue(ou: Vector3) -> void: _voix.global_position = ou; _voix.pitch_scale = randf_range(0.8, 1.45); _voix.play()
 func _klaxon_rue(ou: Vector3) -> void: if not _rue.playing: _rue.global_position = ou; _rue.pitch_scale = randf_range(0.85, 1.25); _rue.play()
 func _ambiance() -> void:
 	_rue = AudioStreamPlayer3D.new(); _rue.stream = load("res://sons/klaxon.wav"); _rue.unit_size = 14; _rue.volume_db = -6; add_child(_rue)
+	_voix = AudioStreamPlayer3D.new(); _voix.stream = load("res://sons/voix.wav"); _voix.unit_size = 12; add_child(_voix)
 	var a := AudioStreamPlayer.new(); var w: AudioStreamWAV = load("res://sons/ville.wav").duplicate(); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_end = int(w.get_length() * w.mix_rate); a.stream = w; a.volume_db = -20; add_child(a); a.play()
 
 func _process(_dt: float) -> void:
-	var p := voiture.global_position; var but := (p / 12.0).round() * 12.0 if qualite < 2 else p
+	var p := voiture.global_position; quartier.suivre(p); _surveiller(); var but := (p / 12.0).round() * 12.0 if niveau < 6 else p
 	but.y = 0
 	if sonde.position.distance_to(but) > 0.01: sonde.position = but
 	if _lampes[0].visible and Engine.get_process_frames() % 12 == 0: # les six lampadaires les plus proches éclairent vraiment
@@ -119,6 +167,9 @@ func _physics_process(dt: float) -> void:
 	voiture.frein = Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S) or _axe(JOY_AXIS_TRIGGER_LEFT) > 0.2 or c.frein
 	voiture.frein_main = Input.is_physical_key_pressed(KEY_SPACE) or Input.is_joy_button_pressed(0, JOY_BUTTON_B) or c.main
 	voiture.nitro_on = Input.is_physical_key_pressed(KEY_SHIFT) or Input.is_joy_button_pressed(0, JOY_BUTTON_A) or c.nitro
+	if conduite == "Facile" and not voiture.frein: # la voiture lève le pied puis freine seule avant de toucher un véhicule
+		var vf := (-voiture.global_basis.z).dot(voiture.velocity)
+		if vf > 3.0: var d := vie.libre(); if d < 2.0 + vf * 0.75: voiture.gaz = 0.0; voiture.nitro_on = false; if d < 1.5 + vf * 0.42: voiture.velocity -= voiture.velocity.normalized() * minf(vf, 22.0 * dt)
 
 func _touches(k: Key) -> float: return 1.0 if Input.is_physical_key_pressed(k) else 0.0
 func _axe(a: JoyAxis) -> float: var v := Input.get_joy_axis(0, a); return v if absf(v) > 0.12 else 0.0
@@ -130,7 +181,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_R: remettre()
 			KEY_N: changer_heure()
 			KEY_G: changer_qualite()
-			KEY_K: voiture.klaxonner()
+			KEY_K: klaxonner()
 			KEY_M: changer_son()
 			KEY_V: hud.ouvrir_choix(not hud.choix_ouvert())
 			KEY_PAGEDOWN: voisine(1)
@@ -144,9 +195,12 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif e.button_index == JOY_BUTTON_DPAD_LEFT: voisine(-1)
 		elif e.button_index == JOY_BUTTON_START: hud.basculer_menu()
 
-func remettre() -> void: voiture.placer(quartier.retour(voiture.global_position, -voiture.global_basis.z)); camera._pret = false
+func klaxonner() -> void: voiture.klaxonner(); vie.avertir()
+func remettre() -> void: voiture.placer(quartier.retour(voiture.global_position, -voiture.global_basis.z)); camera._pret = false; camera.recentrer(); quartier.suivre(voiture.global_position, true)
 func changer_conduite() -> void: var k := Voiture.CONDUITES.keys(); conduite = k[(k.find(conduite) + 1) % k.size()]; voiture.regler(conduite); sauver()
 func changer_direction() -> void: fleches = not fleches; sauver()
 func changer_son() -> void: son = not son; AudioServer.set_bus_mute(0, not son); sauver()
 func changer_heure() -> void: var k := HEURES.keys(); heure = k[(k.find(heure) + 1) % k.size()]; appliquer()
-func changer_qualite() -> void: qualite = (qualite + 1) % 3; appliquer()
+func changer_qualite() -> void:
+	qualite = (qualite + 1) % 4; if qualite == 0: niveau = 1 if doigts() else 3; _plafond = 6; _fige = false; _debut = 0.0
+	appliquer()

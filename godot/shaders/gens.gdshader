@@ -1,22 +1,27 @@
-// Passants : la marche est calculée par la carte graphique. UV2 = membre et tissu. INSTANCE_CUSTOM = décalage, allure, graine, teint
+// Passants : corps humains dont le squelette est lu dans une texture de poses (une ligne par image, trois points par rangée d'os).
+// INSTANCE_CUSTOM : ligne A, ligne B, graine des tissus, teint (0 à 9) + mélange entre les deux lignes. COLOR.a : matière.
 shader_type spatial;
-render_mode cull_disabled, specular_disabled;
+render_mode cull_disabled;
 #include "commun.gdshaderinc"
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
-varying flat vec4 tt; varying flat float tissu; varying vec3 loc;
+uniform sampler2D poses : filter_nearest, repeat_disable;
+varying flat vec4 tt; varying float tissu; varying vec3 loc;
+vec3 rang(int os, int l, vec4 v) { return vec3(dot(texelFetch(poses, ivec2(os * 3, l), 0), v), dot(texelFetch(poses, ivec2(os * 3 + 1, l), 0), v), dot(texelFetch(poses, ivec2(os * 3 + 2, l), 0), v)); }
 void vertex() {
-	float m = floor(UV2.x * 8.0 + 0.5); tissu = floor((1.0 - UV2.y) * 8.0 + 0.5); tt = INSTANCE_CUSTOM; loc = VERTEX; float al = tt.y, ph = TIME * (5.2 + al * 2.6) + tt.x * 6.283, s = sin(ph) * min(al, 1.6), k = 0.0, y0 = 0.9;
-	if (m == 1.0) { k = s * 0.55; } else if (m == 2.0) { k = -s * 0.55; } else if (m == 3.0) { k = -s * 0.6 - 0.05; y0 = 1.38; } else if (m == 4.0) { k = s * 0.6 - 0.05; y0 = 1.38; } else if (m == 5.0) { VERTEX.z += s * 0.09 * (1.0 - VERTEX.y); }
-	if (k != 0.0) { float c = cos(k), n = sin(k); vec2 p = vec2(VERTEX.y - y0, VERTEX.z); VERTEX.y = y0 + p.x * c - p.y * n; VERTEX.z = p.x * n + p.y * c; }
-	VERTEX.y += abs(cos(ph)) * 0.035 * min(al, 1.5) + (1.0 - min(al, 1.0)) * 0.006 * sin(TIME * 1.6 + tt.x * 6.0);
+	int k = int(UV2.x + 0.5), a = k % 16, b = k / 16, l0 = int(INSTANCE_CUSTOM.x + 0.5), l1 = int(INSTANCE_CUSTOM.y + 0.5); float w = UV2.y, m = fract(INSTANCE_CUSTOM.w) / 0.98; vec4 p = vec4(VERTEX, 1.0), n = vec4(NORMAL, 0.0);
+	loc = VERTEX; tt = INSTANCE_CUSTOM; tissu = COLOR.a * 8.0; vec3 q = mix(rang(a, l0, p), rang(a, l1, p), m), r = rang(a, l0, n);
+	if (w < 0.985) { q = mix(mix(rang(b, l0, p), rang(b, l1, p), m), q, w); r = mix(rang(b, l0, n), r, w); }
+	VERTEX = q; NORMAL = normalize(r);
 }
-vec3 pal(float h) { h = fract(h) * 9.0; return h < 1.0 ? vec3(0.86, 0.84, 0.78) : h < 2.0 ? vec3(0.13, 0.30, 0.56) : h < 3.0 ? vec3(0.66, 0.14, 0.12) : h < 4.0 ? vec3(0.90, 0.66, 0.12) : h < 5.0 ? vec3(0.12, 0.42, 0.30) : h < 6.0 ? vec3(0.42, 0.17, 0.44) : h < 7.0 ? vec3(0.84, 0.40, 0.12) : h < 8.0 ? vec3(0.30, 0.55, 0.72) : vec3(0.20, 0.20, 0.23); }
+vec3 pal(float h) { h = fract(h) * 10.0; return h < 1.0 ? vec3(0.88, 0.86, 0.80) : h < 2.0 ? vec3(0.13, 0.28, 0.52) : h < 3.0 ? vec3(0.60, 0.14, 0.13) : h < 4.0 ? vec3(0.84, 0.62, 0.16) : h < 5.0 ? vec3(0.13, 0.38, 0.29) : h < 6.0 ? vec3(0.38, 0.17, 0.40) : h < 7.0 ? vec3(0.78, 0.38, 0.14) : h < 8.0 ? vec3(0.36, 0.55, 0.68) : h < 9.0 ? vec3(0.26, 0.27, 0.31) : vec3(0.72, 0.72, 0.74); }
 void fragment() {
-	vec3 c = COLOR.rgb; if (c.r > 0.05 && c.r < 0.14 && c.b < 0.03) { c *= 0.55 + 0.9 * tt.w; } // teint de peau
-	if (c.r > 0.9 && c.g > 0.9) {
-		if (tissu == 1.0) { c = lin(pal(tt.z)); float r = step(0.72, fract(tt.z * 37.0)); c = mix(c, vec3(0.75), r * step(0.5, fract(loc.y * 11.0)) * 0.8); }
-		else { // pagne wax : motifs ronds et losanges
-			vec3 a = lin(pal(tt.z * 3.7 + 0.13)), b = lin(pal(tt.z * 7.3 + 0.41)), d = lin(pal(tt.z * 5.1 + 0.77)); vec2 q = vec2(atan(loc.x, loc.z) * 1.9, loc.y * 6.0); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 f = fract(q) - 0.5; float l = length(f); c = mix(a, b, smoothstep(0.36, 0.33, l)); c = mix(c, d, smoothstep(0.21, 0.18, l)); c = mix(c, b, step(abs(f.x) + abs(f.y), 0.10)); }
-	}
-	ALBEDO = c * (0.9 + 0.2 * bruit(grain, loc.xy * 30.0)); ROUGHNESS = 0.9; if (!FRONT_FACING) { NORMAL = -NORMAL; }
+	vec3 c = COLOR.rgb * COLOR.rgb; int m = int(tissu + 0.5); float g = bruit(grain, loc.xy * 70.0 + loc.z * 31.0), ru = 0.85, sp = 0.25, pli = bruit(grain, vec2(loc.x * 22.0 + loc.z * 17.0, loc.y * 5.0));
+	if (m == 0) { c *= 0.42 + 0.78 * floor(tt.w) / 9.0; ru = 0.5; sp = 0.45; c *= 0.94 + 0.12 * g; }
+	else if (m == 1) { c = lin(pal(tt.z)); float r = fract(tt.z * 37.0); if (r > 0.7) { c = mix(c, vec3(0.70), step(0.5, fract(loc.y * 11.0)) * 0.85); } else if (r > 0.45) { vec2 q = abs(fract(vec2(loc.x + loc.z * 0.4, loc.y) * 9.0) - 0.5); c *= 1.0 - 0.35 * step(0.36, q.x) - 0.3 * step(0.36, q.y); } }
+	else if (m == 2 || m == 6) { // pagne wax : médaillons et losanges ; le foulard prend les mêmes couleurs
+		vec3 a = lin(pal(tt.z * 3.7 + 0.13)), b = lin(pal(tt.z * 7.3 + 0.41)), d = lin(pal(tt.z * 5.1 + 0.77)); vec2 q = vec2(atan(loc.x, loc.z) * 1.6, loc.y * 7.0); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 f = fract(q) - 0.5; float l = length(f), an = atan(f.y, f.x); c = mix(a, b, smoothstep(0.40, 0.37, l + 0.03 * sin(an * 8.0))); c = mix(c, d, smoothstep(0.24, 0.21, l)); c = mix(c, a, smoothstep(0.12, 0.10, l)); c = mix(c, d, step(0.44, max(abs(f.x), abs(f.y)))); if (m == 6) { c = mix(a, b, step(0.5, fract((loc.x + loc.y * 1.5) * 16.0))); } }
+	else if (m == 3) { float h = fract(tt.z * 11.0); c = h < 0.4 ? vec3(0.060, 0.095, 0.170) : h < 0.6 ? vec3(0.040, 0.040, 0.046) : h < 0.8 ? vec3(0.30, 0.23, 0.14) : vec3(0.13, 0.145, 0.16); c *= 0.8 + 0.4 * g; }
+	else if (m == 4) { c *= 0.7 + 0.8 * g; ru = 0.95; sp = 0.1; } else if (m == 5) { ru = 0.45; sp = 0.4; } else if (m == 8) { ru = 0.15; sp = 0.6; }
+	if (m == 1 || m == 2 || m == 3 || m == 7) { c *= 0.78 + 0.40 * pli; }
+	ALBEDO = c; ROUGHNESS = ru; SPECULAR = sp; if (!FRONT_FACING) { NORMAL = -NORMAL; }
 }

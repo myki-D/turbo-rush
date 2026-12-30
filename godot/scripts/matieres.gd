@@ -1,7 +1,7 @@
 class_name Matieres
 ## Matières partagées par toute la ville.
 static var m := {}
-const TEXTURES := {"bati": ["terre", "affiches"], "sol": ["terre", "relief", "bitume"], "gens": [], "feuillage": []}
+const TEXTURES := {"bati": ["terre", "affiches"], "sol": ["terre", "relief", "bitume", "ombre"], "gens": [], "feuillage": []}
 
 static func shader(nom: String) -> ShaderMaterial:
 	if not m.has(nom):
@@ -12,6 +12,9 @@ static func shader(nom: String) -> ShaderMaterial:
 		for t: String in TEXTURES.get(nom, []): s.set_shader_parameter(t, load("res://textures/%s.png" % t))
 		m[nom] = s
 	return m[nom]
+
+## Le sol existe en deux versions : complète, ou allégée pour les machines modestes.
+static func richesse(oui: bool) -> void: shader("sol").shader = load("res://shaders/sol.gdshader" if oui else "res://shaders/sol_leger.gdshader")
 
 static func nuit(v: float) -> void:
 	shader("bati").set_shader_parameter("nuit", v)

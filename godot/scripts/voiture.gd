@@ -117,6 +117,7 @@ func _modele() -> void:
 		n.owner = null
 		n.get_parent().remove_child(n)
 		(n as VisualInstance3D).layers = 2 # invisible pour la sonde de reflets
+		(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if n.name.begins_with("Ombre") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # une silhouette simple porte l'ombre
 		if n.name.begins_with("Roue"):
 			var pivot := Node3D.new(); pivot.position = n.position; n.position = Vector3.ZERO
 			pivot.set_meta("base", pivot.position); pivot.add_child(n); add_child(pivot); _roues.append(pivot)
@@ -147,7 +148,7 @@ func _effets() -> void:
 	_traces.mesh = pm; _traces.instance_count = 900; _traces.visible_instance_count = 0; _traces.custom_aabb = AABB(Vector3(-2000, -5, -2000), Vector3(4000, 20, 4000))
 	var tr := MultiMeshInstance3D.new(); tr.multimesh = _traces; tr.top_level = true; tr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(tr)
 	for x in [-0.66, 0.66]:
-		var l := SpotLight3D.new(); l.position = Vector3(x, 0.95, -2.3); l.rotation.x = deg_to_rad(-4); l.spot_range = 70; l.spot_angle = 32; l.spot_attenuation = 0.8; l.light_energy = 34; l.light_color = Color("#fff2d8"); l.visible = false; add_child(l); _phares.append(l)
+		var l := SpotLight3D.new(); l.position = Vector3(x, 0.95, -2.3); l.rotation.x = deg_to_rad(-4); l.spot_range = 70; l.spot_angle = 32; l.spot_attenuation = 0.8; l.light_energy = 60; l.light_color = Color("#fff2d8"); l.visible = false; add_child(l); _phares.append(l)
 
 func _sons() -> void:
 	for n in ["moteur", "pneus", "vent", "choc", "klaxon"]:

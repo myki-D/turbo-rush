@@ -159,6 +159,8 @@ for n, t, P in L: # murs de clôture entre les maisons
             if len(suite) >= 3:
                 for m in suite: pose("cloture", *m, 3.2, True)
             suite = []
+from PIL import ImageFilter
+om = Image.fromarray((occ * 255).astype("u1")).resize((occ.shape[1] // 2 * 2, occ.shape[0] // 2 * 2)); o1, o2 = (np.asarray(om.filter(ImageFilter.GaussianBlur(k)), float) / 255 for k in (1.1, 3.2)); Image.fromarray((np.clip(o1 * .75 + o2 * .45, 0, 1) * 255).astype("u1"), "L").save(os.path.join(G, "textures", "ombre.png")) # le ciel est caché au pied des murs
 # plantes et mobilier
 def plante(k, x, y, sc, ecart, r=1.6, a=None):
     if not (X0 + 5 < x < X1 - 5 and Y0 + 5 < y < Y1 - 5) or lit(e, x, y, RES) < ecart or lit(eau, x, y, RZ) < 2: return False
@@ -188,15 +190,26 @@ for n, t, P in L:
                     if lit(e, *q, RES) > 2.3 and plante("_", *q, 1, 2.2, 1.2):
                         PL.pop(); objet("parasol_%d" % R.randint(1, 4), *q, math.atan2(-nx, -ny))
                         for _ in range(R.randint(1, 3)): objet(R.choice(["o_chaise", "o_chaise", "o_bidon", "o_caisse", "o_poubelle", "o_table"]), q[0] + d[0] * R.uniform(1.8, 4) * R.choice((-1, 1)), q[1] + d[1] * R.uniform(1.8, 4) * R.choice((-1, 1)))
+FEUX = []
 for i, q in enumerate(noeuds): # feux aux grands carrefours, panneaux d'affichage
     V = [(t["l"], np.array(t["p"][min(4, len(t["p"]) - 1)] if t["a"] == i else t["p"][-min(5, len(t["p"]))]) - q[:2]) for t in tr if i in (t["a"], t["b"]) and t["t"] <= AV]
     if len(V) < 3 or q[2]: continue
-    for l, v in V: v = v / np.hypot(*v); m = 13 + 3; x, y = q[0] + v[0] * m + v[1] * (l + 1.2), q[1] + v[1] * m - v[0] * (l + 1.2); plante("feu_tricolore", x, y, 1, .8, .5, math.atan2(-v[1], v[0]) + math.pi / 2)
+    ax = V[0][1] / np.hypot(*V[0][1]); FEUX.append([i, round(float(ax[0]), 3), round(float(ax[1]), 3)])
+    for l, v in V: v = v / np.hypot(*v); m = 13 + 3; x, y = q[0] + v[0] * m + v[1] * (l + 1.2), q[1] + v[1] * m - v[0] * (l + 1.2); plante("feu_tricolore", x, y, 1, .8, .5, math.atan2(-v[1], v[0]) + math.pi / 2) and PL[-1].append(0 if abs(float(v @ ax)) > .7 else 1)
     v = V[0][1] / np.hypot(*V[0][1]); s = V[1][1] / np.hypot(*V[1][1]); b = v + s; b = b / max(.2, np.hypot(*b)); 
     for r in (24, 28, 32): 
         if plante("panneau_%d" % R.randint(1, 4), q[0] + b[0] * r, q[1] + b[1] * r, 1, 3.2, 3, math.atan2(-b[0], -b[1])): break
 for k in range(170): x = R.uniform(X0 + 20, X1 - 80); C0 = np.interp(x, C[:, 0], C[:, 1]); plante(R.choice(["cocotier_1", "cocotier_1", "cocotier_2"]), x, C0 - R.uniform(16, 60), R.uniform(.8, 1.2), 3, 1.5)
 for k in range(16): x = R.uniform(X0 + 40, X1 - 160); C0 = np.interp(x, C[:, 0], C[:, 1]); pose("pirogue", x, C0 - R.uniform(9, 14), R.uniform(-.5, .5) + 1.6, 3)
+for n, t, P in L: # voitures et motos garées entre le trottoir et les façades
+    if t not in (AV, BD): continue
+    for x, y, d in long(P, 21, 4):
+        for sd in (-1, 1):
+            nx, ny = -d[1] * sd, d[0] * sd; u = R.random(); o = LARG[t] + 3.45; q = (x + nx * o, y + ny * o)
+            if lit(sable, *q, RZ) > .3: continue
+            if u < .30: plante(R.choice(["v_berline", "v_berline", "v_break", "v_taxi", "v_minibus"]), *q, 1, 2.9, 2.3, math.atan2(-d[0], -d[1]) + (math.pi if sd < 0 else 0) + R.uniform(-.04, .04))
+            elif u < .52:
+                for j in range(R.randint(2, 4)): plante("moto_garee", q[0] + d[0] * j * 1.05, q[1] + d[1] * j * 1.05, 1, 2.6, .4, math.atan2(-nx, -ny) + R.uniform(-.15, .15))
 n0 = len(PL)
 for _ in range(9000): # arbres des cours, herbes hautes
     if len(PL) > n0 + 620: break
@@ -230,7 +243,7 @@ for P, l in morceaux:
         a0, a1 = (math.atan2(q[1] - r0[1], q[0] - r0[0]) for q in (CI[-1], P[0])); da = (a0 - a1) % (2 * math.pi); k = max(3, int(da / .25)); CI += [[round(r0[0] + r0[2] * math.cos(a0 - da * j / k), 2), round(r0[1] + r0[2] * math.sin(a0 - da * j / k), 2)] for j in range(1, k)]
     CI += [[round(float(x), 2), round(float(y), 2)] for x, y in P]
 dep = route("Boulevard du 13 Janvier"); i = len(dep) // 2 + 12; d = dep[i + 1] - dep[i]; d /= np.hypot(*d); dx = dep[i] + np.array([-d[1], d[0]]) * 7
-json.dump(dict(origine=[X0, Y0], taille=[W, H], resolution=RES, zones=RZ, etendue=[X1 - X0, Y1 - Y0], depart=[round(float(dx[0]), 2), round(float(dx[1]), 2), round(math.atan2(-d[0], -d[1]), 4)], lieux=LIEUX, noeuds=noeuds, troncons=tr, circuit=CI, batiments=B, plantes=PL, objets=OB), open(os.path.join(G, "donnees", "lome.json"), "w"), separators=(",", ":"), ensure_ascii=False)
+json.dump(dict(origine=[X0, Y0], taille=[W, H], resolution=RES, zones=RZ, etendue=[X1 - X0, Y1 - Y0], depart=[round(float(dx[0]), 2), round(float(dx[1]), 2), round(math.atan2(-d[0], -d[1]), 4)], lieux=LIEUX, noeuds=noeuds, troncons=tr, circuit=CI, batiments=B, plantes=PL, objets=OB, feux=FEUX), open(os.path.join(G, "donnees", "lome.json"), "w"), separators=(",", ":"), ensure_ascii=False)
 if len(sys.argv) > 1: # aperçu du plan
     im = np.zeros((H, W, 3), "u1"); im[:] = (196, 150, 110); Z = lambda M_: M_[(np.arange(H) * RES / RZ).astype(int).clip(0, h_ - 1)][:, (np.arange(W) * RES / RZ).astype(int).clip(0, w - 1)]
     im[Z(herbe) > .5] = (120, 150, 80); im[Z(sable) > .5] = (235, 214, 160); im[Z(eau) < 0] = (70, 130, 190); im[e < 0] = (60, 60, 64); im[(e < 0) & (ty == PA)] = (130, 120, 110); im[(e < 0) & (ty == SA)] = (216, 176, 130); o = occ[(np.arange(H) * RES).astype(int).clip(0, occ.shape[0] - 1)][:, (np.arange(W) * RES).astype(int).clip(0, occ.shape[1] - 1)]; im[o & (e > 0)] = (240, 236, 226); Image.fromarray(im).save(sys.argv[1])

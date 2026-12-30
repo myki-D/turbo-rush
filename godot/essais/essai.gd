@@ -2,12 +2,14 @@ extends Node
 ## Essai automatique : pilote la voiture et prend des photos. Lancer : godot --path . -- essai <dossier> <scénario>
 var jeu: Node3D
 func _ready() -> void: _go()
-func attendre(n: int) -> void: for i in n: await get_tree().process_frame
+# le dessin est coupé pendant l'attente, sauf les 5 dernières images : il faut --fixed-fps, et la fumée (particules) n'avance pas
+func attendre(n: int) -> void:
+	for i in n: RenderingServer.render_loop_enabled = i >= n - 5; await get_tree().process_frame
 func photo(n: String) -> void:
 	await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png(OS.get_cmdline_user_args()[1] + "/" + n + ".png"); print("photo %s : %d objets, %d appels, %d k triangles" % [n, RenderingServer.get_rendering_info(0), RenderingServer.get_rendering_info(2), RenderingServer.get_rendering_info(1) / 1000])
 func _go() -> void:
 	var a := OS.get_cmdline_user_args(); await attendre(3); var s: String = a[2]; var v: Voiture = jeu.voiture
-	if a.size() > 3: jeu.qualite = int(a[3])
+	if a.size() > 3: jeu.qualite = int(a[3]) + 1
 	if a.size() > 4: jeu.heure = a[4]
 	jeu.appliquer()
 	match s:
@@ -34,6 +36,34 @@ func _go() -> void:
 			var c := a[6].split_floats(","); v.placer(jeu.quartier.retour(Vector3(c[0], 0, c[1]), Vector3(-sin(deg_to_rad(float(a[7]))), 0, -cos(deg_to_rad(float(a[7])))))); if a.size() > 8: jeu.choisir(a[8])
 			jeu.camera._pret = false; await attendre(26); await photo(a[5])
 		"vie": await _vie()
+		"orbite": # orbite <nom> <x,z> <cap> <lacet> <pente> [heure] : la voiture vue de côté
+			var c := a[6].split_floats(","); v.placer(jeu.quartier.retour(Vector3(c[0], 0, c[1]), Vector3(-sin(deg_to_rad(float(a[7]))), 0, -cos(deg_to_rad(float(a[7])))))); jeu.quartier.suivre(v.global_position, true); jeu.camera._pret = false; await attendre(20); jeu.camera.tenu = true; jeu.camera.tourner(Vector2(deg_to_rad(float(a[8])), deg_to_rad(float(a[9])))); await attendre(4); await photo(a[5])
+		"poids": # faces affichées par modèle au départ
+			var l := []
+			for m: String in jeu.quartier._paquets:
+				var n := 0; var me: Mesh = jeu.quartier._paquets[m].mesh; for i in me.get_surface_count(): n += me.surface_get_array_index_len(i) / 3
+				l.append([n * jeu.quartier._paquets[m].visible_instance_count / 1000, m, n, jeu.quartier._paquets[m].visible_instance_count])
+			l.sort(); l.reverse(); print(l.slice(0, 22)); var tot := 0; for x in l: tot += x[0]
+			print("total k ", tot)
+		"recul": # marche arrière : la caméra passe devant
+			var c := a[6].split_floats(","); v.placer(jeu.quartier.retour(Vector3(c[0], 0, c[1]), Vector3(-1, 0, 0))); jeu.quartier.suivre(v.global_position, true); jeu.set_physics_process(false); v.frein = true; await attendre(70); await photo(a[5]); print("recul ", jeu.camera.recul, " vitesse ", v.vitesse_kmh())
+		"gens": # gens <nom> <proche 0/1> : tous les passants alignés
+			var co := Corps.tous(); var i := 0; jeu.vie.nombre(0, 0); var o := v.global_position; var dr := v.global_basis.x; var av := -v.global_basis.z; v.visible = false
+			for m: String in co:
+				var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.use_custom_data = true; mm.mesh = co[m][int(a[6])]; mm.instance_count = 1; var ps: Array = [[Corps.anim.marche[0] + 3], [Corps.anim.repos[0]], [Corps.anim.marche[0] + 8], [Corps.anim.repos[0] + 4], [Corps.anim.course[0] + 4], [Corps.anim.fache[0]], [Corps.anim.repos[0]]]
+				var l: float = ps[i][0] if a.size() < 8 else float(a[7]); mm.set_instance_transform(0, Transform3D(Basis(Vector3.UP, v.rotation.y + (PI + 0.35 if a.size() < 9 else deg_to_rad(float(a[8])))), o + dr * (i - 3) * 0.85 + av * 1.0)); mm.set_instance_color(0, Color.WHITE); mm.set_instance_custom_data(0, Color(l, l, 0.13 + i * 0.137, 2.0 + i)); var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; jeu.add_child(mi); i += 1
+			jeu.camera.set_process(false); jeu.camera.fov = 34; jeu.camera.global_position = o - av * 4.6 + Vector3.UP * 1.35; jeu.camera.look_at(o + av * 1.0 + Vector3.UP * 0.92); await attendre(8); await photo(a[5])
+		"percute": # percute <nom> <vitesse> <images après> : un passant devant la voiture
+			var vie: Vie = jeu.vie; vie.nombre(0, 4); await attendre(6); jeu.set_physics_process(false); var av := -v.global_basis.z; var g: Vie.Passant = vie._gens[0]; var o := v.global_position + av * 9.0; g.ancre = true; g.etat = 0; g.pos = Vector2(o.x, o.z); g.ecart = Vector2.ZERO; g.alerte = 0; v.velocity = av * float(a[6]); v.gaz = 0.6
+			var k := 0; while g.etat == 0 and k < 120: g.pos = Vector2(o.x, o.z); g.ecart = Vector2.ZERO; await get_tree().physics_frame; k += 1
+			print("percuté après %d images, état %d, vitesse %.0f km/h" % [k, g.etat, v.vitesse_kmh()]); v.gaz = 0; jeu.camera.set_process(false)
+			for z in int(a[7]): await get_tree().physics_frame; v.frein = v.vitesse_kmh() > 3; if z % 30 == 0: print("  %.1f s : état %d, hauteur %.2f" % [z / 60.0, g.etat, g.y])
+			var pg := Vector3(g.pos.x, 0.8, g.pos.y); jeu.camera.fov = 45; jeu.camera.global_position = pg - av * 2.0 + v.global_basis.x * 4.2 + Vector3.UP * 1.0; jeu.camera.look_at(pg); await attendre(3); await photo(a[5])
+		"mesure": # mesure <images> : temps moyen d'une image, dessin et calcul, à trois endroits de la ville
+			for lieu in [Vector4(-293, 160, 90, 0), Vector4(60, 9, 90, 0), Vector4(-395, 539, 90, 0)]:
+				v.placer(jeu.quartier.retour(Vector3(lieu.x, 0, lieu.y), Vector3(-1, 0, 0))); jeu.camera._pret = false; await attendre(12); var t0 := Time.get_ticks_usec(); var cpu := 0.0; var nb := int(a[6])
+				for i in nb: await get_tree().process_frame; cpu += Performance.get_monitor(Performance.TIME_PROCESS) + Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)
+				print("mesure %s : %.1f ms par image, scripts %.2f ms, %d appels, %d k triangles" % [lieu, (Time.get_ticks_usec() - t0) / 1000.0 / nb, cpu * 1000 / nb, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000])
 	get_tree().quit()
 func _physique() -> void:
 	if OS.get_cmdline_user_args().size() > 6: jeu.voiture.regler(OS.get_cmdline_user_args()[6]); jeu.vie.nombre(0, 0)
@@ -73,14 +103,14 @@ func _entrees() -> void:
 	ok.append(["drift", v.frein_main]); _doigt(4, f.call("main"), false); var m: int = jeu.camera.mode; _doigt(5, f.call("vue"), true); _doigt(5, f.call("vue"), false); ok.append(["vue", jeu.camera.mode == (m + 1) % 3])
 	_doigt(6, f.call("retour"), true); _doigt(6, f.call("retour"), false); for i in 3: await tick
 	ok.append(["remise en route", v.vitesse_kmh() < 5 and v.sur_route]); _doigt(7, f.call("pause"), true); _doigt(7, f.call("pause"), false); ok.append(["pause", get_tree().paused])
-	for q in 3: jeu.changer_qualite(); await attendre(2)
+	for q in 4: jeu.changer_qualite(); await attendre(2)
 	for q in 3: jeu.changer_heure(); await attendre(2)
 	h.basculer_menu(); ok.append(["reprise", not get_tree().paused]); _touche(KEY_W, true); _touche(KEY_A, true); for i in 60: await tick
 	ok.append(["clavier", v.vitesse_kmh() > 20 and v.volant < -0.9]); _touche(KEY_W, false); _touche(KEY_A, false)
 	ok.append(["bande fermée", not h.choix_ouvert()]); var pa: Vector2 = h._boutons().auto[0]; _doigt(8, pa, true); _doigt(8, pa, false); await attendre(3); ok.append(["bande ouverte au doigt", h.choix_ouvert()])
 	var carte: Control = h._cartes["x90plus"]; h._defile.scroll_horizontal = int(carte.position.x) - 100; await attendre(3); var pc := carte.get_global_rect().get_center(); _doigt(9, pc, true); await attendre(2); _doigt(9, pc, false); await attendre(3)
 	ok.append(["carte touchée", v.fiche.cle == "x90plus"]); ok.append(["volant ignoré sur la bande", h._doigts.is_empty()]); pc = (h._cartes["c#c8102e"] as Control).get_global_rect().get_center(); _doigt(9, pc, true); await attendre(2); _doigt(9, pc, false); await attendre(3); ok.append(["couleur touchée", v.teinte.is_equal_approx(Color("#c8102e"))])
-	_touche(KEY_PAGEDOWN, true); _touche(KEY_PAGEDOWN, false); await attendre(2); ok.append(["page suivante", v.fiche.cle == "dashing"]); ok.append(["4 roues, 1 caisse", v._roues.size() == 4 and v._caisse.get_child_count() == 1]); await attendre(400); ok.append(["bande refermée seule", not h.choix_ouvert()])
+	_touche(KEY_PAGEDOWN, true); _touche(KEY_PAGEDOWN, false); await attendre(2); ok.append(["page suivante", v.fiche.cle == "dashing"]); ok.append(["4 roues, 1 caisse", v._roues.size() == 4 and v._caisse.get_child_count() == 2]); await attendre(400); ok.append(["bande refermée seule", not h.choix_ouvert()])
 	print("fenêtre ", get_window().size, " affichage ", h.size)
 	for x in ok: print("ok  " if x[1] else "RATÉ ", x[0])
 func _voitures() -> void:
@@ -104,12 +134,12 @@ func _vie() -> void: # une minute de ville : personne n'est percuté, rien ne se
 	while t < 60:
 		rang = _piloter(rang)
 		await pas; t += 1.0 / 60; n += 1; if v.vitesse_kmh() < 2 and t > 3 and int(t * 60) % 120 == 0: jeu.remettre()
-		for g in vie._gens: var x: Vector3 = v.to_local(Vector3((g.pos + g.ecart).x, 0, (g.pos + g.ecart).y)); if absf(x.x) < 1.0 and absf(x.z) < 2.3: ecr += 1
+		ecr = vie.renverses
 		if int(t * 60) % 30 == 0:
 			for a in vie._autos:
 				if q.lire(Vector3(a.pos.x, 0, a.pos.y)).x > 0.5: hors += 1
 				if a.v < 0.3: immobile += 1
-				for b in vie._autos: if a != b and a.pos.distance_to(b.pos) < 1.6: croix += 1
+				for b in vie._autos: if a != b and a.pos.distance_to(b.pos) < 1.6: croix += 1; if "detail" in OS.get_cmdline_user_args(): print("  %.1f %s %s v %.1f force %.1f arret %.1f dir %s / %s %s v %.1f force %.1f dir %s fin %d,%d" % [t, a.modele, a.pos.round(), a.v, a.force, a.arret, a.dir.snapped(Vector2(0.1,0.1)), b.modele, b.pos.round(), b.v, b.force, b.dir.snapped(Vector2(0.1,0.1)), a.fin, b.fin])
 	print("1 min : passants touchés %d, véhicules hors route %d, à l'arrêt %.0f %%, superposés %d, objets renversés %d, joueur %.0f m" % [ecr, hors, 100.0 * immobile / (120.0 * vie._autos.size()), croix / 2, vie._chutes.size(), v.distance])
 
 func _piloter(rang: int) -> int: # conducteur d'essai : vise un peu devant et ralentit avant les virages

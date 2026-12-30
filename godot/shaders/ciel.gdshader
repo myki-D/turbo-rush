@@ -4,7 +4,7 @@ float b(vec2 p) { return texture(grain, p / 256.0).r; }
 float f(vec2 p) { return b(p) * 0.5 + b(p * 2.1 + 3.0) * 0.26 + b(p * 4.4 + 9.0) * 0.14 + b(p * 9.1 + 21.0) * 0.1; }
 void sky() {
 	vec3 d = EYEDIR; float y = max(d.y, 0.0), s = LIGHT0_ENABLED ? max(dot(d, LIGHT0_DIRECTION), 0.0) : 0.0; vec3 c = mix(bas, haut, pow(y, 0.45)); c = mix(c, halo, pow(s, 6.0) * 0.35 * (1.0 - y * 0.6)); c += halo * pow(s, 60.0) * 0.5;
-	if (d.y > 0.015) { vec2 p = d.xz / (d.y + 0.12) * 2.6 + TIME * 0.012; float n = f(p), m = f(p + (LIGHT0_ENABLED ? LIGHT0_DIRECTION.xz : vec2(0.0)) * 0.35), q = smoothstep(1.0 - couvert, 1.12 - couvert * 0.75, n); vec3 nu = mix(mix(bas, vec3(1.0), 0.75), mix(haut, bas, 0.55) * 0.8, clamp((m - 0.42) * 2.2, 0.0, 1.0)); nu += halo * pow(s, 8.0) * 0.6; c = mix(c, nu, q * smoothstep(0.015, 0.16, d.y) * 0.9); }
+	if (d.y > 0.015) { vec2 p = d.xz / (d.y + 0.12) * 2.6; float n = f(p), m = f(p + (LIGHT0_ENABLED ? LIGHT0_DIRECTION.xz : vec2(0.0)) * 0.35), q = smoothstep(1.0 - couvert, 1.12 - couvert * 0.75, n); vec3 nu = mix(mix(bas, vec3(1.0), 0.75), mix(haut, bas, 0.55) * 0.8, clamp((m - 0.42) * 2.2, 0.0, 1.0)); nu += halo * pow(s, 8.0) * 0.6; c = mix(c, nu, q * smoothstep(0.015, 0.16, d.y) * 0.9); }
 	c *= energie; if (etoiles > 0.0) { vec2 u = d.xz / (abs(d.y) + 0.3) * 90.0; float h = fract(sin(dot(floor(u), vec2(12.98, 78.23))) * 43758.5); c += vec3(step(0.988, h) * smoothstep(0.35, 0.05, length(fract(u) - 0.5)) * etoiles * smoothstep(0.05, 0.3, d.y)); }
 	if (LIGHT0_ENABLED && !AT_CUBEMAP_PASS) { c += LIGHT0_COLOR * smoothstep(0.99985, 0.99995, s) * 12.0; }
 	COLOR = d.y < 0.0 ? mix(bas, vec3(0.30, 0.24, 0.18), smoothstep(0.0, -0.25, d.y)) * energie : c;

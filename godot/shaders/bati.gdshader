@@ -5,7 +5,7 @@ render_mode cull_disabled;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform sampler2D terre : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D affiches : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
-uniform float nuit = 0.0; uniform float fin = 1.0;
+uniform float nuit = 0.0; uniform float feux = 0.0;
 varying vec3 loc; varying vec3 monde; varying vec3 nl; varying flat float id; varying flat vec4 tt;
 void vertex() { loc = VERTEX; nl = NORMAL; id = floor(UV2.x * 32.0); tt = INSTANCE_CUSTOM; monde = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 float joint(vec2 q, vec2 t, float e, float px) { vec2 f = abs(fract(q / t) - 0.5) * t; return max(smoothstep(t.x * 0.5 - e, t.x * 0.5 - e * 0.4, f.x), smoothstep(t.y * 0.5 - e, t.y * 0.5 - e * 0.4, f.y)) * (1.0 - smoothstep(0.15, 0.6, px / min(t.x, t.y))); }
@@ -30,6 +30,7 @@ void fragment() {
 	else if (m == 14) { c *= 0.7 + 0.7 * bruit(grain, q * 60.0 + loc.z * 40.0); ru = 0.35; sp = 0.5; }
 	else if (m == 15) { me = 0.75; ru = 0.36; }
 	else if (m == 16) { c *= 0.8 + 0.35 * g2; ru = 0.95; sp = 0.1; em = c * max(dot(n, vec3(0.0, -1.0, 0.0)), 0.0) * 0.25 * (1.0 - nuit); }
+	else if (m == 25) { float a = abs(feux - tt.r) < 0.25 ? 0.0 : abs(feux - 2.0 - tt.r) < 0.25 ? 1.0 : 2.0, l = c.g > c.r ? 0.0 : c.g > 0.2 ? 1.0 : 2.0; float on = step(abs(a - l), 0.1); em = c * on * 4.0; c *= 0.12 + 0.6 * on; ru = 0.3; }
 	else if (m == 17) { em = c * 2.2; }
 	else if (m == 19) { c *= tt.rgb; ru = 0.24; me = 0.25; sp = 0.6; c = mix(c, vec3(0.33, 0.22, 0.14), 0.45 * (1.0 - smoothstep(0.25, 0.75, loc.y)) * g2); }
 	else if (m == 20) { em = c * mix(0.35, 5.0, nuit); ru = 0.2; } else if (m == 21) { em = c * mix(0.25, 3.0, nuit) + c * tt.a * 5.0; ru = 0.2; }

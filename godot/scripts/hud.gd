@@ -13,6 +13,8 @@ var _defile: ScrollContainer
 var _reste := 0.0
 var _rue_n := "Lomé"
 var _rue_t := 0
+var _souris := Vector2.INF
+var _traits: Array = []
 const COULEURS := ["", "#f2f2f2", "#17181c", "#c8102e", "#1f4fa0", "#e86a10", "#3d5a45", "#c9b48a", "#8fa3ad"]
 
 func _ready() -> void:
@@ -35,7 +37,7 @@ func _faire_menu() -> void:
 		var x := Button.new(); x.text = texte.call(); x.custom_minimum_size = Vector2(320, 50); x.add_theme_font_size_override("font_size", 20); var s := StyleBoxFlat.new(); s.bg_color = Color(1, 1, 1, 0.09); s.set_corner_radius_all(26); x.add_theme_stylebox_override("normal", s); var s2 := s.duplicate(); s2.bg_color = Color("#e8784e"); x.add_theme_stylebox_override("pressed", s2); x.add_theme_stylebox_override("hover", s); x.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 		x.pressed.connect(func() -> void: action.call(); x.text = texte.call()); v.add_child(x)
 	b.call(func() -> String: return "Reprendre", basculer_menu)
-	b.call(func() -> String: return "Image : " + jeu.QUALITES[jeu.qualite], func() -> void: jeu.changer_qualite())
+	b.call(func() -> String: return "Image : " + jeu.nom_qualite(), func() -> void: jeu.changer_qualite())
 	b.call(func() -> String: return "Heure : " + jeu.heure, func() -> void: jeu.changer_heure())
 	b.call(func() -> String: return "Conduite : " + jeu.conduite, func() -> void: jeu.changer_conduite())
 	b.call(func() -> String: return "Direction : " + ("Flèches" if jeu.fleches else "Volant"), func() -> void: jeu.changer_direction())
@@ -106,14 +108,25 @@ func _input(e: InputEvent) -> void:
 				"auto": ouvrir_choix(not _choix.visible); return
 				"retour": jeu.remettre(); return
 				"vue": jeu.camera.suivante(); return
-				"klaxon": jeu.voiture.klaxonner(); return
+				"klaxon": jeu.klaxonner(); return
+			if role == "": role = "regard" # ailleurs sur l'écran : on tourne autour de la voiture
 			_doigts[e.index] = [role, p, p]
 		else: _doigts.erase(e.index)
-	elif e is InputEventScreenDrag and _doigts.has(e.index): _doigts[e.index][2] = (e as InputEventScreenDrag).position
+		jeu.camera.tenu = _doigts.values().any(func(d: Array) -> bool: return d[0] == "regard")
+	elif e is InputEventScreenDrag and _doigts.has(e.index):
+		var d: Array = _doigts[e.index]; var p1 := (e as InputEventScreenDrag).position
+		if d[0] == "regard": jeu.camera.tourner((p1 - d[2]) / size.y * 3.4)
+		d[2] = p1
+	elif e is InputEventMouseMotion and e.device != InputEvent.DEVICE_ID_EMULATION and not tactile: # le curseur suffit, sans cliquer
+		if _souris.distance_to(e.position) < size.x * 0.25 and not (_choix.visible and _choix.get_global_rect().has_point(e.position)): jeu.camera.tourner((e.position - _souris) / size.x * TAU * 1.15)
+		_souris = e.position
+	elif e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]: jeu.camera.zoomer(0.93 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.075)
+	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed: jeu.camera.tenu = false
 	elif e is InputEventMouseButton and e.pressed and e.device != InputEvent.DEVICE_ID_EMULATION:
 		var bs := _boutons()
 		if e.position.distance_to(bs.pause[0]) < bs.pause[1] * 1.2: basculer_menu()
 		elif e.position.distance_to(bs.auto[0]) < bs.auto[1] * 1.2: ouvrir_choix(not _choix.visible)
+		elif e.button_index == MOUSE_BUTTON_LEFT: jeu.camera.tenu = true
 
 func commandes() -> Dictionary:
 	var c := {volant = 0.0, gaz = 0.0, frein = false, main = false, nitro = false}
@@ -137,11 +150,11 @@ func _process(dt: float) -> void:
 func _lieu() -> String: # nom de la rue où l'on roule, ou du lieu connu le plus proche
 	_rue_t -= 1
 	if _rue_t <= 0:
-		_rue_t = 40; var q: Quartier = jeu.quartier; var p := Vector2(jeu.voiture.global_position.x, jeu.voiture.global_position.z); var mieux := 24.0
+		_rue_t = 30; var q: Quartier = jeu.quartier; var p := Vector2(jeu.voiture.global_position.x, jeu.voiture.global_position.z); var mieux := 24.0
 		for l: String in q.lieux: if p.distance_to(Vector2(q.lieux[l][0], q.lieux[l][1])) < 62: _rue_n = l; return l
 		for t: Dictionary in q.troncons:
-			if p.distance_to(t.p[t.p.size() / 2]) > t.p.size() * 4.0 + 40: continue
-			for i in range(0, t.p.size() - 1): var d := p.distance_to(Geometry2D.get_closest_point_to_segment(p, t.p[i], t.p[i + 1])); if d < mieux: mieux = d; _rue_n = t.n
+			if not t.cadre.has_point(p): continue
+			for i in range(0, t.p.size() - 1, 2): var d := p.distance_to(Geometry2D.get_closest_point_to_segment(p, t.p[i], t.p[mini(i + 2, t.p.size() - 1)])); if d < mieux: mieux = d; _rue_n = t.n
 	return _rue_n
 
 func _pilule(r: Rect2, a: float) -> void:
@@ -161,6 +174,8 @@ func _draw() -> void:
 	var rp := 76 * k; var cp := Vector2(size.x - rp - 20 * k, rp + 18 * k); draw_circle(cp, rp, Color(0.047, 0.059, 0.078, 0.5), true, -1, true); var q: Quartier = jeu.quartier; var ex := 0.36 * k; var pts := PackedVector2Array(); var uvs := PackedVector2Array(); var tm := q.etendue; var pos := Vector2(v.global_position.x, v.global_position.z) - q.origine; var cap := v.global_rotation.y
 	for i in 40: var a := TAU * i / 40.0; var d := Vector2(cos(a), sin(a)) * (rp - 3 * k); pts.append(cp + d); uvs.append((pos + d.rotated(-cap) / ex) / tm)
 	draw_colored_polygon(pts, Color.WHITE, uvs, _plan); draw_arc(cp, rp - 1, 0, TAU, 56, Color(1, 1, 1, 0.16), 1.5, true); draw_colored_polygon(PackedVector2Array([cp + Vector2(0, -10) * k, cp + Vector2(7, 8) * k, cp + Vector2(0, 4) * k, cp + Vector2(-7, 8) * k]), Color("#e8784e"))
+	if jeu.camera.recul: # rappel discret : on regarde vers l'arrière
+		var tr := "MARCHE ARRIÈRE"; var zr := int(16 * k); var wr := f.get_string_size(tr, 0, -1, zr).x; _pilule(Rect2(size.x / 2 - wr / 2 - 16 * k, 66 * k, wr + 32 * k, 32 * k), 0.55); draw_string(f, Vector2(size.x / 2 - wr / 2, 88 * k), tr, 0, -1, zr, Color("#ffb39c"))
 	# touches
 	var bs := _boutons(); var tenu := {}
 	for d: Array in _doigts.values(): tenu[d[0]] = true

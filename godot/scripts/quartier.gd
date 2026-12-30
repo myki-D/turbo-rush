@@ -3,7 +3,8 @@ class_name Quartier extends Node3D
 ## Tout vient de donnees/lome.json et donnees/lome.bin, écrits par outils/ville_lome.py d'après le plan de Lomé.
 const CARRE := 300.0
 const TEINTES := ["#f3e3c3", "#e9c9a0", "#d6e0d4", "#f0cfbf", "#ece8dc", "#cfdce4", "#efe0ac", "#dda68a", "#f7f4ec", "#d8c3a5", "#e8d5c0", "#c9b795"]
-const LOINTAINS := ["tour_bceao", "tour_cedeao", "banque_lames", "aerogare", "lions", "colombe", "grue", "avion", "immeuble_3", "immeuble_2"]
+const CASE := 48.0
+const REPERES := ["tour_bceao", "tour_cedeao", "banque_lames", "aerogare", "lions", "colombe", "grue", "avion", "cathedrale", "independance", "marche", "echangeur"]
 var nom := "Lomé"
 var taille := Vector2i.ZERO
 var origine := Vector2.ZERO
@@ -18,23 +19,36 @@ var circuit := PackedVector2Array()
 var noeuds: Array = []
 var troncons: Array = []
 var objets: Array = []
+var feux: Array = [] # carrefour, puis direction de son premier axe
 var lieux := {}
 var lampes := PackedVector3Array()
 var fiches := {}
-var _visibles: Array[MultiMeshInstance3D] = []
+var rayon := 200.0
+var _cases := {} # modèle -> case -> données prêtes à envoyer
+var _paquets := {}
+var _noeuds_mm := {}
+var _centre := Vector2.INF
+var _file: Array = []
+var _choix: Array = []
+var _mat_loin: ShaderMaterial
 var _formes: Array[Shape3D] = []
 var _corps: Array[RID] = []
 var _pas_zone := 2.5
 
 func _ready() -> void:
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://donnees/lome.json")); fiches = JSON.parse_string(FileAccess.get_file_as_string("res://donnees/lieux.json"))
-	taille = Vector2i(int(d.taille[0]), int(d.taille[1])); origine = Vector2(d.origine[0], d.origine[1]); etendue = Vector2(d.etendue[0], d.etendue[1]); resolution = d.resolution; depart = Vector3(d.depart[0], 0, d.depart[1]); angle_depart = d.depart[2]; _pas_zone = d.zones; noeuds = d.noeuds; objets = d.objets; lieux = d.lieux
+	taille = Vector2i(int(d.taille[0]), int(d.taille[1])); origine = Vector2(d.origine[0], d.origine[1]); etendue = Vector2(d.etendue[0], d.etendue[1]); resolution = d.resolution; depart = Vector3(d.depart[0], 0, d.depart[1]); angle_depart = d.depart[2]; _pas_zone = d.zones; noeuds = d.noeuds; objets = d.objets; feux = d.get("feux", []); lieux = d.lieux
 	for t: Dictionary in d.troncons:
 		var p := PackedVector2Array(); for q: Array in t.p: p.append(Vector2(q[0], q[1]))
-		troncons.append({a = int(t.a), b = int(t.b), t = int(t.t), l = float(t.l), n = t.n, p = p})
+		troncons.append({a = int(t.a), b = int(t.b), t = int(t.t), l = float(t.l), n = t.n, p = p, cadre = _cadre(p)})
 	for p: Array in d.circuit: circuit.append(Vector2(p[0], p[1]))
 	for i in circuit.size(): longueur += circuit[i].distance_to(circuit[(i + 1) % circuit.size()])
 	_sol(); _decor(d.batiments, d.plantes); _limites()
+
+func _cadre(p: PackedVector2Array) -> Rect2:
+	var r := Rect2(p[0], Vector2.ZERO)
+	for q in p: r = r.expand(q)
+	return r.grow(26)
 
 func _exit_tree() -> void:
 	for c in _corps: PhysicsServer3D.free_rid(c)
@@ -48,27 +62,88 @@ func _sol() -> void:
 	var mi := MeshInstance3D.new(); mi.name = "Sol"; mi.mesh = plan; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi)
 	var corps := StaticBody3D.new(); corps.name = "SolCorps"; corps.collision_layer = 1; var f := CollisionShape3D.new(); f.shape = WorldBoundaryShape3D.new(); corps.add_child(f); add_child(corps)
 
+## Le décor est rangé par petites cases. Autour du joueur on affiche les vrais modèles, un seul paquet par modèle ; plus loin, des boîtes de quelques faces.
 func _decor(batiments: Array, plantes: Array) -> void:
-	var tas := {} # « carré|modèle » -> liste
+	var loin: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://donnees/loin.json")); var bo := PackedFloat32Array(); var fe := PackedFloat32Array(); var pa := PackedFloat32Array(); var compte := {}; var corps := {}; var formes := {}
 	for groupe: Array in [batiments, plantes]:
 		var plante := groupe == plantes
 		for b: Array in groupe:
-			var c := Vector2i(((Vector2(b[1], b[2]) - origine) / CARRE).floor()); var k := [c, b[0]]
-			if not tas.has(k): tas[k] = []
-			tas[k].append(b)
-			if plante and (b[0] == "lampe" or b[0] == "lampe_double"): lampes.append(Vector3(b[1], 7.8, b[2]) + (Vector3(sin(b[3]), 0, cos(b[3])) * 1.9 if b[0] == "lampe" else Vector3.ZERO))
-	var corps := {}; var formes := {}
-	for k: Array in tas:
-		var liste: Array = tas[k]; var modele: String = k[1]; var c := origine + (Vector2(k[0]) + Vector2(0.5, 0.5)) * CARRE; var centre := Vector3(c.x, 0, c.y); var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.use_custom_data = true; mm.mesh = Matieres.maille(modele); mm.instance_count = liste.size()
-		if not formes.has(modele): formes[modele] = _forme(modele)
-		if not corps.has(k[0]): var r := PhysicsServer3D.body_create(); PhysicsServer3D.body_set_mode(r, PhysicsServer3D.BODY_MODE_STATIC); PhysicsServer3D.body_set_collision_layer(r, 2); PhysicsServer3D.body_set_collision_mask(r, 0); PhysicsServer3D.body_set_state(r, PhysicsServer3D.BODY_STATE_TRANSFORM, Transform3D(Basis(), centre)); corps[k[0]] = r; _corps.append(r)
-		for i in liste.size():
-			var b: Array = liste[i]; var s: float = b[4] if b.size() > 4 else 1.0; var t := Transform3D(Basis(Vector3.UP, b[3]).scaled(Vector3.ONE * s), Vector3(b[1], 0, b[2]) - centre); var h := hash(b[1] * 7.0 + b[2]); mm.set_instance_transform(i, t); var teinte := Color(TEINTES[h % TEINTES.size()]).srgb_to_linear(); teinte.a = (h / 97 % 100) / 100.0; mm.set_instance_custom_data(i, teinte); mm.set_instance_color(i, Color.WHITE)
-			if formes[modele]: PhysicsServer3D.body_add_shape(corps[k[0]], formes[modele][0].get_rid(), Transform3D(Basis(Vector3.UP, b[3]), t.origin) * Transform3D(Basis(), formes[modele][1]))
-		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.position = centre; mi.set_meta("portee", 1600.0 if modele in LOINTAINS else 75.0 if modele == "herbe" else 330.0 if modele in ["cloture", "haie_1", "haie_2", "palmier_nain", "poteau", "lampe", "feu_tricolore"] else 620.0); mi.visibility_range_end_margin = 12.0
-		if modele == "herbe": mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mi); _visibles.append(mi)
+			var modele: String = b[0]; var p := Vector2(b[1], b[2]); var c := Vector2i(((p - origine) / CASE).floor()); var s: float = b[4] if b.size() > 4 else 1.0; var base := Basis(Vector3.UP, b[3]); var h := hash(b[1] * 7.0 + b[2]); var gr := (h / 97 % 100) / 100.0; var te := Color(TEINTES[h % TEINTES.size()]).srgb_to_linear()
+			if plante and (modele == "lampe" or modele == "lampe_double"): lampes.append(Vector3(b[1], 7.8, b[2]) + (Vector3(sin(b[3]), 0, cos(b[3])) * 1.9 if modele == "lampe" else Vector3.ZERO))
+			# collisions, par grands carrés
+			if not formes.has(modele): formes[modele] = _forme(modele)
+			if formes[modele]:
+				var kc := Vector2i(((p - origine) / CARRE).floor()); var centre := origine + (Vector2(kc) + Vector2(0.5, 0.5)) * CARRE; var cen := Vector3(centre.x, 0, centre.y)
+				if not corps.has(kc): var r := PhysicsServer3D.body_create(); PhysicsServer3D.body_set_mode(r, PhysicsServer3D.BODY_MODE_STATIC); PhysicsServer3D.body_set_collision_layer(r, 2); PhysicsServer3D.body_set_collision_mask(r, 0); PhysicsServer3D.body_set_state(r, PhysicsServer3D.BODY_STATE_TRANSFORM, Transform3D(Basis(), cen)); corps[kc] = r; _corps.append(r)
+				PhysicsServer3D.body_add_shape(corps[kc], formes[modele][0].get_rid(), Transform3D(base, Vector3(b[1], 0, b[2]) - cen) * Transform3D(Basis(), formes[modele][1]))
+			if modele in REPERES: # grands repères : toujours les vrais
+				var mi := MeshInstance3D.new(); var mm1 := Matieres.maille(modele); mi.mesh = mm1; mi.transform = Transform3D(base, Vector3(b[1], b[5] if b.size() > 5 else 0.0, b[2])); mi.visibility_range_end = 1500; add_child(mi); continue
+			var cu := Color(te.r, te.g, te.b, gr)
+			if modele == "feu_tricolore": cu = Color(b[5] if b.size() > 5 else 0.0, 0, 0, 0)
+			if not _cases.has(modele): _cases[modele] = {}
+			if not _cases[modele].has(c): _cases[modele][c] = PackedFloat32Array()
+			var d := base * s; _cases[modele][c].append_array(PackedFloat32Array([d.x.x, d.y.x, d.z.x, b[1], d.x.y, d.y.y, d.z.y, 0.0, d.x.z, d.y.z, d.z.z, b[2], 1, 1, 1, 1, cu.r, cu.g, cu.b, cu.a])); compte[modele] = compte.get(modele, 0) + 1
+			# la version lointaine
+			var l: Dictionary = loin.get(modele, {}); if l.is_empty() or l.boite == null and not plante: continue
+			var f := modele.get_slice("_", 0)
+			if f in ["cocotier", "palmier"] and modele != "palmier_nain": pa.append_array(_ligne_loin(base * s, Vector3(b[1], 0, b[2]), Color(0.16, 0.24, 0.05), c, 4.0 + gr * 0.9, 0))
+			elif f in ["manguier", "flamboyant"]: fe.append_array(_ligne_loin(base * s, Vector3(b[1], 0, b[2]), Color(0.55, 0.075, 0.015) if f == "flamboyant" else Color(0.055, 0.12, 0.022), c, 3.0 + gr * 0.9, 0))
+			elif not plante and l.boite != null:
+				var e: Array = l.boite; var mu := Color(l.mur[0], l.mur[1], l.mur[2]); if l.teinte: mu = te
+				if f == "cloture": mu = Color(0.42, 0.36, 0.29)
+				bo.append_array(_ligne_loin(base * Basis.from_scale(Vector3(e[2] - e[0], e[4], e[3] - e[1])), Vector3(b[1], 0, b[2]) + base * Vector3((e[0] + e[2]) / 2.0, 0, -(e[1] + e[3]) / 2.0), mu, c, (2.0 if f == "cloture" else 1.0 if l.pente else 0.0) + gr * 0.9, gr))
 	for r: RID in _corps: PhysicsServer3D.body_set_space(r, get_world_3d().space)
+	for modele: String in _cases:
+		# capacité : le plus grand nombre possible dans le rayon maximal reste borné par le total
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.use_custom_data = true; mm.mesh = Matieres.maille(modele); mm.visible_instance_count = 0; mm.custom_aabb = AABB(Vector3(origine.x, -5, origine.y), Vector3(etendue.x, 60, etendue.y)); _paquets[modele] = mm
+		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(mi); _noeuds_mm[modele] = mi
+		if modele == "herbe": mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_mat_loin = ShaderMaterial.new(); _mat_loin.shader = load("res://shaders/loin.gdshader"); _mat_loin.set_shader_parameter("origine", origine); _mat_loin.set_shader_parameter("carre", CASE)
+	for q: Array in [[_maison_loin(), bo], [_arbre_loin(), fe], [_palmier_loin(), pa]]:
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.use_custom_data = true; mm.mesh = q[0]; mm.instance_count = q[1].size() / 20; if mm.instance_count: mm.buffer = q[1]
+		(q[0] as Mesh).surface_set_material(0, _mat_loin); var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mm.custom_aabb = AABB(Vector3(origine.x, -60, origine.y), Vector3(etendue.x, 120, etendue.y)); mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(mi)
+
+func _ligne_loin(d: Basis, o: Vector3, c: Color, k: Vector2i, genre: float, toit: float) -> PackedFloat32Array: return PackedFloat32Array([d.x.x, d.y.x, d.z.x, o.x, d.x.y, d.y.y, d.z.y, o.y, d.x.z, d.y.z, d.z.z, o.z, c.r, c.g, c.b, 1, k.x, k.y, genre, toit])
+
+func _maille(p: PackedVector3Array, n: PackedVector3Array) -> ArrayMesh: var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = p; a[Mesh.ARRAY_NORMAL] = n; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); return m
+func _maison_loin() -> ArrayMesh: # murs jusqu'aux trois quarts, puis un toit en pente (redressé par le calcul quand il est plat)
+	var p := PackedVector3Array(); var n := PackedVector3Array(); var c := [Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(0.5, 0.5), Vector2(-0.5, 0.5)]
+	for i in 4:
+		var a: Vector2 = c[i]; var b: Vector2 = c[(i + 1) % 4]; var h := ((a + b) / 2).normalized(); var nm := Vector3(h.x, 0, h.y); var nt := Vector3(h.x * 0.4, 1, h.y * 0.4).normalized(); var at := a * 0.4; var bt := b * 0.4
+		for q: Array in [[a, 0.0, nm], [b, 0.0, nm], [b, 0.76, nm], [a, 0.0, nm], [b, 0.76, nm], [a, 0.76, nm], [a, 0.76, nt], [b, 0.76, nt], [bt, 1.0, nt], [a, 0.76, nt], [bt, 1.0, nt], [at, 1.0, nt]]: p.append(Vector3(q[0].x, q[1], q[0].y)); n.append(q[2])
+		for q: Vector2 in [at, bt, Vector2.ZERO]: p.append(Vector3(q.x, 1, q.y)); n.append(Vector3.UP)
+	return _maille(p, n)
+func _arbre_loin() -> ArrayMesh:
+	var p := PackedVector3Array(); var n := PackedVector3Array(); var pt := func(i: int, j: int) -> Vector3: var a := TAU * i / 7.0; var e := PI * j / 4.0; var r := 1.0 + 0.16 * sin(i * 2.4 + j * 1.7); return Vector3(sin(e) * cos(a) * 2.9, cos(e) * 1.7, sin(e) * sin(a) * 2.9) * r
+	for j in 4:
+		for i in 7: for v: Vector3 in [pt.call(i, j), pt.call(i + 1, j), pt.call(i + 1, j + 1), pt.call(i, j), pt.call(i + 1, j + 1), pt.call(i, j + 1)]: p.append(v + Vector3(0, 4.3, 0)); n.append(v.normalized())
+	for i in 3: var a := TAU * i / 3.0; var b := TAU * (i + 1) / 3.0; for v: Vector3 in [Vector3(cos(a) * 0.2, 0, sin(a) * 0.2), Vector3(cos(b) * 0.2, 0, sin(b) * 0.2), Vector3(0, 3.6, 0)]: p.append(v); n.append(Vector3(cos(a), -0.9, sin(a)).normalized())
+	return _maille(p, n)
+func _palmier_loin() -> ArrayMesh:
+	var p := PackedVector3Array(); var n := PackedVector3Array()
+	for i in 9:
+		var a := TAU * i / 9.0; var d := Vector3(cos(a), 0, sin(a)); var l := Vector3(-d.z, 0, d.x) * 0.42; var o := Vector3(0, 7.4, 0); var m := o + d * 1.7 + Vector3(0, 0.55, 0); var f := o + d * 3.1 + Vector3(0, -0.8, 0)
+		for v: Vector3 in [o, m - l, m + l, m - l, f, m + l]: p.append(v); n.append(Vector3(d.x * 0.4, 1, d.z * 0.4).normalized())
+	for i in 3: var a := TAU * i / 3.0; var b := TAU * (i + 1) / 3.0; for v: Vector3 in [Vector3(cos(a) * 0.2, 0, sin(a) * 0.2), Vector3(cos(b) * 0.2, 0, sin(b) * 0.2), Vector3(0, 7.4, 0)]: p.append(v); n.append(Vector3(cos(a), -0.9, sin(a)).normalized())
+	return _maille(p, n)
+
+## Recompose les paquets proches quand le joueur a bougé, quelques modèles par image pour ne jamais faire d'à-coup.
+func suivre(p: Vector3, tout := false) -> void:
+	var c := Vector2(p.x, p.z)
+	if _file.is_empty():
+		if not tout and c.distance_to(_centre) < 15.0: return
+		_centre = c; _file = _paquets.keys(); _choix.clear(); var r := int(ceil(rayon / CASE)) + 1; var k := Vector2i(((c - origine) / CASE).floor())
+		for x in range(k.x - r, k.x + r + 1):
+			for y in range(k.y - r, k.y + r + 1): var d := ((Vector2(x, y) + Vector2(0.5, 0.5)) * CASE + origine).distance_to(c); if d < rayon: _choix.append([Vector2i(x, y), d])
+	for i in (_file.size() if tout else 5):
+		if _file.is_empty(): break
+		var modele: String = _file.pop_back(); var cs: Dictionary = _cases[modele]; var b := PackedFloat32Array(); var lim := minf(rayon, 95.0) if modele == "herbe" else rayon
+		for q: Array in _choix: if q[1] < lim and cs.has(q[0]): b.append_array(cs[q[0]])
+		var n := b.size() / 20; var mm: MultiMesh = _paquets[modele]
+		if n > mm.instance_count or mm.instance_count > n * 3 + 24: mm.instance_count = n + n / 3 + 4
+		_noeuds_mm[modele].visible = n > 0; if n: b.resize(mm.instance_count * 20); mm.buffer = b
+		mm.visible_instance_count = n
+	if _file.is_empty(): _mat_loin.set_shader_parameter("centre", _centre); _mat_loin.set_shader_parameter("rayon", rayon)
 
 func _forme(modele: String) -> Variant:
 	var e: Array = fiches[modele]; var f := modele.get_slice("_", 0); var r := 0.0
@@ -118,6 +193,6 @@ func retour(p: Vector3, cap: Vector3) -> Transform3D:
 	ou += Vector2(-dir.y, dir.x) * l * 0.5
 	return Transform3D(Basis(Vector3.UP, atan2(-dir.x, -dir.y)), Vector3(ou.x, 0.05, ou.y))
 
-## Distance d'affichage du décor, selon la qualité d'image.
-func portee(k: float) -> void:
-	for mi in _visibles: mi.visibility_range_end = mi.get_meta("portee") * k + CARRE * 0.35
+## Rayon des vrais modèles autour du joueur, selon la qualité.
+func portee(r: float) -> void: if r != rayon: rayon = r; _centre = Vector2.INF; _file.clear()
+func nuit(v: float) -> void: _mat_loin.set_shader_parameter("nuit", v)

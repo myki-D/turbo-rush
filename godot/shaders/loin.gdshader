@@ -1,0 +1,20 @@
+// Lointain : chaque bâtiment ou arbre devient une boîte de quelques faces, effacée dès que le vrai modèle est affiché.
+// INSTANCE_CUSTOM : case x, case z, genre (0 toit plat, 1 toit en pente, 2 mur, 3 feuillage, 4 palmier) + graine, rouge du toit ; COLOR : murs, hauteur / 40 dans l'alpha
+shader_type spatial;
+render_mode cull_disabled, specular_disabled;
+uniform vec2 origine; uniform float carre = 48.0; uniform vec2 centre; uniform float rayon = 0.0; uniform float nuit = 0.0;
+varying vec3 loc; varying vec3 nl; varying flat vec3 teinte; varying flat vec4 g;
+void vertex() {
+	g = INSTANCE_CUSTOM; vec2 c = (g.xy + 0.5) * carre + origine; vec3 t = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz)); float k = floor(g.z);
+	if ((k == 0.0 || k == 2.0) && VERTEX.y > 0.7) { if (VERTEX.y > 0.9) { VERTEX.xz *= 2.5; } VERTEX.y = 1.0; }
+	loc = VERTEX * t; nl = NORMAL; teinte = COLOR.rgb;
+	if (distance(c, centre) < rayon) { VERTEX = vec3(0.0, -50.0, 0.0); }
+}
+void fragment() {
+	float k = floor(g.z), h = fract(g.z); vec3 c = teinte, em = vec3(0.0);
+	if (k < 1.5) {
+		if (abs(nl.y) < 0.3) { vec2 q = vec2(abs(nl.x) > 0.5 ? loc.z : loc.x, loc.y); vec2 p = q / vec2(2.7, 3.1); vec2 f = abs(fract(p) - vec2(0.5, 0.52)); float px = max(fwidth(p.x), fwidth(p.y)), w = step(f.x, 0.23) * step(f.y, 0.22) * (1.0 - smoothstep(0.35, 1.0, px)); float a = fract(sin(dot(floor(p) + h * 91.0, vec2(12.98, 78.23))) * 437.5); c = mix(c * (0.92 + 0.10 * a), vec3(0.03, 0.045, 0.06), w * 0.85); c *= 0.82 + 0.18 * smoothstep(0.0, 2.0, loc.y); em = vec3(1.0, 0.62, 0.26) * w * step(0.55, a) * nuit * 1.3; }
+		else if (k > 0.5) { c = mix(vec3(0.26, 0.06, 0.03), vec3(0.30, 0.27, 0.25), step(0.6, g.w)); if (g.w < 0.25) { c = vec3(0.05, 0.13, 0.30); } } else { c = c * 0.6 + 0.12; }
+	} else if (k > 2.5) { c *= (0.55 + 0.5 * smoothstep(-0.6, 0.9, nl.y)) * (0.85 + 0.3 * fract(sin(dot(floor(loc * 3.0), vec3(12.9, 78.2, 37.7))) * 43.5)); if (loc.y < 0.0) { c = vec3(0.12, 0.08, 0.05); } }
+	ALBEDO = c; ROUGHNESS = 0.9; EMISSION = em;
+}

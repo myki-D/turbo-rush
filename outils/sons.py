@@ -15,4 +15,8 @@ def ville(): # rumeur lointaine, petites motos qui passent, oiseaux ; neuf secon
         d = (t - c + 4.5) % 9 - 4.5; ph = 2 * np.pi * np.cumsum(f * (1 - .07 * np.tanh(d / l * 2))) / SR; m = np.tanh(2.5 * np.sin(ph) + 1.2 * np.sin(ph * 2 + .5)) * np.exp(-(d / l) ** 2); x += 1.1 * bande(m, 90, 1300)
     for _ in range(16): a = g.uniform(0, 8.7); f = g.uniform(2300, 4200); d = t - a; m = (d > 0) & (d < .13); x[m] += .55 * np.sin(2 * np.pi * (f * d[m] + g.uniform(-5000, 5000) * d[m] ** 2)) * np.sin(np.pi * d[m] / .13) ** 2
     ecrire("ville", x, .7)
-if __name__ == "__main__": moteur(); klaxon(); ville()
+def voix(): # « hé ! » : une source de cordes vocales passée dans les formants é
+    n = int(SR * .42); t = np.arange(n) / SR; f = 190 * (1 + .35 * np.sin(np.pi * np.clip(t / .42, 0, 1)) ) * (1 + .012 * np.sin(2 * np.pi * 6 * t)); ph = np.cumsum(f) / SR; src = np.interp(ph % 1, [0, .55, .62, 1], [0, 1, -.9, 0]) + .05 * g.standard_normal(n); x = np.zeros(n)
+    for fo, bw, a in ((430, 80, 1), (2050, 130, .55), (2650, 170, .4), (3500, 250, .18)): F = np.fft.rfft(src); q = np.fft.rfftfreq(n, 1 / SR); x += a * np.fft.irfft(F / (1 + ((q - fo) / bw) ** 2), n)
+    ecrire("voix", x * np.minimum(1, t / .025) * np.minimum(1, (.42 - t) / .12), .7)
+if __name__ == "__main__": moteur(); klaxon(); ville(); voix()
