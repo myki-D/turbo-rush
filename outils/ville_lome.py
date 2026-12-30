@@ -157,31 +157,42 @@ for i in R.sample(range(len(xs)), min(len(xs), 900)): # navires à quai, parall�
         B.append(["cargo", round(x, 2), round(y, 2), round(a, 4)]); occuper(x, y, a, F["cargo"], 4); nq += 1; n_ = math.hypot(gx_, gy_)
         if nq < 4: gx__, gy__ = x + gx_ / n_ * 44, y + gy_ / n_ * 44; libre(gx__, gy__, math.atan2(-gx_, -gy_), F["grue"], 1, 0) and pose("grue", gx__, gy__, math.atan2(-gx_, -gy_), 0, True)
 print("navires :", nq)
-CENTRE, BOUL, RUE = "immeuble_1 immeuble_1 immeuble_2 coin_orange immeuble_carrele boutique echoppes boutique_1 boutique_2 pharmacie hotel_brique appart_djidjole immeuble_3 immeuble_loggias immeuble_loggias tour_verre".split(), "immeuble_1 echoppes echoppes boutique_1 boutique_2 boutique_3 villa_1 immeuble_carrele appart_djidjole hotel_brique villa_portail immeuble_2 maison_2 immeuble_djidjole pharmacie coin_orange immeuble_loggias chantier villa_cube".split(), "maison_1 maison_2 maison_3 maison_4 maison_5 maison_6 villa_1 villa_2 villa_3 villa_4 villa_portail echoppes boutique_1 maison_anges villa_cube villa_cube chantier immeuble_loggias".split()
-RANG2 = RUE[:10]; RARE = {"tour_verre": 16, "immeuble_loggias": 90, "chantier": 34, "villa_cube": 110, "immeuble_djidjole": 12, "pharmacie": 4, "coin_orange": 26, "hotel_brique": 22, "appart_djidjole": 30, "immeuble_3": 14, "villa_portail": 80, "immeuble_carrele": 60, "boutique": 60, "banque": 14, "siege": 10}; nb = {}
+CENTRE, BOUL, RUE = "immeuble_1 immeuble_1 immeuble_2 coin_orange immeuble_carrele boutique echoppes boutique_1 boutique_2 pharmacie hotel_brique appart_djidjole immeuble_3 immeuble_loggias immeuble_loggias tour_verre immeuble_etroit_1 immeuble_etroit_2 immeuble_etroit_2 immeuble_bureaux".split(), "immeuble_1 echoppes echoppes boutique_1 boutique_2 boutique_3 villa_1 immeuble_carrele appart_djidjole hotel_brique villa_portail immeuble_2 maison_2 immeuble_djidjole pharmacie coin_orange immeuble_loggias chantier villa_cube immeuble_etroit_1 immeuble_etroit_1 immeuble_etroit_2 immeuble_bureaux".split(), "maison_1 maison_2 maison_3 maison_4 maison_5 maison_6 villa_1 villa_2 villa_3 villa_4 villa_portail echoppes boutique_1 maison_anges villa_cube villa_cube chantier immeuble_loggias".split()
+RANG2 = RUE[:10]; HAUT2 = "immeuble_barre immeuble_1 immeuble_2 immeuble_etroit_2 immeuble_etroit_1 maison_2 maison_4 villa_1 villa_3".split() # derrière les grandes rues : plus haut
+FIN_A, FIN_R = "immeuble_etroit_1 immeuble_etroit_2 boutique_1 boutique_3 immeuble_etroit_1 echoppes".split(), "boutique_1 boutique_3 immeuble_etroit_1 maison_3 villa_4 maison_6".split() # façades étroites pour combler les rues
+RARE = {"immeuble_bureaux": 46, "immeuble_barre": 150, "tour_verre": 16, "immeuble_loggias": 90, "chantier": 34, "villa_cube": 110, "immeuble_djidjole": 12, "pharmacie": 4, "coin_orange": 26, "hotel_brique": 22, "appart_djidjole": 30, "immeuble_3": 14, "villa_portail": 80, "immeuble_carrele": 60, "boutique": 60, "banque": 14, "siege": 10}; nb = {}
 GROS = np.array([T(c[1:]) for c in CARREFOURS[:24]])
-def rang(P, hw, liste, recul, trou):
+def rang(P, hw, liste, recul, trou, pas=3.):
     cum = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(P, axis=0).T))]); ln = cum[-1]
     for sd in (-1, 1):
         p = 6.; dernier = None
         while p < ln - 4:
             k = R.choice(liste)
             xx, yy = np.interp(p, cum, P[:, 0]), np.interp(p, cum, P[:, 1])
-            if liste is not RANG2 and np.hypot(GROS[:, 0] - xx, GROS[:, 1] - yy).min() < 110: k = R.choice(CENTRE)
+            if liste is not RANG2 and pas > 2 and np.hypot(GROS[:, 0] - xx, GROS[:, 1] - yy).min() < 110: k = R.choice(CENTRE)
             if k == dernier or (k in RARE and nb.get(k, 0) >= RARE[k]): p += .3; continue
-            f = F[k]; m = p + (f[2] - f[0]) / 2; x, y = np.interp(m, cum, P[:, 0]), np.interp(m, cum, P[:, 1]); i = min(int(np.searchsorted(cum, m)), len(P) - 1); d = P[i] - P[i - 1]; d = d / np.hypot(*d); nx, ny = -d[1] * sd, d[0] * sd; o = hw + recul - f[1]; ok = pose(k, x + nx * o, y + ny * o, math.atan2(-nx, -ny), recul - 1.3)
+            f = F[k]; m = p + (f[2] - f[0]) / 2; x, y = np.interp(m, cum, P[:, 0]), np.interp(m, cum, P[:, 1]); i = min(int(np.searchsorted(cum, m)), len(P) - 1); d = P[i] - P[i - 1]; d = d / np.hypot(*d); nx, ny = -d[1] * sd, d[0] * sd; o = hw + recul - f[1]; ok = pose(k, x + nx * o, y + ny * o, math.atan2(-nx, -ny), max(1.1, recul - 2.7) if recul < 8 else recul - 3.5, g=.1)
             if ok: nb[k] = nb.get(k, 0) + 1; dernier = k; p += f[2] - f[0] + R.uniform(*trou)
-            else: p += 3
+            else: p += min(pas, 1.5) if recul < 8 else pas
 for n, t, P in sorted(L, key=lambda q: q[1]):
     if t == PI: continue
     c = P[len(P) // 2]; centre = math.hypot(c[0] - T((470, 800))[0], c[1] - T((470, 800))[1]) < 430; rang(P, LARG[t], CENTRE if centre and t <= AV else BOUL if t <= AV else RUE, {BD: 6.5, AV: 5., PA: 3.6, SA: 2.6}[t], (.3, 1.6) if centre else (.4, 2.6))
 for n, t, P in L: # deuxième et troisième rangs, derrière les façades
-    if t != PI: rang(P, LARG[t], RANG2, 20., (.8, 5)); rang(P, LARG[t], RANG2, 35., (1, 8)); rang(P, LARG[t], RANG2, 51., (2, 14))
+    if t != PI: rang(P, LARG[t], FIN_A if t <= AV else FIN_R, {BD: 6.5, AV: 5., PA: 3.6, SA: 2.6}[t], (.15, .6), 1.2) # plus aucun trou en façade
+for n, t, P in L:
+    if t != PI: rang(P, LARG[t], HAUT2 if t <= AV else RANG2, 19., (.6, 3), 2.5); rang(P, LARG[t], HAUT2 if t == BD else RANG2, 34., (.8, 4), 2.5); rang(P, LARG[t], RANG2, 49., (1, 6), 2.5)
 nr = len(B)
-for _ in range(16000): # cœur des îlots
-    if len(B) > nr + 2600: break
+for _ in range(90000): # cœur des îlots
+    if len(B) > nr + 5200: break
     x, y = R.uniform(X0 + 20, X1 - 20), R.uniform(Y0 + 20, Y1 - 20)
-    if e.max() > 0 and 9 < lit(e, x, y, RES) and lit(herbe, x, y, RZ) < .3 and lit(sable, x, y, RZ) < .1 and lit(usine, x, y, RZ) < .2 and lit(e, x, y, RES) < 59: pose(R.choice(RUE[:10]), x, y, math.atan2(lit(e, x - 6, y, RES) - lit(e, x + 6, y, RES), lit(e, x, y - 6, RES) - lit(e, x, y + 6, RES)), 7, g=1.2)
+    if e.max() > 0 and 9 < lit(e, x, y, RES) and lit(herbe, x, y, RZ) < .3 and lit(sable, x, y, RZ) < .1 and lit(usine, x, y, RZ) < .2 and lit(aero, x, y, RZ) < .1 and lit(e, x, y, RES) < 59: pose(R.choice(RUE[:10]), x, y, math.atan2(lit(e, x - 6, y, RES) - lit(e, x + 6, y, RES), lit(e, x, y - 6, RES) - lit(e, x, y + 6, RES)), 7, g=.7)
+nr = len(B)
+for jx in np.arange(X0 + 24, X1 - 24, 17.): # loin des rues : quartiers en damier, vus de loin
+    for jy in np.arange(Y0 + 24, Y1 - 24, 18.):
+        if R.random() > .72 or lit(e, jx, jy, RES) < 45: continue
+        qx, qy = jx // 210, jy // 210; an = math.sin(qx * 12.9 + qy * 78.2) * .7; x, y = jx + R.uniform(-1.5, 1.5), jy + R.uniform(-1.5, 1.5)
+        if lit(herbe, x, y, RZ) < .3 and lit(sable, x, y, RZ) < .1 and lit(usine, x, y, RZ) < .2 and lit(aero, x, y, RZ) < .1: pose(R.choice(RANG2 + ["immeuble_1", "immeuble_etroit_2"]), x, y, an + R.choice((0, math.pi / 2)), 7, g=.6)
+print("bâtiments :", len(B), "dont loin des rues", len(B) - nr)
 for n, t, P in L: # murs de clôture entre les maisons
     if t not in (PA, SA, AV): continue
     cum = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(P, axis=0).T))])
@@ -311,7 +322,8 @@ for k, v in V.items():
     for (cy, cx), q in sorted(v.items()): d0 += [cx, cy, len(q)]; lignes += q
     idx[k] = [n_, *d0]; n_ += sum(len(q) for q in v.values())
 loin_ = []
-for k, q in sorted(VL.items()): loin_.append([*k, n_, len(q)]); lignes += q; n_ += len(q)
+for k, q in sorted(VL.items()): # bâtiments : les hauts d'abord, vus de plus loin que les maisons basses et les murs
+    q.sort(key=lambda v: v[5] < 11) if k[0] == 0 else None; loin_.append([*k, n_, len(q), sum(v[5] >= 11 for v in q) if k[0] == 0 else len(q)]); lignes += q; n_ += len(q)
 T_ = np.array(lignes, "f4"); T_ = np.round(T_ * 512) / 512; open(os.path.join(G, "donnees", "decor.bin"), "wb").write(zlib.compress(T_.astype("<f4").tobytes(), 9)); print("décor :", T_.shape, os.path.getsize(os.path.join(G, "donnees", "decor.bin")) // 1024, "Ko")
 # enseignes : les vrais noms, en lettres peintes (aucun logo)
 from PIL import ImageDraw, ImageFont

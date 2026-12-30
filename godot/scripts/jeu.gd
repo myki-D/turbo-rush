@@ -12,12 +12,12 @@ const JOURNEE := 960.0
 const QUALITES := ["Auto", "Léger", "Beau", "Ultra"]
 ## Du plus rapide au plus beau. haut : lignes d'image 3D ; ombre : portée ; coupes : cascades ; r : rayon des vrais modèles.
 const NIVEAUX := [
-	{haut = 540, msaa = 0, ombre = 38.0, coupes = 1, atlas = 1024, r = 85.0, lueur = false, autos = 12, gens = 20, riche = false},
-	{haut = 640, msaa = 0, ombre = 50.0, coupes = 1, atlas = 2048, r = 110.0, lueur = false, autos = 16, gens = 30, riche = false},
-	{haut = 800, msaa = 1, ombre = 60.0, coupes = 1, atlas = 2048, r = 135.0, lueur = false, autos = 20, gens = 40, riche = false},
-	{haut = 960, msaa = 1, ombre = 75.0, coupes = 1, atlas = 2048, r = 165.0, lueur = true, autos = 24, gens = 52, riche = false},
-	{haut = 1080, msaa = 1, ombre = 95.0, coupes = 1, atlas = 4096, r = 200.0, lueur = true, autos = 28, gens = 66, riche = true},
-	{haut = 1440, msaa = 1, ombre = 160.0, coupes = 2, atlas = 4096, r = 250.0, lueur = true, autos = 32, gens = 84, riche = true},
+	{haut = 480, msaa = 0, ombre = 32.0, coupes = 1, atlas = 1024, r = 85.0, lueur = false, autos = 9, gens = 14, riche = false},
+	{haut = 600, msaa = 0, ombre = 42.0, coupes = 1, atlas = 1024, r = 105.0, lueur = false, autos = 13, gens = 22, riche = false},
+	{haut = 720, msaa = 0, ombre = 52.0, coupes = 1, atlas = 2048, r = 130.0, lueur = false, autos = 17, gens = 32, riche = false},
+	{haut = 900, msaa = 0, ombre = 65.0, coupes = 1, atlas = 2048, r = 160.0, lueur = false, autos = 21, gens = 44, riche = false},
+	{haut = 1080, msaa = 1, ombre = 90.0, coupes = 1, atlas = 2048, r = 175.0, lueur = true, autos = 26, gens = 60, riche = true},
+	{haut = 1440, msaa = 1, ombre = 150.0, coupes = 2, atlas = 4096, r = 240.0, lueur = true, autos = 32, gens = 80, riche = true},
 	{haut = 2160, msaa = 2, ombre = 300.0, coupes = 4, atlas = 4096, r = 330.0, lueur = true, autos = 38, gens = 120, riche = true},
 ]
 const DEFINITIONS := [0, 720, 1080, 1440, 2160] # lignes d'image ; 0 : selon la machine
@@ -59,9 +59,10 @@ var _plouf := 0.0
 @onready var quartier: Quartier = $Quartier
 
 func _ready() -> void:
-	niveau = 1 if doigts() else 4
+	niveau = 1 if doigts() else 3
 	var f := ConfigFile.new()
-	if f.load(REGLAGES) == OK: definition = clampi(f.get_value("image", "definition", 0), 0, 4); compteur = f.get_value("image", "compteur", false); qualite = clampi(f.get_value("image", "mode", 0), 0, 3); niveau = clampi(f.get_value("image", "niveau06", niveau), 0, 5); heure = f.get_value("image", "heure", heure); _cle = f.get_value("voiture", "cle", _cle); _couleur = f.get_value("voiture", "couleur", _couleur); conduite = f.get_value("jeu", "conduite", conduite); fleches = f.get_value("jeu", "fleches", fleches); gaz_auto = f.get_value("jeu", "gaz_auto", false); grands = f.get_value("jeu", "grands", false); favoris = Array(f.get_value("carte", "favoris", [])); son = f.get_value("jeu", "son", son)
+	if f.load(REGLAGES) == OK: definition = clampi(f.get_value("image", "definition", 0), 0, 4); compteur = f.get_value("image", "compteur", false); qualite = clampi(f.get_value("image", "mode", 0), 0, 3); niveau = clampi(f.get_value("image", "niveau10", niveau), 0, 4); heure = f.get_value("image", "heure", heure); _cle = f.get_value("voiture", "cle", _cle); _couleur = f.get_value("voiture", "couleur", _couleur); conduite = f.get_value("jeu", "conduite", conduite); fleches = f.get_value("jeu", "fleches", fleches); gaz_auto = f.get_value("jeu", "gaz_auto", false); grands = f.get_value("jeu", "grands", false); favoris = Array(f.get_value("carte", "favoris", [])); son = f.get_value("jeu", "son", son)
+	if not f.has_section_key("image", "niveau10"): definition = 0; qualite = 0 # nouvelle échelle : on repart du réglage automatique
 	if not HEURES.has(heure) and heure != "Cycle": heure = "Jour"
 	meteo.mode = f.get_value("jeu", "meteo", meteo.mode); if meteo.mode not in Meteo.MODES: meteo.mode = "Averses"
 	ambiance.station = clampi(f.get_value("jeu", "radio", 0), 0, 3); missions.argent = maxi(0, f.get_value("jeu", "argent", 0)); missions.faites = f.get_value("jeu", "courses", 0); casse = f.get_value("jeu", "casse", true); bagarre = f.get_value("jeu", "bagarre", true)
@@ -140,14 +141,14 @@ func reglage() -> void:
 	soleil.directional_shadow_max_distance = n.ombre; soleil.directional_shadow_split_1 = 0.22 if n.coupes == 2 else 0.07; soleil.directional_shadow_split_2 = 0.2; soleil.directional_shadow_split_3 = 0.48; soleil.directional_shadow_blend_splits = n.coupes > 1; soleil.directional_shadow_fade_start = 0.75; soleil.shadow_bias = 0.04; soleil.shadow_normal_bias = 1.4
 	RenderingServer.directional_shadow_atlas_set_size(n.atlas, true); RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW if niveau < 4 else RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)
 	env.glow_enabled = n.lueur; quartier.herbes.visible = niveau > 0; quartier.herbes.multimesh.visible_instance_count = [0, 900, 1600, 2600, 3800, 5000, 5000][niveau]; quartier.portee_ombre = n.ombre; quartier.portee(n.r); vie.nombre(n.autos, n.gens); effets.niveau(niveau)
-	Matieres.richesse(n.riche); Matieres.shader("sol").set_shader_parameter("pas", 0 if web or doigts() or niveau < 4 else 16 if niveau < 6 else 32)
+	Matieres.richesse(n.riche); quartier.ombres(niveau > 2); if web: JavaScriptBridge.eval("window.lignes=%d" % (DEFINITIONS[definition] if definition else [900, 900, 1080, 1080, 1440, 2160, 4320][niveau])); Matieres.shader("sol").set_shader_parameter("pas", 0 if web or doigts() or niveau < 4 else 16 if niveau < 6 else 32)
 
 ## Une définition choisie est respectée, même au-delà de l'écran (l'image est alors calculée plus fine puis réduite).
 func _echelle() -> float: var h := maxf(1.0, get_window().size.y); return clampf(DEFINITIONS[definition] / h, 0.3, 2.0) if definition else clampf(NIVEAUX[niveau].haut / h, 0.4, 1.0)
 func nom_definition() -> String: return ["Auto", "720p", "1080p", "1440p", "4K"][definition]
 func changer_definition() -> void: definition = (definition + 1) % DEFINITIONS.size(); _reprendre(); appliquer()
 func changer_compteur() -> void: compteur = not compteur; sauver()
-func _reprendre() -> void: _plafond = 6; _fige = false; _debut = 0.0; _pause = 2.0; _lent = 0; _temps.clear()
+func _reprendre() -> void: _attente = 45.0; _plafond = 6; _fige = false; _debut = 0.0; _pause = 2.0; _lent = 0; _temps.clear()
 func nom_image() -> String:
 	var s := get_window().size; var e := _echelle(); return "%d × %d · %s%s" % [roundi(s.x * e), roundi(s.y * e), nom_qualite() if qualite else "Auto %d/6" % (niveau + 1), " · " + puce if puce else ""]
 ## Sans carte graphique, le navigateur dessine au processeur : aucun réglage ne peut alors atteindre 60 images par seconde.
@@ -167,18 +168,21 @@ func _surveiller() -> void:
 		_lent = 0
 		if _debut == 0.0: _debut = med
 		_stable = 0.0
+		_attente = minf(_attente * 2.0, 1200.0) # chaque essai raté espace les suivants : pas d'à-coups répétés
 		if niveau > 0: _plafond = niveau - 1; _niveau(niveau - (2 if med > 30 and niveau > 1 else 1))
+		elif definition: definition = 0; hud.annoncer("Image en Auto pour rester fluide"); _niveau(1)
 		elif med > _debut * 0.9 and _debut > 0: _fige = true; _niveau(1) # l'écran ou la machine bloque ailleurs : inutile d'enlaidir
 		else: _fige = true
 	else:
 		_lent = 0; _stable += 40.0 * med / 1000.0; _calme += 40.0 * med / 1000.0
-		if _calme > 45.0: _calme = 0.0; _plafond = mini(_plafond + 1, 5) # on réessaie plus beau de temps en temps
+		if _calme > _attente: _calme = 0.0; _plafond = mini(_plafond + 1, 5) # on réessaie plus beau de temps en temps
 		if _stable > 7.0 and niveau < mini(_plafond, 5): _stable = 0.0; _niveau(niveau + 1)
 var _calme := 0.0
+var _attente := 45.0
 func _niveau(n: int) -> void: _calme = 0.0; niveau = n; _pause = 1.2; appliquer()
 
 func sauver() -> void:
-	var f := ConfigFile.new(); f.set_value("image", "mode", qualite); f.set_value("image", "niveau06", niveau); f.set_value("image", "definition", definition); f.set_value("image", "compteur", compteur); f.set_value("image", "heure", heure); f.set_value("jeu", "conduite", conduite); f.set_value("jeu", "fleches", fleches); f.set_value("jeu", "son", son); f.set_value("jeu", "gaz_auto", gaz_auto); f.set_value("jeu", "grands", grands); f.set_value("carte", "favoris", favoris); f.set_value("jeu", "meteo", meteo.mode); f.set_value("jeu", "radio", ambiance.station); f.set_value("jeu", "argent", missions.argent); f.set_value("jeu", "courses", missions.faites); f.set_value("jeu", "casse", casse); f.set_value("jeu", "bagarre", bagarre); f.set_value("voiture", "cle", _cle); f.set_value("voiture", "couleur", _couleur); f.save(REGLAGES)
+	var f := ConfigFile.new(); f.set_value("image", "mode", qualite); f.set_value("image", "niveau10", niveau); f.set_value("image", "definition", definition); f.set_value("image", "compteur", compteur); f.set_value("image", "heure", heure); f.set_value("jeu", "conduite", conduite); f.set_value("jeu", "fleches", fleches); f.set_value("jeu", "son", son); f.set_value("jeu", "gaz_auto", gaz_auto); f.set_value("jeu", "grands", grands); f.set_value("carte", "favoris", favoris); f.set_value("jeu", "meteo", meteo.mode); f.set_value("jeu", "radio", ambiance.station); f.set_value("jeu", "argent", missions.argent); f.set_value("jeu", "courses", missions.faites); f.set_value("jeu", "casse", casse); f.set_value("jeu", "bagarre", bagarre); f.set_value("voiture", "cle", _cle); f.set_value("voiture", "couleur", _couleur); f.save(REGLAGES)
 
 func choisir(cle: String, couleur := "") -> void: _cle = cle; _couleur = couleur; voiture.changer(cle, couleur); hud.marquer(); sauver(); _telecharger(cle)
 func voisine(pas: int) -> void:
@@ -346,5 +350,5 @@ func reparer() -> void: # 500 F au garage, offert quand la caisse est vide
 	if voiture.degats < 0.02: return
 	var p := mini(500, missions.argent); missions.argent -= p; voiture.reparer(); sauver(); hud.annoncer("Voiture réparée" + (" · " + Missions.prix(p) if p else ""))
 func changer_qualite() -> void:
-	qualite = (qualite + 1) % 4; _reprendre(); if qualite == 0: niveau = 1 if doigts() else 4
+	qualite = (qualite + 1) % 4; _reprendre(); if qualite == 0: niveau = 1 if doigts() else 3
 	appliquer()

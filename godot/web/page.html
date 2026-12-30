@@ -52,11 +52,14 @@ self.chargerVoiture=(cle,rappel)=>vrai('voiture-'+cle+'.bin').then(r=>{if(!r.ok)
 <script>
 {
 const $=i=>document.getElementById(i),titre=$('titre'),mot=$('mot'),barre=$('barre').firstElementChild,go=$('go'),toile=$('canvas');
+// Écrans très denses : la surface de dessin est limitée selon le niveau d'image choisi par le jeu (window.lignes).
+const dprVrai=Object.getOwnPropertyDescriptor(window,'devicePixelRatio')?.get;window.lignes=1080;
+if(dprVrai)Object.defineProperty(window,'devicePixelRatio',{configurable:true,get:()=>Math.min(dprVrai.call(window),Math.max(1,window.lignes/innerHeight))});
 const moteur=new Engine($GODOT_CONFIG),rate=e=>{console.error(e);mot.textContent='Le jeu n’a pas pu démarrer : '+(e&&e.message||e)};
 const manque=Engine.getMissingFeatures({threads:false});
 if(manque.length)rate(manque.join(', '));
 else moteur.startGame({onProgress:(a,t)=>{const s=t||Object.values(TAILLES).reduce((x,y)=>x+y,0);if(s)barre.style.width=Math.min(100,a/s*100)+'%';if(a>=s)mot.textContent='Construction de la ville…'}})
-  .then(()=>{mot.textContent='Balade libre, onze voitures, une ville.';$('barre').remove();go.hidden=false;go.focus()},rate);
+  .then(()=>{mot.textContent='Balade libre, quinze véhicules, une ville.';$('barre').remove();go.hidden=false;go.focus()},rate);
 go.onclick=()=>{titre.classList.add('fini');toile.focus();
   if(matchMedia('(pointer:coarse)').matches){const p=document.documentElement.requestFullscreen?.();p?.then(()=>screen.orientation?.lock?.('landscape').catch(()=>{})).catch(()=>{})}};
 addEventListener('pointerdown',()=>titre.classList.contains('fini')&&toile.focus());

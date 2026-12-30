@@ -2,13 +2,13 @@
 // INSTANCE_CUSTOM : case x, case z, genre (0 toit plat, 1 toit en pente, 2 mur, 3 feuillage, 4 palmier) + graine, rouge du toit ; COLOR : murs, hauteur / 40 dans l'alpha
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
-uniform vec2 origine; uniform float carre = 48.0; uniform vec2 centre; uniform float rayon = 0.0; uniform float nuit = 0.0;
+uniform vec2 origine; uniform float carre = 48.0; uniform vec2 centre; uniform float rayon = 0.0; uniform float bas = 0.0; uniform float arbres = 0.0; uniform float nuit = 0.0;
 varying vec3 loc; varying vec3 nl; varying flat vec3 teinte; varying flat vec4 g;
 void vertex() {
 	g = INSTANCE_CUSTOM; vec2 c = (g.xy + 0.5) * carre + origine; vec3 t = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz)); float k = floor(g.z);
 	if ((k == 0.0 || k == 2.0) && VERTEX.y > 0.7) { if (VERTEX.y > 0.9) { VERTEX.xz *= 2.5; } VERTEX.y = 1.0; }
 	loc = VERTEX * t; nl = NORMAL; teinte = COLOR.rgb;
-	if (distance(c, centre) < rayon) { VERTEX = vec3(0.0, -50.0, 0.0); }
+	if (distance(c, centre) < (k > 2.5 ? arbres : t.y < 11.0 ? bas : rayon)) { VERTEX = vec3(0.0, -50.0, 0.0); }
 }
 void fragment() {
 	float k = floor(g.z), h = fract(g.z); vec3 c = teinte, em = vec3(0.0);

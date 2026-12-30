@@ -29,7 +29,12 @@ func exploser(ou: Vector3, force: float, teinte: Color, feu := Color.BLACK) -> v
 	if not _riche or ou.distance_squared_to(jeu.camera.global_position) > 3600: return
 	var b := _boum[_tour]; _ages[_tour] = 0.0; _tour = (_tour + 1) % 3; b.position = ou; b.visible = true; b.reset_physics_interpolation(); var m: ShaderMaterial = b.material_override; m.set_shader_parameter("force", force); m.set_shader_parameter("couleur", teinte); m.set_shader_parameter("feu", feu); m.set_shader_parameter("age", 0.0)
 
+var _chauffe := 4 # dessinées une fois, invisibles, pendant le chargement : pas d'arrêt au premier choc
 func _process(dt: float) -> void:
+	if _chauffe > 0:
+		_chauffe -= 1
+		for b in _boum: b.visible = _chauffe > 0; b.position = jeu.camera.global_position - jeu.camera.global_basis.z * 6.0; b.material_override.set_shader_parameter("force", 0.0); b.material_override.set_shader_parameter("age", 0.5)
+		return
 	for i in 3:
 		if not _boum[i].visible: continue
 		_ages[i] += dt; if _ages[i] > 1.7: _boum[i].visible = false

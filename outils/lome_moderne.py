@@ -51,3 +51,48 @@ def kiosque_1(): # kiosque de transfert d'argent, sans marque
 @lieu
 def kiosque_2():
     m = M(); c = "#2f8a4c"; m.boite((-.95, -.8, .1), (.95, .8, 2.2), c, "tole2"); m.boite((-1.15, -1.2, 2.2), (1.15, .95, 2.32), "#e8e4da"); m.boite((-.7, -.82, 1.0), (.7, -.79, 1.9), "#14181c"); m.boite((-.8, -1.12, .94), (.8, -.8, 1.0), "#8a6a48", "bois"); m.boite((-.95, -1.22, 2.32), (.95, -1.16, 2.75), "#c83a34"); m.boite((-.75, -1.24, 2.45), (.75, -1.21, 2.6), "#f2efe6"); m.boite((-1, -.85, 0), (1, .85, .1), "#8f8c84"); return m
+
+# ---- Immeubles étroits qui comblent les rues : peu de faces, silhouettes variées
+def cote(m, W, y0, y1, z, h=1.3, n=2): # fenêtres simples sur les deux pignons
+    l = (y1 - y0) / n
+    for s in (-1, 1):
+        for i in range(n):
+            a, b = y0 + l * i + l * .3, y0 + l * i + l * .7; q = [(s * (W + .03), a, z), (s * (W + .03), b, z), (s * (W + .03), b, z + h), (s * (W + .03), a, z + h)]; m.f(q if s > 0 else q[::-1], "#2c3f4c", "vitre")
+def vitrine(m, x, l, z, h, y, cadre="#f0eee9"): # une fenêtre : cadre en saillie et verre
+    m.boite((x - .08, y - .07, z - .08), (x + l + .08, y, z), cadre); m.boite((x - .08, y - .07, z + h), (x + l + .08, y, z + h + .08), cadre); m.f([(x, y - .04, z), (x + l, y - .04, z), (x + l, y - .04, z + h), (x, y - .04, z + h)], "#2c4a5a", "vitre"); m.boite((x + l / 2 - .03, y - .07, z), (x + l / 2 + .03, y - .03, z + h), cadre)
+@lieu
+def immeuble_etroit_1(): # R+2 : deux boutiques au pied, balcons filants, toit-terrasse avec citerne
+    m = M(); W, H = 4.4, 10.1; m.boite((-W, -4, 0), (W, 5, H), (1, 1, 1, 1), "mur"); m.boite((-W - .04, -4.08, 0), (W + .04, -3.95, 3.2), "#d9d3c4", "mur0")
+    for x, c in ((-3.9, "#3f6f9c"), (.35, "#b5482e")): m.rideau(x, .1, 3.5, 2.5, -4.1, c); m.boite((x - .1, -4.16, 2.68), (x + 3.6, -4.06, 3.14), c)
+    for i in range(2):
+        z = 3.3 + i * 3.3; m.boite((-W, -5.25, z), (W, -4, z + .16), "#e9e6e0"); m.boite((-W, -5.25, z + .16), (W, -5.15, z + .95), (1, 1, 1, 1), "mur"); m.boite((-W, -5.32, z + .95), (W, -5.08, z + 1.03), "#e9e6e0")
+        for x in (-3.5, .9): vitrine(m, x, 1.5, z + .3, 2.2, -4)
+        vitrine(m, -1.2, 1.0, z + 1.1, 1.1, -4); cote(m, W, -3.6, 4.6, z + 1.0)
+    for x in (-W + .12, W - .12): m.boite((x - .12, -5.25, 3.3), (x + .12, -5.05, H), "#e9e6e0")
+    m.boite((-W - .1, -5.35, H - .1), (W + .1, 5.1, H + .1), "#e9e6e0"); m.boite((-W, -4, H + .1), (W, -3.85, H + .8), (1, 1, 1, 1), "mur"); m.boite((-W, 4.85, H + .1), (W, 5, H + .8), (1, 1, 1, 1), "mur"); m.boite((1, 1.8, H), (W, 4.8, H + 2.5), (1, 1, 1, 1), "mur"); citerne(m, -2.6, 3, H + .1); parabole(m, -3.4, -2, H + .1); return m
+@lieu
+def immeuble_etroit_2(): # R+4 : lame de couleur verticale, bandes de fenêtres
+    m = M(); W, H = 4.6, 16.6; m.boite((-W, -4, 0), (W, 5.4, H), (1, 1, 1, 1), "mur"); m.boite((-W - .04, -4.1, 0), (W + .04, -3.95, 3.3), "#4a4d52", "pierre"); m.rideau(-4.1, .1, 4.4, 2.7, -4.12, "#aeb3b7"); vitrine(m, 1.0, 3.0, .3, 2.5, -4.1, "#c9ccce"); m.boite((-W - .1, -5.2, 3.2), (W + .1, -4, 3.42), "#e9e6e0")
+    m.boite((2.2, -4.6, 3.42), (3.3, -4, H + 1.6), "#b5482e", "mur0")
+    for i in range(4):
+        z = 3.9 + i * 3.2; m.boite((-W + .3, -4.9, z - .35), (1.9, -4, z - .2), "#e9e6e0"); m.boite((-W + .3, -4.9, z - .2), (1.9, -4.82, z + .65), "#5b8f96", "vitre"); vitrine(m, -3.9, 2.1, z, 2.1, -4); vitrine(m, -1.0, 2.1, z, 2.1, -4); cote(m, W, -3.6, 5, z + .5, 1.4)
+        if i % 2: clim(m, 3.5, z + .3, -4)
+    m.boite((-W - .12, -4.2, H), (W + .12, 5.5, H + .7), "#e9e6e0"); m.boite((-3.5, .5, H + .7), (.5, 4.5, H + 3), (1, 1, 1, 1), "mur"); citerne(m, 2.8, 2.6, H + .7, "#2a4f7c"); m.tube([(-2, 2.5, H + 3), (-2, 2.5, H + 6.5)], [.06, .03], "#c4484a", n=4); return m
+@lieu
+def immeuble_bureaux(): # R+6 : trame de béton clair, verre sombre, rez-de-chaussée en retrait
+    m = M(); W, H = 6.6, 23.2; m.boite((-W + .5, -3, 0), (W - .5, 6, 3.8), "#3b4248"); m.boite((-W, -4.6, 3.8), (W, 6.2, H), "#33505f", "vitre")
+    for x in (-W + .4, -W / 3, W / 3, W - .4): m.boite((x - .25, -4.6, 0), (x + .25, -4.1, 3.8), "#e6e2d8", "mur0")
+    for i in range(7): z = 3.8 + i * 3.2; m.boite((-W - .22, -4.95, z - .35), (W + .22, 6.4, z + .55), "#e6e2d8" if i % 3 else "#c98a4a", "mur0")
+    for k in range(7): x = -W + k * W / 3; m.boite((x - .14, -4.9, 3.8), (x + .14, -4.55, H), "#e6e2d8", "mur0")
+    m.boite((-W - .25, -5, H), (W + .25, 6.45, H + .9), "#e6e2d8", "mur0"); m.boite((-3, 1, H + .9), (3, 5.6, H + 3.6), "#cfd2d0", "mur0"); citerne(m, 4.8, 3.6, H + .9); parabole(m, -5, 0, H + .9); return m
+@lieu
+def immeuble_barre(): # logements : R+5 long, loggias régulières, cages d'escalier colorées
+    m = M(); W, H = 11, 18.6; m.boite((-W, -4.4, 0), (W, 5, H), (1, 1, 1, 1), "mur")
+    for x in (-5.5, 5.5): m.boite((x - 1.3, -4.9, 0), (x + 1.3, -4.4, H + 1.4), "#c9682c", "mur0"); m.boite((x - .7, -4.95, .1), (x + .7, -4.88, 2.4), "#2e3236", "tole2")
+    for i in range(6):
+        z = .6 + i * 3.05
+        for x in (-10.4, -3.7, .7, 7.3): m.boite((x, -5.3, z - .2), (x + 3, -4.4, z), "#e9e6e0"); m.boite((x, -5.3, z), (x + 3, -5.2, z + .9), "#e9e6e0"); m.f([(x + .3, -4.44, z + .05), (x + 2.7, -4.44, z + .05), (x + 2.7, -4.44, z + 2.2), (x + .3, -4.44, z + 2.2)], "#2c4a5a", "vitre")
+        for x in (-9.6, -6, -2.4, 1.2, 4.8, 8.4): m.f([(x + 1.3, 5.04, z + .7), (x, 5.04, z + .7), (x, 5.04, z + 2), (x + 1.3, 5.04, z + 2)], "#2c3f4c", "vitre")
+        for x in (-5.5, 5.5): m.f([(x - .4, -4.94, z + 1.9), (x + .4, -4.94, z + 1.9), (x + .4, -4.94, z + 2.6), (x - .4, -4.94, z + 2.6)], "#2c3f4c", "vitre")
+        cote(m, W, -3.6, 4.4, z + .7)
+    m.boite((-W - .15, -4.55, H), (W + .15, 5.15, H + .7), "#e9e6e0"); [citerne(m, x, 2.5, H + .7, c) for x, c in ((-8, "#1f2225"), (-1, "#2a4f7c"), (8, "#1f2225"))]; parabole(m, -4, 0, H + .7); parabole(m, 3, 1, H + .7); return m

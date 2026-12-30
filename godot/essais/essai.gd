@@ -65,6 +65,21 @@ func _go() -> void:
 				l[k].call(true); for i in 3: await get_tree().process_frame
 				var t0 := Time.get_ticks_usec(); for i in 5: await get_tree().process_frame
 				print("poids %s : %.0f ms" % [k, (Time.get_ticks_usec() - t0) / 5000.0]); l[k].call(false)
+		"appels": # nombre d'ordres de dessin par partie
+			var q: Quartier = jeu.quartier; jeu.aller(Vector2(-576, -985)); await attendre(40); jeu.set_process(false); jeu.camera.set_process(false); RenderingServer.render_loop_enabled = true; var vp := get_viewport()
+			var pr: Array = q._noeuds_mm.values().filter(func(n: Node3D) -> bool: return n.visible); var lo: Array = q.get_children().filter(func(n: Node) -> bool: return n is MultiMeshInstance3D and n.visibility_range_end > 0 and n.visible)
+			var l := {"tout": func(_o: bool) -> void: pass, "modèles proches %d" % pr.size(): func(o: bool) -> void: for n: Node3D in pr: n.visible = not o, "lointain %d" % lo.size(): func(o: bool) -> void: for n: Node3D in lo: n.visible = not o, "vie": func(o: bool) -> void: jeu.vie.visible = not o, "voiture": func(o: bool) -> void: v.visible = not o, "effets": func(o: bool) -> void: jeu.effets.visible = not o, "affichage": func(o: bool) -> void: jeu.hud.visible = not o, "ombres": func(o: bool) -> void: jeu.soleil.shadow_enabled = not o}
+			var base := 0
+			for k: String in l:
+				l[k].call(true); for i in 3: await get_tree().process_frame
+				var n := RenderingServer.get_rendering_info(2); if k == "tout": base = n
+				print("appels %s : %d" % [k, n if k == "tout" else base - n]); l[k].call(false); for i in 2: await get_tree().process_frame
+		"depart1": # coût d'une image au niveau de départ, à trois endroits, scène figée
+			jeu.qualite = 0; jeu._fige = true; jeu._niveau(int(a[5])); 
+			for lieu in [Vector2(-576, -985), Vector2(-300, 60)]:
+				jeu.aller(lieu); await attendre(40); jeu.vie.set_process(false); jeu.set_process(false); jeu.hud.set_process(false); RenderingServer.render_loop_enabled = true; for i in 4: await get_tree().process_frame
+				var t0 := Time.get_ticks_usec(); for i in 3: await get_tree().process_frame
+				print("cout niveau %s %s : %.0f ms, %d appels, %d k triangles" % [a[5], lieu, (Time.get_ticks_usec() - t0) / 3000.0, RenderingServer.get_rendering_info(2), RenderingServer.get_rendering_info(1) / 1000]); jeu.vie.set_process(true); jeu.set_process(true); jeu.hud.set_process(true)
 		"calcul": # temps de calcul par image, sans dessin, en roulant : tout, puis chaque partie arrêtée
 			var q: Quartier = jeu.quartier; jeu.aller(Vector2(-576, -985)); v.gaz = 1.0; for i in 200: await get_tree().process_frame
 			var l := {"tout": func(_o: bool) -> void: pass, "sans vie": func(o: bool) -> void: jeu.vie.set_process(not o); jeu.vie.set_physics_process(not o), "sans passants": func(o: bool) -> void: jeu.vie.nombre(28, 0 if o else 66), "sans affichage": func(o: bool) -> void: jeu.hud.set_process(not o), "sans voiture": func(o: bool) -> void: v.set_physics_process(not o), "sans caméra": func(o: bool) -> void: jeu.camera.set_process(not o), "sans jeu": func(o: bool) -> void: jeu.set_process(not o)}
