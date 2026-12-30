@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://cbx2b3saugj1n"
-path="res://.godot/imported/klaxon.wav-aef0f234865907ea5c4e94fae74e4b0e.sample"
+uid="uid://fp1palfgmeo6"
+path="res://.godot/imported/voix_h1.wav-c6c9d6281e5d61590718a1543a5213cd.sample"
 
 [deps]
 
-source_file="res://sons/klaxon.wav"
-dest_files=["res://.godot/imported/klaxon.wav-aef0f234865907ea5c4e94fae74e4b0e.sample"]
+source_file="res://sons/voix_h1.wav"
+dest_files=["res://.godot/imported/voix_h1.wav-c6c9d6281e5d61590718a1543a5213cd.sample"]
 
 [params]
 

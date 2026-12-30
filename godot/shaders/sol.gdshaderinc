@@ -9,7 +9,7 @@ uniform sampler2D ombre : filter_linear, repeat_disable;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform vec2 origine; uniform vec2 etendue;
 uniform vec3 laterite : source_color = vec3(0.69, 0.50, 0.36); uniform vec3 orange : source_color = vec3(0.70, 0.41, 0.25); uniform vec3 herbe : source_color = vec3(0.40, 0.43, 0.22); uniform vec3 plage : source_color = vec3(0.86, 0.77, 0.60);
-uniform float nuit = 0.0; uniform int pas = 0; uniform float humide = 1.0; uniform float mouille = 0.0; uniform float pluie = 0.0;
+uniform float nuit = 0.0; uniform vec3 soleil = vec3(0.0, 1.0, 0.0); uniform vec3 eclat = vec3(1.0); uniform int pas = 0; uniform float humide = 1.0; uniform float mouille = 0.0; uniform float pluie = 0.0;
 varying vec3 monde;
 void vertex() { monde = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 const float RELIEF = 48.0; const float PROF = 0.10;
@@ -84,15 +84,16 @@ void fragment() {
 		vec3 nf = vec3(0.0, 1.0, 0.0); if (pluie > 0.0 && d < 32.0) { vec2 o = vec2(0.0); for (int i = 0; i < 2; i++) { vec2 r = p * (2.1 + 0.9 * float(i)) + 17.0 * float(i), k = floor(r), f = fract(r) - 0.5; float h = fract(sin(dot(k, vec2(12.98, 78.23))) * 4375.85), t = fract(TIME * 1.4 + h), l = length(f), a = sin((l - t * 0.5) * 42.0) * smoothstep(0.10, 0.0, abs(l - t * 0.46)) * (1.0 - t); o += f / max(l, 0.02) * a; } nf = normalize(vec3(o.x * 0.30, 1.0, o.y * 0.30) ); }
 		n = normalize(mix(n, nf, max(fl, mouille * (dur ? 0.45 : 0.1)))); rug = mix(rug, 0.05, fl); om = mix(om, 1.0, fl);
 	}
-	float dw = (128.0 / 255.0 - z.r) * 255.0 / 4.0; // eau : distance à la rive
+	vec3 scint = vec3(0.0); float dw = (128.0 / 255.0 - z.r) * 255.0 / 4.0; // eau : distance à la rive
 	if (dw < 2.0 && e > 0.6) {
 		float mer = z.g > 0.5 || uz.y > 1.0 || uz.x > 0.80 && uz.y > 0.66 ? 1.0 : 0.0; float va = mer * (sin(TIME * 0.7 + bruit(grain, p / 40.0) * 9.0) * 2.2 + (g3 - 0.5) * 3.0), q = smoothstep(0.35, -0.35, dw + va * 0.6);
 		vec2 a1 = p / 7.0 + TIME * vec2(0.21, 0.13), a2 = p / 3.1 - TIME * vec2(0.17, 0.29); vec2 o = vec2(nuage(grain, a1 * 2.0) - 0.5, nuage(grain, a2.yx * 2.0) - 0.5) * mix(0.10, 0.38, mer) / (1.0 + d * 0.006); float f = smoothstep(0.0, -mix(6.0, 55.0, mer), dw);
-		vec3 w = mix(mix(lin(vec3(0.42, 0.44, 0.34)), lin(vec3(0.25, 0.32, 0.27)), f), mix(lin(vec3(0.42, 0.62, 0.60)), lin(vec3(0.07, 0.27, 0.38)), f), mer); float ec = mer * (smoothstep(0.55, 0.8, g3 + 0.35 * smoothstep(-5.0, 0.0, dw + va)) * smoothstep(-9.0, -0.5, dw + va) + smoothstep(0.72, 0.85, sin((dw + va) * 0.33 + TIME * 0.55) * 0.5 + 0.35 + 0.35 * g3) * smoothstep(-42.0, -12.0, dw) * 0.8);
+		vec3 w = mix(mix(lin(vec3(0.42, 0.44, 0.34)), lin(vec3(0.25, 0.32, 0.27)), f), mix(lin(vec3(0.36, 0.70, 0.66)), lin(vec3(0.03, 0.27, 0.42)), f), mer); float rf = souffle(p, TIME); w *= 1.0 - 0.22 * rf; o *= 1.0 + 0.7 * rf; float ec = mer * (smoothstep(0.55, 0.8, g3 + 0.35 * smoothstep(-5.0, 0.0, dw + va)) * smoothstep(-9.0, -0.5, dw + va) + smoothstep(0.72, 0.85, sin((dw + va) * 0.33 + TIME * 0.55) * 0.5 + 0.35 + 0.35 * g3) * smoothstep(-42.0, -12.0, dw) * 0.8);
 		w = mix(w, vec3(0.82), clamp(ec, 0.0, 1.0)); col = mix(col, w, q); rug = mix(rug, mix(0.06, 0.6, clamp(ec, 0.0, 1.0)), q); spec = mix(spec, 0.6, q); n = normalize(mix(n, vec3(o.x, 1.0, o.y), q)); om = mix(om, 1.0, q);
+		if (d < 420.0) { vec2 s1 = vec2(bruit(grain, p * 9.0 + TIME * 5.0), bruit(grain, p.yx * 11.0 - TIME * 6.0)) - 0.5; vec3 ns = normalize(vec3(o.x + s1.x * 0.5, 1.0, o.y + s1.y * 0.5)); scint = eclat * pow(max(dot(reflect(-v, ns), soleil), 0.0), 220.0) * 5.0 * q * smoothstep(420.0, 160.0, d); } // le soleil scintille sur l'eau
 	}
 	if (nuit > 0.0 && e < 12.0 && ty != 4) { // halos des lampadaires, posés tous les 39 m sur le terre-plein, tous les 26 à 34 m ailleurs
 		float pl = ty == 0 ? 39.0 : ty == 1 ? 26.0 : 34.0, u = (fract((c.g - 10.0) / pl + 0.5) - 0.5) * pl, w = ty == 0 ? am - 4.0 : ty == 3 ? 99.0 : am * 0.7; EMISSION = col * vec3(1.0, 0.66, 0.34) * exp(-(u * u + w * w) / 62.0) * 1.7 * nuit; }
 	if (ds) { float oc = texture(ombre, uz).r; col *= 1.0 - 0.55 * oc; om *= 1.0 - 0.5 * oc; }
-	ALBEDO = col; ROUGHNESS = rug; SPECULAR = spec; AO = om; AO_LIGHT_AFFECT = 0.7; NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+	EMISSION += scint; ALBEDO = col; ROUGHNESS = rug; SPECULAR = spec; AO = om; AO_LIGHT_AFFECT = 0.7; NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 }

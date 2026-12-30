@@ -15,11 +15,12 @@
   "voie": 0.829,
   "faces": 19560,
   "couleur": "#3d5a45",
-  "vmax": 70.7,
-  "accel": 54.0,
+  "vmax": 83.0,
+  "accel": 64,
   "adherence": 7.5,
   "braquage": 3.3,
-  "masse": 1.4
+  "masse": 1.4,
+  "genre": "4x4"
  },
  {
   "cle": "t2",
@@ -37,11 +38,12 @@
   "voie": 0.845,
   "faces": 21955,
   "couleur": "#c9b48a",
-  "vmax": 70.0,
-  "accel": 52.0,
+  "vmax": 81.0,
+  "accel": 62,
   "adherence": 7.5,
   "braquage": 3.1,
-  "masse": 1.6
+  "masse": 1.6,
+  "genre": "4x4"
  },
  {
   "cle": "x70",
@@ -59,11 +61,12 @@
   "voie": 0.817,
   "faces": 18714,
   "couleur": "#c8102e",
-  "vmax": 59.1,
-  "accel": 47.2,
+  "vmax": 57.5,
+  "accel": 46,
   "adherence": 7.5,
   "braquage": 3.5,
-  "masse": 1.15
+  "masse": 1.15,
+  "genre": "suv"
  },
  {
   "cle": "x70plus",
@@ -81,11 +84,12 @@
   "voie": 0.812,
   "faces": 20034,
   "couleur": "#1f4fa0",
-  "vmax": 60.2,
-  "accel": 47.7,
+  "vmax": 58.5,
+  "accel": 46.5,
   "adherence": 7.8,
   "braquage": 3.4,
-  "masse": 1.2
+  "masse": 1.2,
+  "genre": "suv"
  },
  {
   "cle": "x90plus",
@@ -103,11 +107,12 @@
   "voie": 0.825,
   "faces": 20374,
   "couleur": "#17181c",
-  "vmax": 61.4,
-  "accel": 46.1,
+  "vmax": 60.0,
+  "accel": 46,
   "adherence": 8.0,
   "braquage": 3.2,
-  "masse": 1.35
+  "masse": 1.35,
+  "genre": "suv"
  },
  {
   "cle": "dashing",
@@ -125,11 +130,12 @@
   "voie": 0.807,
   "faces": 18950,
   "couleur": "#f2f2f2",
-  "vmax": 64.3,
-  "accel": 51.0,
+  "vmax": 71.0,
+  "accel": 56,
   "adherence": 8.6,
   "braquage": 3.6,
-  "masse": 1.05
+  "masse": 1.05,
+  "genre": "crossover"
  },
  {
   "cle": "s05",
@@ -147,11 +153,12 @@
   "voie": 0.788,
   "faces": 19300,
   "couleur": "#e86a10",
-  "vmax": 58.0,
-  "accel": 51.6,
+  "vmax": 67.0,
+  "accel": 55,
   "adherence": 8.8,
   "braquage": 3.9,
-  "masse": 0.95
+  "masse": 0.95,
+  "genre": "crossover"
  },
  {
   "cle": "s06",
@@ -169,11 +176,12 @@
   "voie": 0.812,
   "faces": 20079,
   "couleur": "#8fa3ad",
-  "vmax": 60.8,
-  "accel": 49.4,
+  "vmax": 59.5,
+  "accel": 47.5,
   "adherence": 8.2,
   "braquage": 3.6,
-  "masse": 1.1
+  "masse": 1.1,
+  "genre": "suv"
  },
  {
   "cle": "s07",
@@ -191,11 +199,12 @@
   "voie": 0.812,
   "faces": 20350,
   "couleur": "#0f2b4c",
-  "vmax": 62.0,
-  "accel": 48.3,
+  "vmax": 61.0,
+  "accel": 47.5,
   "adherence": 8.0,
   "braquage": 3.3,
-  "masse": 1.25
+  "masse": 1.25,
+  "genre": "suv"
  },
  {
   "cle": "grandavenue",
@@ -213,11 +222,12 @@
   "voie": 0.82,
   "faces": 19493,
   "couleur": "#a9adb3",
-  "vmax": 68.6,
-  "accel": 45.4,
+  "vmax": 53.5,
+  "accel": 43,
   "adherence": 7.0,
   "braquage": 2.9,
-  "masse": 2.0
+  "masse": 2.0,
+  "genre": "pickup"
  },
  {
   "cle": "x50",
@@ -235,10 +245,123 @@
   "voie": 0.788,
   "faces": 18729,
   "couleur": "#7FB2D9",
-  "vmax": 57.1,
-  "accel": 48.3,
+  "vmax": 65.5,
+  "accel": 53,
   "adherence": 8.5,
   "braquage": 3.85,
-  "masse": 1.0
+  "masse": 1.0,
+  "genre": "crossover"
+ },
+ {
+  "nom": "Taxi",
+  "boite": [
+   -0.86,
+   -2.24,
+   0.19,
+   0.86,
+   2.24,
+   1.42
+  ],
+  "rayon": 0.31,
+  "essieu": 1.29,
+  "voie": 0.745,
+  "demi_l": 0.84,
+  "couleur": "#b9c3c4",
+  "cle": "taxi",
+  "faces": 27455,
+  "genre": "taxi",
+  "accel": 30.0,
+  "adherence": 7.0,
+  "braquage": 3.2,
+  "masse": 1.0,
+  "vmax": 16.7,
+  "limite": true
+ },
+ {
+  "nom": "Moto-taxi",
+  "boite": [
+   -0.4,
+   -1.0,
+   0.24,
+   0.4,
+   1.0,
+   1.25
+  ],
+  "rayon": 0.31,
+  "essieu": 0.645,
+  "voie": 0.0,
+  "demi_l": 0.32,
+  "couleur": "#a3161c",
+  "cle": "moto",
+  "faces": 9367,
+  "genre": "moto",
+  "accel": 36.0,
+  "adherence": 8.5,
+  "braquage": 3.9,
+  "masse": 0.6,
+  "penche": 1,
+  "vmax": 16.7,
+  "limite": true
+ },
+ {
+  "nom": "Bus",
+  "boite": [
+   -1.26,
+   -5.96,
+   0.34,
+   1.26,
+   5.96,
+   3.05
+  ],
+  "rayon": 0.5,
+  "essieu": 3.15,
+  "voie": 1.09,
+  "demi_l": 1.24,
+  "couleur": "#e4e2da",
+  "cle": "bus",
+  "faces": 37128,
+  "genre": "camion",
+  "accel": 17.0,
+  "adherence": 6.5,
+  "braquage": 2.3,
+  "masse": 2.6,
+  "siege": [
+   0,
+   0.42,
+   -4.35
+  ],
+  "vmax": 16.7,
+  "limite": true
+ },
+ {
+  "nom": "Camion",
+  "boite": [
+   -1.27,
+   -4.46,
+   0.3,
+   1.27,
+   4.17,
+   2.95
+  ],
+  "rayon": 0.5,
+  "essieu": 2.5,
+  "voie": 1.03,
+  "demi_l": 1.22,
+  "couleur": "#2f6fa3",
+  "cle": "camion",
+  "faces": 36513,
+  "genre": "camion",
+  "accel": 18.0,
+  "adherence": 6.0,
+  "braquage": 2.45,
+  "masse": 2.8,
+  "tandem": 1.12,
+  "siege": [
+   0,
+   0.74,
+   -2.55
+  ],
+  "vmax": 16.7,
+  "limite": true
  }
 ]

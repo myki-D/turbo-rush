@@ -22,10 +22,11 @@ func _go() -> void:
 			await attendre(int(a[6])); await photo(a[5])
 		"vignettes": # refait les images du menu : -- essai <dossier godot/vignettes> vignettes
 			for f: Dictionary in Voiture.fiches():
+				if FileAccess.file_exists(a[1] + "/" + f.cle + ".png"): continue # effacer une image pour la refaire
 				var sv := SubViewport.new(); sv.size = Vector2i(384, 216); sv.own_world_3d = true; sv.transparent_bg = true; sv.msaa_3d = Viewport.MSAA_4X; sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 				var e := Environment.new(); e.background_mode = Environment.BG_SKY; e.sky = Sky.new(); var ps := ProceduralSkyMaterial.new(); ps.sky_top_color = Color("#dfe6ee"); ps.sky_horizon_color = Color("#ffffff"); ps.ground_bottom_color = Color("#55585e"); ps.ground_horizon_color = Color("#9a9ea6"); e.sky.sky_material = ps; e.background_mode = Environment.BG_COLOR; e.background_color = Color(0, 0, 0, 0); e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY; e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 				var we := WorldEnvironment.new(); we.environment = e; sv.add_child(we); var l := DirectionalLight3D.new(); l.rotation_degrees = Vector3(-42, -150, 0); l.light_energy = 1.3; sv.add_child(l)
-				var o := Voiture.new(); o.set_physics_process(false); sv.add_child(o); add_child(sv); o.set_physics_process(false); o.changer(f.cle); o._peinture.set_shader_parameter("paillettes", 0.0); var c := Camera3D.new(); c.fov = 11.5; c.position = Vector3(-7.6, 2.5, -10.2); sv.add_child(c); c.look_at_from_position(c.position, Vector3(0, 0.78, 0)); await attendre(6); await RenderingServer.frame_post_draw
+				var o := Voiture.new(); o.set_physics_process(false); sv.add_child(o); add_child(sv); o.set_physics_process(false); o.changer(f.cle); o._peinture.set_shader_parameter("paillettes", 0.0); var c := Camera3D.new(); c.fov = 11.5; c.position = Vector3(-7.6, 2.5, -10.2); sv.add_child(c); c.look_at_from_position(c.position * maxf(1.0, float(f.boite[4]) * 0.42), Vector3(0, float(f.boite[5]) * (0.43 if not f.has("penche") else 0.72), 0)); await attendre(6); await RenderingServer.frame_post_draw
 				sv.get_texture().get_image().save_png(a[1] + "/" + f.cle + ".png"); print("vignette ", f.cle); sv.queue_free()
 		"modeles": # modeles <nom> <colonnes> <modèle,modèle…> [lacet] : planche de modèles du kit
 			var l := a[7].split(","); var nc := int(a[6]); var im: Image; var tw := 400; var th := 270
@@ -47,6 +48,9 @@ func _go() -> void:
 			var c := a[6].split_floats(","); v.placer(jeu.quartier.retour(Vector3(c[0], 0, c[1]), Vector3(-sin(deg_to_rad(float(a[7]))), 0, -cos(deg_to_rad(float(a[7])))))); if a.size() > 8: jeu.choisir(a[8])
 			jeu.camera._pret = false; await attendre(26); await photo(a[5])
 		"vie": await _vie()
+		"neuf":
+			var ok := []; await _neuf(ok, jeu.hud, v)
+			for x in ok: print("ok  " if x[1] else "RATÉ ", x[0])
 		"remplir": # remplir <n> : coût du dessin seul (scène figée), image complète puis sans certaines parties
 			var q: Quartier = jeu.quartier; var n := int(a[5])
 			for lieu in [Vector2(-576, -985), Vector2(-517, -1784), Vector2(-300, -300)]:
@@ -126,6 +130,30 @@ func _go() -> void:
 				var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.use_custom_data = true; mm.mesh = cp[m][0]; mm.instance_count = 1; var h: float = cp[m][2]
 				mm.set_instance_transform(0, Transform3D(Basis(Vector3.UP, -0.35 + k * 0.45), o + Vector3((k - 1) * 0.55, 1.7 - h, 0))); mm.set_instance_color(0, Color.WHITE); var l: float = Corps.anim.repos[0]; mm.set_instance_custom_data(0, Color(l, l, 0.13 + k * 0.237, 4.0 + k)); var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; jeu.add_child(mi); k += 1
 			jeu.camera.set_process(false); jeu.camera.fov = 24; jeu.camera.global_position = o + Vector3(0, 1.6, -2.4); jeu.camera.look_at(o + Vector3(0, 1.5, 0)); await attendre(8); await photo(a[5])
+		"poses": # poses <nom> : morphologies et gestes de bagarre, côte à côte
+			var cp := Corps.tous(); jeu.vie.nombre(0, 0); var o := v.global_position; v.visible = false; var k := 0
+			for m: Array in [["homme", "marche", 4], ["costaud", "garde", 2], ["gaillard", "droit", 7], ["costaud", "gauche", 6], ["costaud", "pied", 8], ["homme", "touche", 3], ["costaud", "esquive", 4], ["gaillard", "porte", 3], ["rond", "insulte", 3], ["femme", "insulte", 11]]:
+				var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.use_custom_data = true; mm.mesh = cp[m[0]][0]; mm.instance_count = 1; mm.set_instance_transform(0, Transform3D(Basis(Vector3.UP, PI - 0.6), o + Vector3((k % 5 - 2) * 1.35, 0, -2.2 * (k / 5)))); mm.set_instance_color(0, Color.WHITE)
+				var l: float = Corps.anim[m[1]][0] + m[2]; mm.set_instance_custom_data(0, Color(l, l, fposmod(0.13 + k * 0.237, 1.0), 3.0 + k % 6)); var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; jeu.add_child(mi); k += 1
+			jeu.camera.set_process(false); jeu.camera.fov = 34; jeu.camera.global_position = o + Vector3(0, 2.6, 8.6); jeu.camera.look_at(o + Vector3(0, 0.7, -0.6)); await attendre(8); await photo(a[5])
+		"eclats": # eclats <nom> <turbo|choc> <voiture> : bouffées de particules, vues de près
+			jeu.choisir(a[7]); await attendre(20); jeu.camera._zoom = 0.7; jeu.camera.tourner(Vector2(0.5, -0.05)); jeu.camera.tenu = true; await attendre(20)
+			if a[6] == "turbo": v.velocity = -v.global_basis.z * 20.0; jeu.set_physics_process(false); v.gaz = 1.0; v.nitro_on = true; await attendre(9)
+			else: v.touche(16.0, v.to_global(Vector3(-0.95, 0.5, float(v.fiche.boite[4])))); await attendre(10)
+			await photo(a[5])
+		"mobile": # mobile <nom> <0 au volant, 1 à pied>
+			jeu.hud.tactile = true; await attendre(10); jeu.choisir("t2"); if a[6] == "1": jeu.descendre()
+			if a[6] == "2": jeu.descendre(); _touche(KEY_A, true); await attendre(26); _touche(KEY_A, false)
+			await attendre(30); await photo(a[5])
+		"bagarre": # bagarre <nom> <étape 0..2> : portière secouée, puis combat à pied
+			await attendre(10); var z := v.global_position + v.global_basis.x * -4.0 - v.global_basis.z * 5.0; var pris := 0
+			for g: Vie.Passant in jeu.vie._gens: if pris < 3 and g.modele != "ecolier": g.modele = ["gaillard", "costaud", "homme"][pris]; g.pos = Vector2(z.x + pris * 1.2, z.z); g.ecart = Vector2.ZERO; g.humeur = 3; jeu.vie.enrager(g); pris += 1
+			RenderingServer.render_loop_enabled = false; for i in 150: await get_tree().physics_frame
+			if a[6] != "0":
+				jeu.descendre(); for i in 90: await get_tree().physics_frame
+				jeu.pieton.frapper(a[6] == "2"); for i in (6 if a[6] == "1" else 11): await get_tree().physics_frame
+			await attendre(5)
+			await photo(a[5])
 		"temps": # temps <nom> <x,z> <cap> <pluie 0..1> [heure du cycle] [mode de vue] : météo et heure
 			var c := a[6].split_floats(","); v.placer(jeu.quartier.retour(Vector3(c[0], 0, c[1]), Vector3(-sin(deg_to_rad(float(a[7]))), 0, -cos(deg_to_rad(float(a[7]))))));
 			if a.size() > 9: jeu.heure = "Cycle"; jeu.horloge = float(a[9])
@@ -182,7 +210,7 @@ func _touche(k: Key, on: bool) -> void: var e := InputEventKey.new(); e.keycode 
 func _clic(b: MouseButton, p: Vector2, on: bool, double := false) -> void: var e := InputEventMouseButton.new(); e.button_index = b; e.position = get_viewport().get_final_transform() * p; e.pressed = on; e.double_click = double; Input.parse_input_event(e); Input.flush_buffered_events()
 func _glisse(p: Vector2, d: Vector2) -> void: var e := InputEventMouseMotion.new(); e.position = get_viewport().get_final_transform() * p; e.relative = get_viewport().get_final_transform().basis_xform(d); Input.parse_input_event(e); Input.flush_buffered_events()
 func _entrees() -> void:
-	var v: Voiture = jeu.voiture; var h: Hud = jeu.hud; var tick := get_tree().physics_frame; var ok := []
+	var v: Voiture = jeu.voiture; var h: Hud = jeu.hud; var tick := get_tree().physics_frame; var ok := []; jeu.choisir("t2"); jeu.conduite = "Facile"; v.regler("Facile")
 	h.tactile = true; await attendre(2); var b := h._boutons(); var f := func(n: String) -> Vector2: return b[n][0]
 	_doigt(0, f.call("gaz"), true); _doigt(1, Vector2(150, 650), true)
 	var g := InputEventScreenDrag.new(); g.index = 1; g.position = get_viewport().get_final_transform() * Vector2(150 + 90 * h._k, 650); Input.parse_input_event(g); Input.flush_buffered_events()
@@ -256,6 +284,57 @@ func _voitures() -> void:
 		var r := 0.0
 		for p: Node3D in v._roues: r = maxf(r, absf(p.position.y - v.rayon))
 		print("%-17s 0-100 %.1f s, max %d, hors %d, bloqué %d, roues au sol à %.2f m (y %.3f, sol %s)" % [f.nom, t100, vm, hors, bloque, r, v.global_position.y, v.is_on_floor()])
+
+## Nouveautés 0.9 : familles de voitures, klaxon tenu, passants en colère, à pied, bagarre, touches du téléphone.
+func _neuf(ok: Array, h: Hud, v: Voiture) -> void:
+	var tick := get_tree().physics_frame; var vie: Vie = jeu.vie; var pi: Pieton = jeu.pieton; var vm := {}; var sons := {}; var garde: String = jeu.conduite; h.tactile = false; jeu.missions.arreter()
+	for f: Dictionary in Voiture.fiches():
+		v.changer(f.cle); sons[v.genre] = [v._son.moteur.stream, v._son.klaxon.stream]; if not vm.has(f.genre): vm[f.genre] = [INF, 0.0]
+		vm[f.genre][0] = minf(vm[f.genre][0], v.vmax_base); vm[f.genre][1] = maxf(vm[f.genre][1], v.vmax_base)
+	ok.append(["4x4 > crossover > SUV > pick-up", vm["4x4"][0] > vm.crossover[1] and vm.crossover[0] > vm.suv[1] and vm.suv[0] > vm.pickup[1]]); var uniques := {}; for g: String in sons: uniques[sons[g][0]] = 1; uniques[sons[g][1]] = 1
+	ok.append(["un moteur et un klaxon par famille (%d)" % sons.size(), uniques.size() == sons.size() * 2]); var maxi := 0.0
+	for c: String in ["taxi", "moto", "bus", "camion"]:
+		for k: String in Voiture.CONDUITES: v.changer(c); v.regler(k); maxi = maxf(maxi, v.vmax_base * 3.6)
+	ok.append(["taxi, moto, bus, camion : 60 km/h au plus (%.0f)" % maxi, maxi < 60.5]); jeu.set_physics_process(false); v.regler("Sport"); var pic := 0.0
+	for c: String in ["moto", "camion"]:
+		v.changer(c); jeu.aller(Vector2(-576, -985)); v.gaz = 1.0; v.nitro = 1.0; v.nitro_on = true; for i in 300: await tick; pic = maxf(pic, v.vitesse_kmh())
+	ok.append(["60 km/h tenus même avec la nitro (%.0f)" % pic, pic > 45 and pic < 62.5]); v.gaz = 0; v.nitro_on = false; jeu.set_physics_process(true); v.regler(garde); v.changer("t2"); jeu.aller(Vector2(-576, -985)); for i in 20: await tick
+	_touche(KEY_K, true); for i in 70: await tick
+	var tenu: bool = v._son.klaxon.playing; _touche(KEY_K, false); for i in 40: await tick
+	ok.append(["K : le klaxon dure tant que la touche est tenue", tenu and not v._son.klaxon.playing]); var gs: Array = vie._gens.filter(func(g: Vie.Passant) -> bool: return g.modele != "ecolier").slice(0, 3); var o := Vector2(v.global_position.x, v.global_position.z); var av := Vector2(-v.global_basis.z.x, -v.global_basis.z.z); var dr := Vector2(-av.y, av.x)
+	for i in 3: var g: Vie.Passant = gs[i]; g.etat = 0; g.colere = 0.6 if i == 2 else 0.3; g.humeur = i + 1; g.pos = o + av * 7.0 + dr * (3.6 + i); g.ecart = Vector2.ZERO; g.acte = ""; g.ancre = true
+	jeu.klaxonner(); await tick
+	ok.append(["klaxon : le peureux sursaute, le râleur insulte, le bagarreur arrive", gs[0].fuite > 0 and gs[1].etat == 4 and gs[2].etat == 5]); ok.append(["une bulle de parole s'affiche", h._bulles.any(func(b: Array) -> bool: return b[2] > 0)]); var secoue := false
+	for i in 600:
+		await tick; secoue = secoue or gs[2].etat == 6; if pi.actif: break
+	ok.append(["il secoue la portière puis sort le joueur", secoue and pi.actif and not v.conducteur]); vie.apaiser(); for i in 3: await tick
+	for g: Vie.Passant in gs: g.etat = 0; g.pos += dr * 60.0
+	pi.global_position = v.global_position + Vector3(av.x, 0, av.y) * 8.0; var p0 := pi.global_position; _touche(KEY_W, true); for i in 60: await tick
+	var lent := pi.global_position.distance_to(p0); _touche(KEY_SHIFT, true); p0 = pi.global_position; for i in 60: await tick
+	var vite := pi.global_position.distance_to(p0); _touche(KEY_W, false); _touche(KEY_SHIFT, false); ok.append(["marche %.1f m/s, course %.1f m/s" % [lent, vite], lent > 1.2 and vite > lent * 1.7]); ok.append(["à pied, la voiture ne bouge pas", v.vitesse_kmh() < 1.0])
+	var e: Vie.Passant = gs[1]; e.etat = 7; e.humeur = 3; e.pv = 60.0; e.repli = 99.0; e.pos = pi.corps.pos + pi._devant() * 1.3; var clic := Vector2(700, 330)
+	for i in 10:
+		_clic(MOUSE_BUTTON_LEFT, clic, true); _clic(MOUSE_BUTTON_LEFT, clic, false); for j in 32: await tick
+		if e.etat in [1, 2]: break
+	ok.append(["coups de poing au clic : adversaire au sol", e.etat in [1, 2, 3]]); for i in 640: await tick; if e.etat == 0: break
+	ok.append(["il se relève et s'en va", e.etat == 0]); e.pos += dr * 60.0; var f2: Vie.Passant = gs[2]; f2.etat = 7; f2.pv = 500.0; f2.repli = 0.0; f2.humeur = 3; f2.pos = pi.corps.pos + pi._devant() * 1.3; pi.pv = 100.0; for i in 200: await tick
+	ok.append(["l'adversaire frappe (santé %d)" % int(pi.pv), pi.pv < 100.0]); f2.pos = pi.corps.pos + pi._devant() * 1.2; var pv := pi.pv; pi._menaces.clear(); f2.repli = 99.0; pi.menace(f2, 0.2, 7.0); _touche(KEY_SPACE, true); _touche(KEY_SPACE, false); for i in 20: await tick
+	ok.append(["Espace : coup esquivé", pi.pv == pv]); for i in 60: await tick
+	jeu.missions.argent = 800; pi.pv = 3.0; f2.etat = 7; f2.pos = pi.corps.pos + pi._devant() * 1.2; pi.menace(f2, 0.05, 7.0); for i in 8: await tick
+	var tombe := pi.ko; for i in 320: await tick
+	ok.append(["K.-O. puis réveil au volant, soins payés", tombe and not pi.actif and v.conducteur and jeu.missions.argent == 300 and pi.pv == 100.0]); jeu.missions.argent = 0
+	for g: Vie.Passant in gs: g.etat = 0; g.pos += dr * 60.0
+	_touche(KEY_ENTER, true); _touche(KEY_ENTER, false); await tick; var sorti := pi.actif; for i in 10: await tick
+	_touche(KEY_ENTER, true); _touche(KEY_ENTER, false); await tick; ok.append(["Entrée : descendre et remonter", sorti and not pi.actif]); h.tactile = true
+	for pas in 2: # touches du téléphone : toutes à l'écran, aucune ne se chevauche
+		await attendre(2); var bs := h._boutons(); var bon := true
+		for a: String in bs:
+			if a in ["carte"]: continue
+			var ca: Vector2 = bs[a][0]; var ra: float = bs[a][1]; if ca.x < ra or ca.y < ra or ca.x > h.size.x - ra + 1 or ca.y > h.size.y - ra + 1: bon = false; print("  hors écran ", a)
+			for b: String in bs: if b != a and ca.distance_to(bs[b][0]) < ra + bs[b][1] - 1.0 and b != "carte": bon = false; print("  chevauche ", a, " ", b)
+		ok.append(["touches %s bien placées (%d)" % ["à pied" if pas else "au volant", bs.size()], bon]); if pas == 0: _doigt(4, bs.descendre[0], true); _doigt(4, bs.descendre[0], false); await tick; ok.append(["touche SORTIR", pi.actif])
+	_doigt(5, Vector2(150, 600), true); var gl := InputEventScreenDrag.new(); gl.index = 5; gl.position = get_viewport().get_final_transform() * Vector2(150, 540); Input.parse_input_event(gl); Input.flush_buffered_events(); var pa := pi.global_position; for i in 40: await tick
+	ok.append(["manche au doigt", pi.global_position.distance_to(pa) > 0.4]); _doigt(5, Vector2(150, 540), false); _doigt(6, h._boutons().poing[0], true); _doigt(6, h._boutons().poing[0], false); await tick; ok.append(["touche POING", pi.corps.acte in ["droit", "gauche"]]); jeu.monter(); h.tactile = false; jeu.bagarre = false; jeu.changer_bagarre()
 
 func _vie() -> void: # une minute de ville : personne n'est percuté, rien ne se bloque
 	var v: Voiture = jeu.voiture; var q: Quartier = jeu.quartier; var vie: Vie = jeu.vie; jeu.set_physics_process(false); var pas := get_tree().physics_frame; var t := 0.0; var croix := 0; var hors := 0; var n := 0; var immobile := 0; var ecr := 0

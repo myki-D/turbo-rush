@@ -72,7 +72,20 @@ CLES = [(0, DOS), (.38, ASSIS), (.70, ACC), (1, DEBOUT)]
 for i in range(24):
     t = i / 23; k = next(j for j in range(3) if t <= CLES[j + 1][0] + 1e-9); u = (t - CLES[k][0]) / (CLES[k + 1][0] - CLES[k][0]); u = u * u * (3 - 2 * u); a, b = dict(CLES[k][1]), dict(CLES[k + 1][1]); A.append((a, b, u))
 for i in range(12): s = math.sin(2 * math.pi * i / 12); A.append(pose(hG=4, hD=-6, gG=4, gD=6, bG=22, bD=118 + 14 * s, eG=70, eD=62 + 26 * s, oG=12, oD=22, tronc=7 + 2 * s, tete=-4, tourne=9))
-ANIM = {"marche": [0, 20], "course": [20, 16], "repos": [36, 8], "vol": [44, 16], "leve": [60, 24], "fache": [84, 12]}
+# --- à pied et bagarre : garde, coup de poing, coup de pied, coup reçu, esquive, porte secouée, insulte à deux bras
+GARDE = dict(hG=16, hD=-12, gG=16, gD=20, cG=0, cD=-6, bG=52, bD=40, eG=108, eD=118, oG=10, oD=12, tronc=7, tourne=16, tete=-2)
+def cle(n, *K): # images clés adoucies : (instant, écarts à la garde)
+    for i in range(n):
+        t = i / (n - 1); k = next(j for j in range(len(K) - 1) if t <= K[j + 1][0] + 1e-9); u = (t - K[k][0]) / (K[k + 1][0] - K[k][0]); u = u * u * (3 - 2 * u); A.append(mele(pose(**{**GARDE, **K[k][1]}), pose(**{**GARDE, **K[k + 1][1]}), u))
+for i in range(8): s = math.sin(2 * math.pi * i / 8); A.append(pose(**{**GARDE, "gG": 17 + 4 * s, "gD": 21 + 4 * s, "bG": 52 + 3 * s, "bD": 40 - 3 * s, "tronc": 7 + 1.5 * s}))
+DROIT = dict(bD=92, eD=4, oD=6, tourne=-34, tronc=13, hG=26, gG=30, hD=-22, gD=10, bG=44, eG=120); cle(14, (0, {}), (.18, dict(bD=22, eD=128, tourne=30)), (.42, DROIT), (.56, DROIT), (1, {}))
+GAUCHE = dict(bG=94, eG=4, oG=5, tourne=38, tronc=12, hG=24, gG=26, hD=-18, bD=42, eD=122); cle(12, (0, {}), (.40, GAUCHE), (.55, GAUCHE), (1, {}))
+PIED = dict(hD=92, gD=12, cD=10, hG=-4, gG=12, tronc=-14, bG=30, bD=-16, eD=60, oG=30, oD=34, tourne=-14); cle(16, (0, {}), (.25, dict(hD=70, gD=105, tronc=-4)), (.45, PIED), (.58, PIED), (1, {}))
+cle(12, (0, {}), (.25, dict(tronc=-16, tete=-20, tourne=-20, bG=24, bD=16, eG=60, eD=66, oG=30, oD=34, hG=-6, gG=24)), (1, {}))
+cle(12, (0, {}), (.35, dict(tronc=34, tete=-18, tourne=-24, hG=44, hD=20, gG=66, gD=58, roule=16)), (.6, dict(tronc=30, tete=-14, tourne=20, hG=40, hD=22, gG=60, gD=58, roule=-14)), (1, {}))
+for i in range(12): s = math.sin(2 * math.pi * i / 12); A.append(pose(hG=18, hD=-10, gG=16 - 5 * s, gD=10 + 6 * s, bG=36 + 8 * s, bD=42 + 9 * s, eG=62 - 26 * s, eD=58 - 28 * s, oG=8, oD=8, tronc=8 - 13 * s, tete=-4 + 3 * s))
+for i in range(16): t = 2 * math.pi * i / 16; s, c = math.sin(t), math.sin(2 * t); A.append(pose(hG=6, hD=-5, gG=5, gD=6, bG=54 + 20 * s, bD=60 - 20 * s, eG=58 + 22 * c, eD=56 - 22 * c, oG=26 + 10 * s, oD=28 - 10 * s, tronc=9 + 4 * c, tete=-5 + 5 * s, tourne=7 * s))
+ANIM = {"marche": [0, 20], "course": [20, 16], "repos": [36, 8], "vol": [44, 16], "leve": [60, 24], "fache": [84, 12], "garde": [96, 8], "droit": [104, 14], "gauche": [118, 12], "pied": [130, 16], "touche": [146, 12], "esquive": [158, 12], "porte": [170, 12], "insulte": [182, 16]}
 def matrices(p, J, bas): # une matrice 3x4 par os
     R = [np.eye(3)] * 16; x = lambda a: rot("x", a)
     R[0] = x(p["racine"]) @ rot("y", p["tourne"] * -.9) @ rot("z", p["roule"]); R[1] = x(p["tronc"] * .5) @ rot("z", -p["roule"] * 1.1) @ rot("y", p["tourne"] * .7); R[2] = x(p["tronc"] * .5) @ rot("y", p["tourne"]); R[3] = x(p["tete"] - p["tronc"] * .5) @ rot("y", -p["tourne"] * .5)
@@ -95,8 +108,8 @@ def poses(J, V, W):
     return np.array(out) # poses, os, 3, 4
 # ------------------------------------------------------------------ habillage
 PEAU, HAUT, WAX, PANT, CHEV_, CHAUS, FOUL, FIXE, OEIL = range(9)
-def fabrique(genre, age="young", manche=.55, jambe=.93, haut=HAUT, bas=PANT, jupe=None, boubou=False, foulard=False, sac=False, bassine=False, chaussure="#2a221c", gros="averageweight", chignon=False):
-    V = V0 + cible(f"african-{genre}-{age}") + cible(f"universal-{genre}-{age}-averagemuscle-{gros}"); V = V * .1; J = np.array([V[SK["joints"][SK["bones"][TETES[i]]["head"]]].mean(0) for i in range(16)]); V[:, 1] -= V[CORPS].reshape(-1, 3)[:, 1].min(); J = np.array([V[SK["joints"][SK["bones"][TETES[i]]["head"]]].mean(0) for i in range(16)])
+def fabrique(genre, age="young", manche=.55, jambe=.93, haut=HAUT, bas=PANT, jupe=None, boubou=False, foulard=False, sac=False, bassine=False, chaussure="#2a221c", gros="averageweight", chignon=False, muscle="averagemuscle"):
+    V = V0 + cible(f"african-{genre}-{age}") + cible(f"universal-{genre}-{age}-{muscle}-{gros}"); V = V * .1; J = np.array([V[SK["joints"][SK["bones"][TETES[i]]["head"]]].mean(0) for i in range(16)]); V[:, 1] -= V[CORPS].reshape(-1, 3)[:, 1].min(); J = np.array([V[SK["joints"][SK["bones"][TETES[i]]["head"]]].mean(0) for i in range(16)])
     BOUT = {4: J[6], 5: J[7], 6: J[8], 7: J[9], 10: J[12], 11: J[13], 12: J[14], 13: J[15]}; dom = P.argmax(1)
     def lelong(F): # os dominant et position le long du membre, au centre des faces
         c = V[F].mean(1); b = P[F].sum(1).argmax(1); t = np.zeros(len(F))
@@ -153,7 +166,7 @@ def fabrique(genre, age="young", manche=.55, jambe=.93, haut=HAUT, bas=PANT, jup
         for v, F, cc, w in objs: f = np.concatenate([F[:, [0, 1, 2]], F[:, [0, 2, 3]]]); Vs.append(v); m = normales(v, f); s = np.sign(((v - v.mean(0)) * m).sum()); Ns.append(m * s); Cs.append(cc); Ws.append(w); Fs.append(f + base); base += len(v)
         niveaux.append([np.concatenate(x) for x in (Vs, Ns, Cs, Ws, Fs)])
     Ref = niveaux[1]; W = Ref[3] / Ref[3].sum(1, keepdims=True); M = poses(J, Ref[0], W); return niveaux, M, ht, TRAITS
-MODELES = {"homme": dict(genre="male"), "chemise": dict(genre="male", manche=.95, chaussure="#15110f"), "boubou": dict(genre="male", manche=.9, boubou=True, jupe="longue", chaussure="#5b3d24"), "femme": dict(genre="female", manche=.3, haut=WAX, jupe="longue", foulard=True, chaussure="#5a3a28"), "tresses": dict(genre="female", manche=.28, chignon=True, chaussure="#d8d4cc"), "vendeuse": dict(genre="female", manche=.42, jupe="longue", foulard=True, bassine=True, chaussure="#5a3a28"), "ecolier": dict(genre="male", age="child", manche=.4, jambe=.5, haut=FIXE, bas=FIXE, sac=True)}
+MODELES = {"homme": dict(genre="male"), "chemise": dict(genre="male", manche=.95, chaussure="#15110f"), "costaud": dict(genre="male", muscle="maxmuscle", manche=.30, chaussure="#e8e6e0"), "gaillard": dict(genre="male", muscle="maxmuscle", gros="maxweight", manche=.5, chaussure="#15110f"), "rond": dict(genre="male", gros="maxweight", manche=.5, jambe=.55, chaussure="#6b4a2c"), "boubou": dict(genre="male", manche=.9, boubou=True, jupe="longue", chaussure="#5b3d24"), "femme": dict(genre="female", manche=.3, haut=WAX, jupe="longue", foulard=True, chaussure="#5a3a28"), "tresses": dict(genre="female", manche=.28, chignon=True, chaussure="#d8d4cc"), "vendeuse": dict(genre="female", manche=.42, jupe="longue", foulard=True, bassine=True, chaussure="#5a3a28"), "ecolier": dict(genre="male", age="child", manche=.4, jambe=.5, haut=FIXE, bas=FIXE, sac=True)}
 tete, blobs = {"os": 16, "anim": ANIM, "modeles": {}}, b""
 for nom, o in MODELES.items():
     niv, M, ht, traits = fabrique(**o); r = {"haut": round(float(ht), 3), "traits": [round(float(x), 4) for x in traits], "niveaux": []}

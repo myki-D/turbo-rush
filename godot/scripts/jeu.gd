@@ -48,6 +48,8 @@ var _cle := "t2"
 var _couleur := ""
 var _lampes: Array[OmniLight3D] = []
 var vie: Vie
+var pieton := Pieton.new()
+var effets := Effets.new()
 var conduite := "Facile"
 var fleches := false
 var son := true
@@ -62,22 +64,23 @@ func _ready() -> void:
 	if f.load(REGLAGES) == OK: definition = clampi(f.get_value("image", "definition", 0), 0, 4); compteur = f.get_value("image", "compteur", false); qualite = clampi(f.get_value("image", "mode", 0), 0, 3); niveau = clampi(f.get_value("image", "niveau06", niveau), 0, 5); heure = f.get_value("image", "heure", heure); _cle = f.get_value("voiture", "cle", _cle); _couleur = f.get_value("voiture", "couleur", _couleur); conduite = f.get_value("jeu", "conduite", conduite); fleches = f.get_value("jeu", "fleches", fleches); gaz_auto = f.get_value("jeu", "gaz_auto", false); grands = f.get_value("jeu", "grands", false); favoris = Array(f.get_value("carte", "favoris", [])); son = f.get_value("jeu", "son", son)
 	if not HEURES.has(heure) and heure != "Cycle": heure = "Jour"
 	meteo.mode = f.get_value("jeu", "meteo", meteo.mode); if meteo.mode not in Meteo.MODES: meteo.mode = "Averses"
-	ambiance.station = clampi(f.get_value("jeu", "radio", 0), 0, 3); missions.argent = maxi(0, f.get_value("jeu", "argent", 0)); missions.faites = f.get_value("jeu", "courses", 0); casse = f.get_value("jeu", "casse", true)
+	ambiance.station = clampi(f.get_value("jeu", "radio", 0), 0, 3); missions.argent = maxi(0, f.get_value("jeu", "argent", 0)); missions.faites = f.get_value("jeu", "courses", 0); casse = f.get_value("jeu", "casse", true); bagarre = f.get_value("jeu", "bagarre", true)
 	var w := WorldEnvironment.new(); w.environment = env; add_child(w); add_child(soleil)
 	ciel = ShaderMaterial.new(); ciel.shader = load("res://shaders/ciel.gdshader"); ciel.set_shader_parameter("grain", load("res://textures/bruit.png"))
 	var sk := Sky.new(); sk.sky_material = ciel; sk.radiance_size = Sky.RADIANCE_SIZE_128; sk.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	env.background_mode = Environment.BG_SKY; env.sky = sk; env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.adjustment_enabled = true; env.adjustment_contrast = 1.04; env.adjustment_saturation = 1.06
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.adjustment_enabled = true; env.adjustment_contrast = 1.08; env.adjustment_saturation = 1.12
 	sonde.size = Vector3(260, 90, 260); sonde.origin_offset = Vector3(0, 1.4, 0); sonde.max_distance = 420; sonde.cull_mask = 1; sonde.enable_shadows = false; sonde.update_mode = ReflectionProbe.UPDATE_ONCE; sonde.blend_distance = 20; add_child(sonde)
 	voiture = Voiture.new(); voiture.quartier = quartier; voiture.conduite = conduite; add_child(voiture); voiture.changer(_cle, _couleur); _telecharger(_cle); voiture.placer(Transform3D(Basis(Vector3.UP, quartier.angle_depart), quartier.depart + Vector3.UP * 0.05))
 	camera = CameraSuiveuse.new(); camera.voiture = voiture; add_child(camera); camera.make_current(); voiture.choc.connect(func(x: float) -> void: camera.secouer(x); if x > 4.0 and hud.tactile: Input.vibrate_handheld(int(clampf(x * 6.0, 20, 120))))
 	vie = Vie.new(); vie.voiture = voiture; vie.quartier = quartier; add_child(vie); voiture.contact.connect(vie.heurter); vie.klaxon.connect(_klaxon_rue); vie.cri.connect(_voix_rue)
+	pieton.jeu = self; add_child(pieton); vie.joueur = pieton; camera.pieton = pieton; vie.portiere.connect(_arracher); vie.bagarre = bagarre; voiture.eclat.connect(effets.exploser)
 	AudioServer.set_bus_mute(0, not son)
 	for i in 6: var l := OmniLight3D.new(); l.omni_range = 19; l.light_color = Color("#ffc98a"); l.light_energy = 16; l.omni_attenuation = 1.3; l.visible = false; add_child(l); _lampes.append(l)
 	_ambiance(); voiture.casse = casse
-	for n: Node3D in [meteo, ambiance, missions]: n.jeu = self; add_child(n)
+	for n: Node3D in [meteo, ambiance, missions, effets]: n.jeu = self; add_child(n)
 	if web: puce = str(JavaScriptBridge.eval("(()=>{try{const g=document.createElement('canvas').getContext('webgl2'),e=g.getExtension('WEBGL_debug_renderer_info'),n=e?String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)):'';g.getExtension('WEBGL_lose_context')?.loseContext();const m=n.match(/ANGLE \\([^,]*, *(.*?)(?: Direct3D| \\(0x|, |$)/);return (m?m[1]:n).slice(0,48)}catch(e){return ''}})()", true))
-	hud = Hud.new(); hud.jeu = self; var c := CanvasLayer.new(); c.add_child(hud); add_child(c)
+	hud = Hud.new(); hud.jeu = self; var c := CanvasLayer.new(); c.add_child(hud); add_child(c); vie.parole.connect(hud.dire)
 	appliquer(); quartier.suivre(voiture.global_position, true)
 	if "essai" in OS.get_cmdline_user_args() and ResourceLoader.exists("res://essais/essai.gd"): var e: Node = load("res://essais/essai.gd").new(); e.jeu = self; add_child(e)
 
@@ -126,7 +129,7 @@ func eclairer() -> void:
 	if RenderingServer.get_current_rendering_method() == "gl_compatibility": env.ambient_light_color = h.haut.lerp(h.bas, 0.82).lerp(Color("#e6d3bd"), 0.25 * (1.0 - smoothstep(0.0, 0.3, h.nuit)) * (1.0 - g)); env.ambient_light_energy = h.douce * (1.0 + (0.12 + 1.1 * h.nuit) * g)
 	else: env.ambient_light_energy = h.ambiant
 	Matieres.nuit(h.nuit); quartier.nuit(h.nuit); Matieres.shader("sol").set_shader_parameter("nuit", h.nuit); Matieres.shader("bati").set_shader_parameter("ciel_haut", h.haut.lightened(0.15)); Matieres.shader("bati").set_shader_parameter("ciel_bas", h.bas)
-	voiture.phares(h.nuit > 0.2 or g > 0.6)
+	voiture.phares(h.nuit > 0.2 or g > 0.6); effets.eclairer(h.couleur, maxf(h.nuit, g * 0.4)); Matieres.shader("sol").set_shader_parameter("soleil", soleil.global_basis.z); var ec: Color = h.couleur.srgb_to_linear() * minf(h.force, 1.6); Matieres.shader("sol").set_shader_parameter("eclat", Vector3(ec.r, ec.g, ec.b))
 	for l in _lampes: l.visible = h.nuit > 0.2
 
 ## Tout ce qui pèse sur la fluidité, d'un seul coup.
@@ -136,7 +139,7 @@ func reglage() -> void:
 	soleil.shadow_enabled = true; soleil.directional_shadow_mode = {1: DirectionalLight3D.SHADOW_ORTHOGONAL, 2: DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, 4: DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS}[n.coupes]
 	soleil.directional_shadow_max_distance = n.ombre; soleil.directional_shadow_split_1 = 0.22 if n.coupes == 2 else 0.07; soleil.directional_shadow_split_2 = 0.2; soleil.directional_shadow_split_3 = 0.48; soleil.directional_shadow_blend_splits = n.coupes > 1; soleil.directional_shadow_fade_start = 0.75; soleil.shadow_bias = 0.04; soleil.shadow_normal_bias = 1.4
 	RenderingServer.directional_shadow_atlas_set_size(n.atlas, true); RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW if niveau < 4 else RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)
-	env.glow_enabled = n.lueur; quartier.herbes.visible = niveau > 0; quartier.herbes.multimesh.visible_instance_count = [0, 900, 1600, 2600, 3800, 5000, 5000][niveau]; quartier.portee_ombre = n.ombre; quartier.portee(n.r); vie.nombre(n.autos, n.gens)
+	env.glow_enabled = n.lueur; quartier.herbes.visible = niveau > 0; quartier.herbes.multimesh.visible_instance_count = [0, 900, 1600, 2600, 3800, 5000, 5000][niveau]; quartier.portee_ombre = n.ombre; quartier.portee(n.r); vie.nombre(n.autos, n.gens); effets.niveau(niveau)
 	Matieres.richesse(n.riche); Matieres.shader("sol").set_shader_parameter("pas", 0 if web or doigts() or niveau < 4 else 16 if niveau < 6 else 32)
 
 ## Une définition choisie est respectée, même au-delà de l'écran (l'image est alors calculée plus fine puis réduite).
@@ -175,7 +178,7 @@ var _calme := 0.0
 func _niveau(n: int) -> void: _calme = 0.0; niveau = n; _pause = 1.2; appliquer()
 
 func sauver() -> void:
-	var f := ConfigFile.new(); f.set_value("image", "mode", qualite); f.set_value("image", "niveau06", niveau); f.set_value("image", "definition", definition); f.set_value("image", "compteur", compteur); f.set_value("image", "heure", heure); f.set_value("jeu", "conduite", conduite); f.set_value("jeu", "fleches", fleches); f.set_value("jeu", "son", son); f.set_value("jeu", "gaz_auto", gaz_auto); f.set_value("jeu", "grands", grands); f.set_value("carte", "favoris", favoris); f.set_value("jeu", "meteo", meteo.mode); f.set_value("jeu", "radio", ambiance.station); f.set_value("jeu", "argent", missions.argent); f.set_value("jeu", "courses", missions.faites); f.set_value("jeu", "casse", casse); f.set_value("voiture", "cle", _cle); f.set_value("voiture", "couleur", _couleur); f.save(REGLAGES)
+	var f := ConfigFile.new(); f.set_value("image", "mode", qualite); f.set_value("image", "niveau06", niveau); f.set_value("image", "definition", definition); f.set_value("image", "compteur", compteur); f.set_value("image", "heure", heure); f.set_value("jeu", "conduite", conduite); f.set_value("jeu", "fleches", fleches); f.set_value("jeu", "son", son); f.set_value("jeu", "gaz_auto", gaz_auto); f.set_value("jeu", "grands", grands); f.set_value("carte", "favoris", favoris); f.set_value("jeu", "meteo", meteo.mode); f.set_value("jeu", "radio", ambiance.station); f.set_value("jeu", "argent", missions.argent); f.set_value("jeu", "courses", missions.faites); f.set_value("jeu", "casse", casse); f.set_value("jeu", "bagarre", bagarre); f.set_value("voiture", "cle", _cle); f.set_value("voiture", "couleur", _couleur); f.save(REGLAGES)
 
 func choisir(cle: String, couleur := "") -> void: _cle = cle; _couleur = couleur; voiture.changer(cle, couleur); hud.marquer(); sauver(); _telecharger(cle)
 func voisine(pas: int) -> void:
@@ -196,36 +199,73 @@ func _telecharger(cle: String) -> void:
 
 var _rue: AudioStreamPlayer3D
 var _voix: AudioStreamPlayer3D
-func _voix_rue(ou: Vector3) -> void: _voix.global_position = ou; _voix.pitch_scale = randf_range(0.8, 1.45); _voix.play()
-func _klaxon_rue(ou: Vector3) -> void: if not _rue.playing: _rue.global_position = ou; _rue.pitch_scale = randf_range(0.85, 1.25); _rue.play()
+func _voix_rue(ou: Vector3, genre: String) -> void:
+	if _voix.playing and genre != "mal": return
+	_voix.stream = load("res://sons/voix_%s.wav" % ("mal" if genre == "mal" else ["f1", "f2"].pick_random() if genre == "f" else ["h1", "h2", "h3"].pick_random())); _voix.global_position = ou; _voix.pitch_scale = randf_range(0.9, 1.14); _voix.play()
+func _klaxon_rue(ou: Vector3, genre: String) -> void: if not _rue.playing: _rue.stream = load("res://sons/klaxon_%s.wav" % genre); _rue.global_position = ou; _rue.pitch_scale = randf_range(0.85, 1.25); _rue.play()
 func _ambiance() -> void:
-	_rue = AudioStreamPlayer3D.new(); _rue.stream = load("res://sons/klaxon.wav"); _rue.unit_size = 14; _rue.volume_db = -6; add_child(_rue)
-	_voix = AudioStreamPlayer3D.new(); _voix.stream = load("res://sons/voix.wav"); _voix.unit_size = 12; add_child(_voix)
+	_rue = AudioStreamPlayer3D.new(); _rue.unit_size = 14; _rue.volume_db = -6; add_child(_rue)
+	_voix = AudioStreamPlayer3D.new(); _voix.unit_size = 12; add_child(_voix)
 	var a := AudioStreamPlayer.new(); var w: AudioStreamWAV = load("res://sons/ville.wav").duplicate(); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_end = int(w.get_length() * w.mix_rate); a.stream = w; a.volume_db = -20; add_child(a); a.play()
 
 func _process(_dt: float) -> void:
 	meteo.suivre(_dt); ambiance.suivre(_dt); missions.suivre(_dt)
 	if heure == "Cycle":
 		horloge = fmod(horloge + _dt * 24.0 / JOURNEE, 24.0); _soleil_t -= _dt; if _soleil_t <= 0: _soleil_t = 1.0; eclairer()
-	_suivre_trajet(_dt); var p := voiture.global_position; quartier.suivre(p); quartier.regarder(camera); Matieres.shader("brins").set_shader_parameter("voiture", voiture.global_position); _surveiller(); var but := (p / 12.0).round() * 12.0 if niveau < 6 else p
+	_suivre_trajet(_dt); var p := foyer(); quartier.suivre(p); quartier.regarder(camera); Matieres.shader("brins").set_shader_parameter("voiture", p); _surveiller(); var but := (p / 12.0).round() * 12.0 if niveau < 6 else p
 	but.y = 0
 	if sonde.position.distance_to(but) > 0.01: sonde.position = but
 	if _lampes[0].visible and Engine.get_process_frames() % 12 == 0: # les six lampadaires les plus proches éclairent vraiment
-		var t := Array(quartier.lampes(p)); var o := p - voiture.global_basis.z * 14; t.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.distance_squared_to(o) < b.distance_squared_to(o))
+		var t := Array(quartier.lampes(p)); var o := p - (camera if pieton.actif else voiture as Node3D).global_basis.z * (6 if pieton.actif else 14); t.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.distance_squared_to(o) < b.distance_squared_to(o))
 		for i in mini(_lampes.size(), t.size()): _lampes[i].position = t[i]
 
 func _physics_process(dt: float) -> void:
 	_plouf = _plouf + dt if quartier.eau(voiture.global_position) < -1.5 else 0.0
 	if _plouf > 0: voiture.velocity *= 0.94; if _plouf > 0.9: remettre()
+	if pieton.actif: voiture.volant = 0.0; voiture.gaz = 0.0; voiture.frein = false; voiture.frein_main = true; voiture.nitro_on = false; voiture.klaxon_tenu = false; return
 	var c := hud.commandes()
 	voiture.volant = clampf(_touches(KEY_RIGHT) - _touches(KEY_LEFT) + _touches(KEY_D) - _touches(KEY_A) + _axe(JOY_AXIS_LEFT_X) + c.volant, -1, 1)
 	voiture.gaz = clampf(_touches(KEY_UP) + _touches(KEY_W) + maxf(0, _axe(JOY_AXIS_TRIGGER_RIGHT)) + c.gaz, 0, 1)
 	voiture.frein = Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S) or _axe(JOY_AXIS_TRIGGER_LEFT) > 0.2 or c.frein
 	voiture.frein_main = Input.is_physical_key_pressed(KEY_SPACE) or Input.is_joy_button_pressed(0, JOY_BUTTON_B) or c.main
+	voiture.klaxon_tenu = Input.is_physical_key_pressed(KEY_K) or c.klaxon
+	if voiture.klaxon_tenu: _klaxon_t -= dt; if _klaxon_t <= 0: _klaxon_t = 0.7; vie.avertir()
 	voiture.nitro_on = Input.is_physical_key_pressed(KEY_SHIFT) or Input.is_joy_button_pressed(0, JOY_BUTTON_A) or c.nitro
 	if conduite == "Facile" and not voiture.frein: # la voiture lève le pied puis freine seule avant de toucher un véhicule
 		var vf := (-voiture.global_basis.z).dot(voiture.velocity)
 		if vf > 3.0: var d := vie.libre(); if d < 2.0 + vf * 0.75: voiture.gaz = 0.0; voiture.nitro_on = false; if d < 1.5 + vf * 0.42: voiture.velocity -= voiture.velocity.normalized() * minf(vf, 22.0 * dt)
+
+## Le joueur, au volant ou à pied.
+func foyer() -> Vector3: return pieton.global_position if pieton.actif else voiture.global_position
+var bagarre := true # les passants en colère peuvent venir se battre
+func changer_bagarre() -> void:
+	bagarre = not bagarre; vie.bagarre = bagarre; if not bagarre: vie.apaiser()
+	sauver()
+
+## Descendre : portière du conducteur, sinon l'autre côté, sinon derrière. Rien si la voiture roule.
+func descendre(cote := -1.0, ecart := 0.75) -> bool:
+	if pieton.actif or voiture.vitesse_kmh() > 9.0: return false
+	var t := voiture.global_transform; var dl: float = voiture.fiche.get("demi_l", 0.93); var z: float = voiture.siege().z - 0.1; var b: Array = voiture.fiche.boite; var sp := get_world_3d().direct_space_state; var f := SphereShape3D.new(); f.radius = 0.3
+	for l: Vector3 in [Vector3(cote * (dl + ecart), 0, z), Vector3(-cote * (dl + 0.75), 0, z), Vector3(cote * (dl + 0.6), 0, z + 1.4), Vector3(0, 0, float(b[4]) + 0.8), Vector3(0, 0, float(b[1]) - 0.8)]:
+		var o := t * l; var q := PhysicsShapeQueryParameters3D.new(); q.shape = f; q.transform = Transform3D(Basis(), Vector3(o.x, 0.95, o.z)); q.collision_mask = 7
+		if quartier.eau(o) < -0.4 or not sp.intersect_shape(q, 1).is_empty(): continue
+		voiture.velocity = Vector3.ZERO; voiture.klaxon_tenu = false; voiture.conducteur = false; voiture.voir_dedans(false); voiture.claquer(); pieton.sortir(o, voiture.global_rotation.y + (PI / 2 if l.x < 0 else -PI / 2)); camera._pret = false; camera.recentrer(); camera.near = 0.08; hud.a_pied(true); return true
+	hud.annoncer("Pas la place d'ouvrir la portière"); return false
+func proche_voiture() -> bool: # assez près pour remonter
+	var l := voiture.global_transform.affine_inverse() * pieton.global_position; var b: Array = voiture.fiche.boite; return pieton.actif and not pieton.ko and absf(l.x) < float(voiture.fiche.get("demi_l", 0.93)) + 1.7 and l.z > float(b[1]) - 1.3 and l.z < float(b[4]) + 1.3
+func monter() -> void:
+	if not pieton.actif: return
+	pieton.rentrer(); voiture.conducteur = true; voiture.voir_dedans(camera.mode == 3); voiture.claquer(); camera._pret = false; camera.recentrer(); camera.near = 0.05 if camera.mode == 3 else 0.12; hud.a_pied(false)
+func changer_place() -> void:
+	if not pieton.actif:
+		if not descendre() and voiture.vitesse_kmh() > 9.0: hud.annoncer("Arrête-toi pour descendre")
+	elif proche_voiture(): monter()
+	elif not pieton.ko: hud.annoncer("Rapproche-toi de la voiture")
+func _arracher(cote: float) -> void: # un passant a ouvert la portière et tire le joueur dehors
+	if pieton.actif: return
+	if descendre(cote, 1.45): camera.secouer(12.0); pieton.velocity = voiture.global_basis.x * cote * 2.0; hud.annoncer("On t'a sorti de la voiture !")
+func reveiller() -> void: # après un K.-O. : retour au volant, soins à payer
+	var p := mini(500, missions.argent); missions.argent -= p; pieton.pv = 100.0; pieton.corps.etat = 0; monter(); vie.degager(Vector2(voiture.global_position.x, voiture.global_position.z)); sauver(); hud.annoncer("Tu reprends tes esprits" + (" · soins " + Missions.prix(p) if p else ""))
 
 func _touches(k: Key) -> float: return 1.0 if Input.is_physical_key_pressed(k) else 0.0
 func _axe(a: JoyAxis) -> float: var v := Input.get_joy_axis(0, a); return v if absf(v) > 0.12 else 0.0
@@ -233,6 +273,13 @@ func _axe(a: JoyAxis) -> float: var v := Input.get_joy_axis(0, a); return v if a
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode == KEY_M: hud.carte.ouvrir(); return # la touche marquée M, sur tous les claviers
+		if e.physical_keycode in [KEY_ENTER, KEY_KP_ENTER]: changer_place(); return
+		if pieton.actif:
+			match e.physical_keycode:
+				KEY_J: pieton.frapper(); return
+				KEY_K: pieton.frapper(true); return
+				KEY_SPACE: pieton.esquiver(); return
+				KEY_C, KEY_Q, KEY_E, KEY_H: return
 		match e.physical_keycode:
 			KEY_C: camera.suivante()
 			KEY_R: remettre()
@@ -252,6 +299,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_PAGEDOWN: voisine(1)
 			KEY_PAGEUP: voisine(-1)
 			KEY_ESCAPE: hud.basculer_menu()
+	elif e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_LEFT_SHOULDER: changer_place()
+	elif e is InputEventJoypadButton and e.pressed and pieton.actif and e.button_index in [JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_X]: (pieton.esquiver if e.button_index == JOY_BUTTON_A else pieton.frapper.bind(e.button_index == JOY_BUTTON_B)).call()
 	elif e is InputEventJoypadButton and e.pressed:
 		if e.button_index == JOY_BUTTON_Y: camera.suivante()
 		elif e.button_index == JOY_BUTTON_X: remettre()
@@ -260,24 +309,25 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif e.button_index == JOY_BUTTON_DPAD_LEFT: voisine(-1)
 		elif e.button_index == JOY_BUTTON_START: hud.basculer_menu()
 
-func klaxonner() -> void: voiture.klaxonner(); vie.avertir()
+var _klaxon_t := 0.0
+func klaxonner() -> void: _klaxon_t = 0.7; voiture.klaxonner(); vie.avertir()
 ## Itinéraire : suit les rues jusqu'au lieu choisi, recalculé quand on s'en écarte.
 var but := Vector2.ZERO
 var but_nom := ""
 var reste := 0.0
 var trajet := PackedVector2Array()
 var _guide_t := 0.0
-func guider(p: Vector2, n: String) -> void: but = p; but_nom = n; _guide_t = 0.0; trajet = quartier.itineraire(Vector2(voiture.global_position.x, voiture.global_position.z), but)
+func guider(p: Vector2, n: String) -> void: but = p; but_nom = n; _guide_t = 0.0; trajet = quartier.itineraire(vie.foyer(), but)
 func _suivre_trajet(dt: float) -> void:
 	_guide_t -= dt; if but_nom == "" or _guide_t > 0: return
-	_guide_t = 0.4; var p := Vector2(voiture.global_position.x, voiture.global_position.z); var m := INF; var k := 0
+	_guide_t = 0.4; var p := vie.foyer(); var m := INF; var k := 0
 	for i in trajet.size(): var d := p.distance_squared_to(trajet[i]); if d < m: m = d; k = i
 	if m > 45 * 45: trajet = quartier.itineraire(p, but); k = 0
 	elif k > 0: trajet = trajet.slice(k)
 	reste = 0.0; for i in trajet.size() - 1: reste += trajet[i].distance_to(trajet[i + 1])
 	if reste < 25 or p.distance_to(but) < 45: but_nom = ""; trajet = PackedVector2Array()
-func aller(p: Vector2) -> void: missions.arreter(); but_nom = ""; trajet = PackedVector2Array(); voiture.placer(quartier.retour(Vector3(p.x, 0, p.y), -voiture.global_basis.z)); camera._pret = false; camera.recentrer(); quartier.suivre(voiture.global_position, true); vie.degager(Vector2(voiture.global_position.x, voiture.global_position.z)); hud._rue_t = 0
-func remettre() -> void: voiture.placer(quartier.retour(voiture.global_position, -voiture.global_basis.z)); camera._pret = false; camera.recentrer(); quartier.suivre(voiture.global_position, true)
+func aller(p: Vector2) -> void: monter(); missions.arreter(); but_nom = ""; trajet = PackedVector2Array(); voiture.placer(quartier.retour(Vector3(p.x, 0, p.y), -voiture.global_basis.z)); camera._pret = false; camera.recentrer(); quartier.suivre(voiture.global_position, true); vie.degager(Vector2(voiture.global_position.x, voiture.global_position.z)); hud._rue_t = 0
+func remettre() -> void: monter(); voiture.placer(quartier.retour(voiture.global_position, -voiture.global_basis.z)); camera._pret = false; camera.recentrer(); quartier.suivre(voiture.global_position, true)
 func changer_conduite() -> void: var k := Voiture.CONDUITES.keys(); conduite = k[(k.find(conduite) + 1) % k.size()]; voiture.regler(conduite); sauver()
 var gaz_auto := false # au doigt : la voiture accélère seule
 var grands := false # grandes touches

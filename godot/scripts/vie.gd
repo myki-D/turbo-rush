@@ -1,12 +1,16 @@
 class_name Vie extends Node3D
 ## La vie de la rue autour du joueur : circulation, passants, objets à renverser.
 ## Tout est dessiné par paquets ; seuls les véhicules proches ont un corps physique.
-signal klaxon(ou: Vector3)
+signal klaxon(ou: Vector3, genre: String)
 const VEHICULES := {"v_berline": [20, 2.2], "v_taxi": [14, 2.2], "v_break": [12, 2.2], "v_minibus": [8, 2.6], "v_bus": [3, 6.0], "v_camion": [4, 4.4], "v_zem": [48, 1.1], "v_zem2": [20, 1.1], "v_zem3": [16, 1.1]} # fréquence, demi-longueur
 const PEINTURES := ["#d9dadb", "#8d9499", "#2f4a52", "#1d2023", "#b3262a", "#24477a", "#e9e6dc", "#5b6b4a", "#a8a08c"]
-const VITESSE := [13.5, 10.5, 7.0, 5.0]
+const VITESSE := [15.0, 11.5, 7.5, 5.0]
+const MAXI := 16.6 # 60 km/h : personne ne va plus vite, sauf le joueur
 const VOIES := [[4.4, 10.0], [3.9], [2.7], [2.1]]
-const GENS := ["homme", "homme", "chemise", "chemise", "femme", "femme", "tresses", "vendeuse", "boubou", "ecolier"]
+const GENS := ["homme", "homme", "chemise", "chemise", "costaud", "costaud", "gaillard", "rond", "femme", "femme", "tresses", "vendeuse", "boubou", "ecolier"]
+const FEMMES := ["femme", "tresses", "vendeuse"]
+const PAROLES := ["Hé ! Tu klaxonnes qui ?", "Espèce d'âne !", "Chauffard !", "Tu es fou ou quoi ?", "Va apprendre à conduire !", "La route est à ton père ?", "Imbécile !", "Doucement là !", "Tu as acheté ton permis ?", "Vaurien !"]
+const MENACES := ["Descends si tu es garçon !", "Je vais t'apprendre !", "Sors de là !", "Ouvre cette porte !", "Tu vas voir aujourd'hui !"]
 const CYCLE := 17.0 # durée d'un tour complet des feux
 
 class Vehicule:
@@ -15,7 +19,10 @@ class Vehicule:
 	var troncon := 0; var fin := 0; var voie := 0; var attente := 0.0; var bloc := 0.0; var force := 0.0; var arret := 0.0; var recul := Vector2.ZERO; var tour := 0.0; var haltes: Array = []; var but := 9.0; var n := 0; var corps: AnimatableBody3D
 class Passant:
 	var modele := ""; var troncon := -1; var seg := 0; var sens := 1; var cote := 1.0; var pos := Vector2.ZERO; var ecart := Vector2.ZERO; var cap := 0.0; var allure := 1.0; var graine := 0.0; var teint := 0.5; var ancre := false; var pause := 0.0; var large := 0.0
-	var phase := 0.0; var anim := "marche"; var etat := 0; var t := 0.0; var y := 0.95; var vy := 0.0; var v := Vector2.ZERO; var bascule := 0.0; var tours := 0.0; var alerte := 0.0; var traverse := false # état : 0 marche, 1 projeté, 2 à terre, 3 se relève, 4 proteste
+	var phase := 0.0; var anim := "marche"; var etat := 0; var t := 0.0; var y := 0.95; var vy := 0.0; var v := Vector2.ZERO; var bascule := 0.0; var tours := 0.0; var alerte := 0.0; var traverse := false
+	var humeur := 0; var colere := 0.0; var pv := 100.0; var acte := ""; var acte_t := 0.0; var acte_d := 1.0; var porte := false; var repli := 0.0; var geste := "fache"; var fuite := 0.0 # humeur : 0 calme, 1 peureux, 2 râleur, 3 bagarreur
+	var derniere := ""; var rang_l := 0.0; var rang_f := 0.0; var fondu := 0.0
+	# état : 0 marche, 1 projeté, 2 à terre, 3 se relève, 4 proteste, 5 vient vers la voiture ou le joueur, 6 secoue la portière, 7 se bat
 
 var voiture: Voiture
 var quartier: Quartier
@@ -37,7 +44,11 @@ var _etals_c := Vector2.INF
 var _grille := {} # objets à renverser, par cases de 8 m
 var _feux := {} # carrefour -> direction du premier axe
 var proches_de_nuit := 34.0
-signal cri(ou: Vector3)
+signal cri(ou: Vector3, genre: String)
+signal parole(g: Passant, texte: String)
+signal portiere(cote: float) # un passant en colère a ouvert la porte
+var joueur: Pieton # le joueur quand il est à pied
+var bagarre := true
 var _bas: Array = []
 var _rng := RandomNumberGenerator.new()
 
@@ -119,11 +130,16 @@ func _suite(v: Vehicule) -> void: # choisit la rue suivante et arrondit le virag
 	else:
 		var d0 := (p0 - v.pts[maxi(v.pts.size() - 2, 0)]).normalized() if v.pts.size() > 1 else v.dir; var d1 := (l[1] - l[0]).normalized(); var x: Variant = Geometry2D.line_intersects_line(p0, d0, p1, d1); var k: Vector2 = x if x != null and (x as Vector2).distance_to((p0 + p1) / 2) < 30 and ((x as Vector2) - p0).dot(d0) > 0 else (p0 + p1) / 2; var vir := 5.5 if absf(d0.angle_to(d1)) > 0.5 else 9.0
 		for j in range(1, 7): var s := j / 7.0; v.pts.append(p0.lerp(k, s).lerp(k.lerp(p1, s), s)); v.vits.append(vir)
-	for p in l: v.pts.append(p); v.vits.append(VITESSE[t.t] * (0.85 + 0.3 * v.teinte.a) * (1.18 if v.demi < 1.5 else 1.0))
+	for p in l: v.pts.append(p); v.vits.append(minf(MAXI, VITESSE[t.t] * (0.85 + 0.3 * v.teinte.a) * (1.12 if v.demi < 1.5 else 1.0)))
 	v.troncon = q[0]; v.fin = t.b if q[1] > 0 else t.a
 
+func a_pied() -> bool: return joueur != null and joueur.actif
+## Là où se trouve le joueur, au volant ou à pied : la rue vit autour de lui.
+func foyer() -> Vector2: var o := joueur.global_position if a_pied() else voiture.global_position; return Vector2(o.x, o.z)
+static func famille(v: Vehicule) -> String: return "moto" if v.demi < 1.5 else "camion" if v.demi > 4 else "taxi"
+
 func _naitre(v: Vehicule, mini_: float, maxi_: float) -> bool: # pose un véhicule sur une rue, ni trop près ni trop loin du joueur
-	var j := Vector2(voiture.global_position.x, voiture.global_position.z); var av := Vector2(-voiture.global_basis.z.x, -voiture.global_basis.z.z)
+	var j := foyer(); var av := Vector2(-voiture.global_basis.z.x, -voiture.global_basis.z.z)
 	var pr := quartier.proches(j); if pr.is_empty(): return false
 	for _e in 24:
 		var k: int = pr[_rng.randi() % pr.size()]; var t: Dictionary = quartier.troncons[k]; if t.t > 1 and _rng.randf() < 0.55 or (v.demi > 4 and t.t > 1): continue
@@ -131,7 +147,7 @@ func _naitre(v: Vehicule, mini_: float, maxi_: float) -> bool: # pose un véhicu
 		if d < mini_ or d > maxi_ or (d < 120 and mini_ > 40 and av.dot((l[i] - j) / d) > 0.5): continue
 		if _autos.any(func(o: Vehicule) -> bool: return o != v and o.pos.distance_to(l[i]) < 12 + o.demi + v.demi): continue
 		v.pts = l.slice(i); if v.pts.size() < 2: continue
-		v.vits = PackedFloat32Array(); v.vits.resize(v.pts.size()); v.vits.fill(VITESSE[t.t] * (0.85 + 0.3 * v.teinte.a)); v.i = 0; v.pos = v.pts[0]; v.dir = (v.pts[1] - v.pts[0]).normalized(); v.cap = atan2(-v.dir.x, -v.dir.y); v.v = VITESSE[t.t] * 0.7; v.troncon = k; v.voie = voie; v.fin = t.b if s > 0 else t.a; v.recul = Vector2.ZERO; v.arret = 0; v.tour = 0; v.attente = 0; v.haltes.clear(); _suite(v); return true
+		v.vits = PackedFloat32Array(); v.vits.resize(v.pts.size()); v.vits.fill(minf(MAXI, VITESSE[t.t] * (0.85 + 0.3 * v.teinte.a))); v.i = 0; v.pos = v.pts[0]; v.dir = (v.pts[1] - v.pts[0]).normalized(); v.cap = atan2(-v.dir.x, -v.dir.y); v.v = VITESSE[t.t] * 0.7; v.troncon = k; v.voie = voie; v.fin = t.b if s > 0 else t.a; v.recul = Vector2.ZERO; v.arret = 0; v.tour = 0; v.attente = 0; v.haltes.clear(); _suite(v); return true
 	return false
 
 ## Vert pour l'axe 0 ou 1 : 7 s chacun, avec 1,5 s de rouge partout entre les deux.
@@ -145,9 +161,9 @@ func degager(p: Vector2) -> void:
 			_naitre(v, 110, 235)
 
 func _rouler(dt: float) -> void:
-	var j := Vector2(voiture.global_position.x, voiture.global_position.z); var jv := Vector2(voiture.velocity.x, voiture.velocity.z)
+	var j := Vector2(voiture.global_position.x, voiture.global_position.z); var jv := Vector2(voiture.velocity.x, voiture.velocity.z); var fo := foyer(); var pied := a_pied()
 	for v in _autos:
-		if v.pos.distance_to(j) > 250: _naitre(v, 110, 235)
+		if v.pos.distance_to(fo) > 250: _naitre(v, 110, 235)
 		v.force = maxf(0, v.force - dt); v.arret = maxf(0, v.arret - dt); v.n += 1
 		if (v.n + v.rang) % 3 == 0: # regarder devant une image sur trois suffit
 			v.but = v.vits[mini(v.i + 1, v.vits.size() - 1)]
@@ -178,10 +194,11 @@ func _rouler(dt: float) -> void:
 				if v.but < 0.5: v.attente = 0
 		var but := v.but
 		var rj := j + jv * 0.25 - v.pos; var fj := rj.dot(v.dir); if fj > -1 and fj < 7 + v.demi + v.v * 1.2 and absf(rj.dot(Vector2(-v.dir.y, v.dir.x))) < 2.0: but = minf(but, maxf(0, (fj - v.demi - 4.5) * 0.9))
+		if pied: rj = fo - v.pos; fj = rj.dot(v.dir); if fj > 0 and fj < 7 + v.demi + v.v * 1.3 and absf(rj.dot(Vector2(-v.dir.y, v.dir.x))) < 2.1: but = minf(but, maxf(0, (fj - v.demi - 2.2) * 0.9))
 		if v.arret > 0: but = 0
 		v.v = move_toward(v.v, but, dt * (9.0 if but < v.v else 3.2)); v.attente = v.attente + dt if v.v < 0.4 and v.arret <= 0 else 0.0
 		v.bloc = v.bloc + dt if v.v < 0.4 else maxf(0.0, v.bloc - dt * 4.0)
-		if v.attente > 1.4 + (v.rang % 5) * 0.4: v.attente = 0; v.force = 2.5; if v.pos.distance_to(j) < 45 and _rng.randf() < 0.5: klaxon.emit(Vector3(v.pos.x, 1, v.pos.y))
+		if v.attente > 1.4 + (v.rang % 5) * 0.4: v.attente = 0; v.force = 2.5; if v.pos.distance_to(fo) < 45 and _rng.randf() < 0.5: klaxon.emit(Vector3(v.pos.x, 1, v.pos.y), famille(v))
 		var a := v.v * dt
 		while a > 0 and v.i < v.pts.size() - 1:
 			var r := v.pts[v.i + 1] - v.pos; var l := r.length()
@@ -192,7 +209,7 @@ func _rouler(dt: float) -> void:
 		v.cap = lerp_angle(v.cap, atan2(-v.dir.x, -v.dir.y), minf(1, dt * 7)); v.recul = v.recul.move_toward(Vector2.ZERO, dt * (0.6 if v.arret > 0 else 2.2)); v.tour = move_toward(v.tour, 0, dt * 0.5)
 		var pen := clampf(angle_difference(v.cap, atan2(-v.dir.x, -v.dir.y)) * 0.9, -0.35, 0.35) if v.demi < 1.5 else 0.0
 		var p := v.pos + v.recul; var x := Transform3D(Basis(Vector3.UP, v.cap + v.tour) * Basis(Vector3.BACK, pen), Vector3(p.x, 0, p.y)); _mm[v.modele].set_instance_transform(v.rang, x)
-		var pres := p.distance_to(j) < 70
+		var pres := p.distance_to(fo) < 70
 		if pres and v.corps == null:
 			v.corps = AnimatableBody3D.new(); v.corps.sync_to_physics = false; v.corps.collision_layer = 2; v.corps.collision_mask = 0; v.corps.set_meta("vehicule", v); var s := CollisionShape3D.new(); var b := BoxShape3D.new(); var w := 0.75 if v.demi < 1.5 else 2.5 if v.demi > 4 else 1.7; b.size = Vector3(w, 1.6, v.demi * 1.95); s.shape = b; s.position.y = 0.95; v.corps.add_child(s); v.corps.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(v.corps)
 		elif not pres and v.corps: v.corps.queue_free(); v.corps = null
@@ -201,7 +218,7 @@ func _rouler(dt: float) -> void:
 ## Le joueur a touché un véhicule : il s'arrête, recule un peu et klaxonne.
 func heurter(corps: Object, n: Vector3, f: float) -> void:
 	if corps == null or not corps.has_meta("vehicule"): return
-	var v: Vehicule = corps.get_meta("vehicule"); if v.arret < 1.0: klaxon.emit(corps.global_position)
+	var v: Vehicule = corps.get_meta("vehicule"); if v.arret < 1.0: klaxon.emit(corps.global_position, famille(v))
 	v.arret = 2.6; v.v = 0; v.recul = (v.recul - Vector2(n.x, n.z) * clampf(f * 0.09, 0.1, 1.6)).limit_length(2.6); v.tour = clampf(v.tour + _rng.randf_range(-0.02, 0.02) * f, -0.5, 0.5)
 
 # ------------------------------------------------------------------ passants : trottoirs et étals. Ils s'écartent s'ils voient venir la voiture ; sinon ils tombent, puis se relèvent.
@@ -209,8 +226,8 @@ var _duo: Passant
 var _tombes: Array[Passant] = []
 var _pietons: Array[Passant] = [] # en train de traverser : les véhicules les laissent passer
 func _placer(g: Passant, loin: float) -> void:
-	var j := Vector2(voiture.global_position.x, voiture.global_position.z); g.ecart = Vector2.ZERO; g.ancre = false; g.pause = 0
-	g.etat = 0; g.alerte = 0; g.traverse = false; _pietons.erase(g); _tombes.erase(g)
+	var j := foyer(); g.ecart = Vector2.ZERO; g.ancre = false; g.pause = 0
+	g.etat = 0; g.alerte = 0; g.colere = 0; g.pv = 130.0 if g.humeur == 3 else 80.0; g.acte = ""; g.fuite = 0; g.traverse = false; _pietons.erase(g); _tombes.erase(g)
 	if g.modele in ["femme", "homme", "tresses"] and _rng.randf() < 0.45: # au bord d'un étal
 		for _e in 14:
 			if _etals_c.distance_to(j) > 40: _etals_c = j; _etals = quartier.objets.filter(func(x: Array) -> bool: return x[0].begins_with("parasol") and absf(x[1] - j.x) < 130 and absf(x[2] - j.y) < 130)
@@ -220,27 +237,31 @@ func _placer(g: Passant, loin: float) -> void:
 			var a: float = o[3] + (PI if _rng.randf() < 0.6 else 0.0) + _rng.randf_range(-0.5, 0.5); g.pos = p + Vector2(sin(a), cos(a)) * 1.25; if _gens.any(func(x: Passant) -> bool: return x != g and x.pos.distance_to(g.pos) < 0.8): continue
 			g.cap = atan2((g.pos - p).x, (g.pos - p).y); g.ancre = true; g.troncon = 0; return
 	if _duo and _duo != g and _duo.troncon >= 0 and not _duo.ancre and _duo.etat == 0 and _duo.pos.distance_to(j) > loin and _duo.pos.distance_to(j) < 140 and _rng.randf() < 0.7: # deux amis marchent côte à côte
-		g.troncon = _duo.troncon; g.seg = _duo.seg; g.sens = _duo.sens; g.cote = _duo.cote; g.allure = _duo.allure; g.large = _duo.large + (0.75 if _duo.large < 1.9 else -0.75); g.pos = _bord(g, g.seg); _duo = null; return
+		g.troncon = _duo.troncon; g.seg = _duo.seg; g.sens = _duo.sens; g.cote = _duo.cote; g.allure = _duo.allure; g.large = 0.62; g.pos = _bord(g, g.seg); _duo = null; return
 	_duo = g
 	var pr := quartier.proches(j)
 	for _e in (40 if pr.size() else 0):
 		var k: int = pr[_rng.randi() % pr.size()]; var t: Dictionary = quartier.troncons[k]; var i: int = _rng.randi() % (t.p.size() - 1); var d: float = t.p[i].distance_to(j); if d < loin or d > 140 or _coin(t, i): continue
-		g.troncon = k; g.seg = i; g.sens = 1 if _rng.randf() < 0.5 else -1; g.cote = 1.0 if _rng.randf() < 0.5 else -1.0; g.large = _rng.randf_range(1.0, 2.6); g.pos = _bord(g, i); return
+		g.troncon = k; g.seg = i; g.sens = 1 if _rng.randf() < 0.5 else -1; g.cote = 1.0 if _rng.randf() < 0.5 else -1.0; g.large = _rng.randf_range(-0.07, 0.07); g.pos = _bord(g, i); return
 	g.troncon = -1
 
 ## Trop près d'un carrefour : le trottoir s'arrête là, on fait demi-tour ou on traverse.
 func _coin(t: Dictionary, i: int) -> bool:
 	for c: int in [t.a, t.b]: var n: Array = quartier.noeuds[c]; if t.p[i].distance_to(Vector2(n[0], n[1])) < (n[2] + 15.0 if n[2] > 0 else 12.0): return true
 	return false
+## Deux files bien droites sur le trottoir : on marche à gauche ou à droite selon son sens, sans se gêner.
+static func voie(g: Passant) -> float: return 1.05 + g.large if g.sens * g.cote > 0 else 2.45 - g.large
 func _bord(g: Passant, i: int) -> Vector2:
-	var t: Dictionary = quartier.troncons[g.troncon]; var p: PackedVector2Array = t.p; var d := (p[mini(i + 1, p.size() - 1)] - p[maxi(i - 1, 0)]).normalized(); return p[i] + Vector2(-d.y, d.x) * g.cote * (t.l + g.large)
+	var t: Dictionary = quartier.troncons[g.troncon]; var p: PackedVector2Array = t.p; var d := (p[mini(i + 1, p.size() - 1)] - p[maxi(i - 1, 0)]).normalized(); return p[i] + Vector2(-d.y, d.x) * g.cote * (t.l + voie(g))
 
 func _marcher(dt: float) -> void:
-	var o := voiture.global_position; var j := Vector2(o.x, o.z); var jv := Vector2(voiture.velocity.x, voiture.velocity.z); var vit := jv.length(); var nez := Vector2(-voiture.global_basis.z.x, -voiture.global_basis.z.z); var av := jv / vit if vit > 1.5 else nez; var dr := Vector2(-av.y, av.x); var flanc := Vector2(-nez.y, nez.x); var bte: Array = voiture.fiche.boite; var demi := maxf(float(bte[4]), -float(bte[1])); var cam := get_viewport().get_camera_3d(); var oeil := Vector2(cam.global_position.x, cam.global_position.z) if cam else j; var regard := Vector2(-cam.global_basis.z.x, -cam.global_basis.z.z) if cam else nez
+	var o := voiture.global_position; var j := Vector2(o.x, o.z); var jv := Vector2(voiture.velocity.x, voiture.velocity.z); var vit := jv.length(); var nez := Vector2(-voiture.global_basis.z.x, -voiture.global_basis.z.z); var av := jv / vit if vit > 1.5 else nez; var dr := Vector2(-av.y, av.x); var flanc := Vector2(-nez.y, nez.x); var bte: Array = voiture.fiche.boite; var demi := maxf(float(bte[4]), -float(bte[1])); var large: float = voiture.fiche.get("demi_l", 0.93) + 0.28
+	var cam := get_viewport().get_camera_3d(); _oeil = Vector2(cam.global_position.x, cam.global_position.z) if cam else j; _regard = Vector2(-cam.global_basis.z.x, -cam.global_basis.z.z) if cam else nez; var fo := foyer(); var pied := a_pied(); _fache_n = 0; _tour_t -= dt
 	for m: String in _nb: _nb[m][0] = 0; _nb[m][1] = 0
 	for g in _gens:
-		if g.troncon < 0 or g.pos.distance_squared_to(j) > 24000: _placer(g, 75.0); if g.troncon < 0: continue
-		var al := 0.0; var anim := "repos"; var cad := 1.0; var cap := g.cap; var t := Transform3D.IDENTITY; g.t += dt; var p := g.pos + g.ecart; var r2 := p - j; var d2 := r2.length_squared()
+		if g.etat > 4: _fache_n += 1
+		if g.troncon < 0 or g.pos.distance_squared_to(fo) > 24000: _placer(g, 75.0); if g.troncon < 0: continue
+		var al := 0.0; var anim := "repos"; var cad := 1.0; var cap := g.cap; g.t += dt; var p := g.pos + g.ecart; var r2 := p - j; var d2 := r2.length_squared(); g.colere = maxf(0.0, g.colere - dt * 0.10); g.fuite = maxf(0.0, g.fuite - dt)
 		if g.etat == 0:
 			if not g.ancre:
 				g.pause -= dt
@@ -250,7 +271,7 @@ func _marcher(dt: float) -> void:
 					if k < 1 or k >= tr.p.size() - 1 or _coin(tr, k):
 						g.sens = -g.sens; k = clampi(g.seg + g.sens, 0, tr.p.size() - 1); if _coin(tr, k): k = g.seg
 						if not g.traverse and tr.t < 4 and _rng.randf() < 0.5: g.cote = -g.cote; g.traverse = true; _pietons.append(g) # sur le passage piéton
-					var r := _bord(g, k) - g.pos; var l := r.length(); al = g.allure; anim = "marche"; cad = g.allure
+					var r := _bord(g, k) - g.pos; var l := r.length(); al = g.allure * (2.3 if g.fuite > 0 else 1.0); anim = "course" if g.fuite > 0 else "marche"; cad = g.allure
 					if l < 0.5:
 						g.seg = k; if g.traverse: g.traverse = false; _pietons.erase(g)
 						elif tr.t > 0 and tr.t < 4 and tr.l < 9 and _rng.randf() < 0.045: g.cote = -g.cote; g.traverse = true; _pietons.append(g)
@@ -258,40 +279,116 @@ func _marcher(dt: float) -> void:
 			if d2 < 1600.0:
 				var f := r2.dot(av); var lat := r2.dot(dr); var lx := r2.dot(flanc); var lz := r2.dot(nez)
 				# il voit la voiture venir et court sur le côté
-				if vit > 2.5 and f > -1.0 and f < 3.5 + vit * 1.0 and absf(lat) < 2.1: g.alerte = 0.45
+				if vit > 2.5 and f > -1.0 and f < 3.5 + vit * (1.0 if g.modele != "ecolier" else 1.6) and absf(lat) < large + 0.9: g.alerte = 0.45
 				if g.alerte > 0:
 					g.alerte -= dt; var s := signf(lat) if absf(lat) > 0.12 else g.cote; g.ecart += dr * s * 3.3 * dt; anim = "course"; cad = 1.15; cap = atan2(-dr.x * s, -dr.y * s); g.cap = lerp_angle(g.cap, cap, minf(1, dt * 12)); cap = g.cap
 				elif g.ecart.length() > 0.02 and (absf(f) > 7 or vit < 1.0 or absf(lat) > 4): g.ecart = g.ecart.move_toward(Vector2.ZERO, dt * 1.2); anim = "marche"
-				if absf(lx) < float(bte[3]) + 0.28 and absf(lz) < demi + 0.25: # contact
-					if vit > 3.2: _projeter(g, p, jv, lx, lz, demi)
-					else: g.ecart += (flanc * signf(lx) if absf(lz) < demi - 0.2 else nez * signf(lz)) * 2.4 * dt; anim = "marche"
+				if absf(lx) < large and absf(lz) < demi + 0.25: # contact ; un enfant est toujours écarté à temps
+					if vit > 3.2 and g.modele != "ecolier": _projeter(g, p, jv, lx, lz, demi)
+					else: g.ecart += (flanc * signf(lx) if absf(lz) < demi - 0.2 else nez * signf(lz)) * maxf(2.4, vit * 1.3) * dt; anim = "marche"
+		elif g.etat >= 5: # colère : il court vers la portière, la secoue, puis se bat à mains nues
+			var ici := _agir(g, dt, vit, j, nez, flanc, demi, pied, fo); anim = ici[0]; cad = ici[1]; cap = g.cap
+			if g.etat >= 5 and vit > 3.2 and absf(r2.dot(flanc)) < large and absf(r2.dot(nez)) < demi + 0.25: _projeter(g, p, jv, r2.dot(flanc), r2.dot(nez), demi)
 		if g.etat == 1: # en l'air, puis il glisse un peu au sol
 			g.vy -= 15.0 * dt; g.y += g.vy * dt; g.pos += g.v * dt; g.bascule = move_toward(g.bascule, PI / 2 + g.tours * TAU, dt * (4.0 + g.tours * 9.0)); anim = "vol"; cad = 1.3
 			if g.y < 0.16: g.y = 0.16; g.v *= exp(-dt * 6.0); g.vy = absf(g.vy) * 0.22 if g.vy < -2.0 else 0.0; if g.v.length() < 0.6 and absf(wrapf(g.bascule - PI / 2, -PI, PI)) < 0.1: g.etat = 2; g.t = 0.0
 		if g.etat == 2 and g.t > g.pause: g.etat = 3; g.t = 0.0
-		if g.etat == 3 and g.t > 1.9: g.etat = 4; g.t = 0.0; if d2 < 900: cri.emit(Vector3(g.pos.x, 1.5, g.pos.y))
-		if g.etat == 4: anim = "fache"; cap = lerp_angle(g.cap, atan2(r2.x, r2.y), minf(1, dt * 5)); g.cap = cap; if g.t > 3.2: g.etat = 0; g.pause = 0; _tombes.erase(g)
-		# dessin : derrière la caméra et loin, rien ; près, le corps détaillé
-		var rc := p - oeil; var fc := rc.dot(regard); if fc < -14.0 or fc < -3.0 and d2 > 900.0: continue
-		var an: Array = Corps.anim[anim]; var l0: float = an[0]; var ln: float = an[1]; var x := 0.0
-		if g.etat == 2: x = 0.0; l0 = Corps.anim.leve[0]; ln = 24
-		elif g.etat == 3: l0 = Corps.anim.leve[0]; ln = 24; x = minf(g.t / 1.9, 1.0) * 22.9
-		else: g.phase = fposmod(g.phase + dt * cad * (0.95 if anim == "marche" else 1.45 if anim == "course" else 0.45 if anim == "repos" else 1.1), 1.0); x = g.phase * ln
-		var ia := int(x) % int(ln); var ib := (ia + 1) % int(ln); p = g.pos + g.ecart
-		if g.etat == 1: t = Transform3D(Basis(Vector3.UP, g.cap) * Basis(Vector3.RIGHT, g.bascule), Vector3(p.x, g.y, p.y)) * Transform3D(Basis(), Vector3(0, -0.95, 0))
-		else: t = Transform3D(Basis(Vector3.UP, cap), Vector3(p.x, 0, p.y))
-		var niv := 0 if fc * fc + d2 * 0.3 < 420.0 else 1; var nb: Array = _nb[g.modele]; var mm: MultiMesh = _gm[g.modele][niv]; var rg: int = nb[niv]; if rg >= mm.instance_count: continue
-		nb[niv] = rg + 1; mm.set_instance_transform(rg, t); mm.set_instance_custom_data(rg, Color(l0 + ia, l0 + ib, g.graine, floorf(g.teint * 9.0) + (x - floorf(x)) * 0.97))
+		if g.etat == 3 and g.t > 1.9: _relever(g, d2)
+		if g.etat == 4: anim = g.geste; var vers := r2 if not pied else p - fo; cap = lerp_angle(g.cap, atan2(vers.x, vers.y), minf(1, dt * 5)); g.cap = cap; if g.t > 3.2: g.etat = 0; g.pause = 0; _tombes.erase(g)
+		_dessiner(g, g.pos + g.ecart, cap, anim, cad, dt)
+	if pied: var g := joueur.corps; g.t += dt; _dessiner(g, g.pos, g.cap, joueur.anim, joueur.cadence, dt)
 	for m: String in _nb:
 		for i in 2: _compter(_gm[m][i], _nb[m][i])
+var _oeil := Vector2.ZERO
+var _regard := Vector2.UP
+var _fache_n := 0 # combien sont en colère en même temps
+var _tour_t := 0.0 # un seul frappe à la fois
+
+## Dessin : derrière la caméra et loin, rien ; près, le corps détaillé. Les gestes s'enchaînent en fondu.
+func _dessiner(g: Passant, p: Vector2, cap: float, anim: String, cad: float, dt: float) -> void:
+	var rc := p - _oeil; var fc := rc.dot(_regard); var dc := rc.length_squared()
+	if g.acte != "": g.acte_t += dt; if g.acte_t >= g.acte_d: g.acte = ""
+	if fc < -14.0 or fc < -3.0 and dc > 900.0: return
+	if g.acte != "" and g.etat != 1 and g.etat != 2 and g.etat != 3: anim = g.acte
+	var an: Array = Corps.anim[anim]; var l0: float = an[0]; var ln: float = an[1]; var x := 0.0; var fixe := false
+	if g.etat == 2: x = 0.0; l0 = Corps.anim.leve[0]; ln = 24; anim = "leve"
+	elif g.etat == 3: l0 = Corps.anim.leve[0]; ln = 24; x = minf(g.t / 1.9, 1.0) * 22.9; fixe = true; anim = "leve"
+	elif anim == g.acte: x = clampf(g.acte_t / g.acte_d, 0.0, 1.0) * (ln - 1.05); fixe = true
+	else: g.phase = fposmod(g.phase + dt * cad * (0.95 if anim == "marche" else 1.45 if anim == "course" else 0.45 if anim == "repos" else 0.8 if anim == "garde" else 0.75 if anim == "insulte" else 1.1), 1.0); x = g.phase * ln
+	var ia := int(x) % int(ln); var ib := mini(ia + 1, int(ln) - 1) if fixe else (ia + 1) % int(ln); var ra := l0 + ia; var rb := l0 + ib; var me := x - floorf(x)
+	if anim != g.derniere: g.derniere = anim; g.rang_f = g.rang_l; g.fondu = 0.14
+	if g.fondu > 0: g.fondu -= dt; rb = ra; ra = g.rang_f; me = clampf(1.0 - g.fondu / 0.14, 0.0, 1.0)
+	g.rang_l = l0 + ia; var t: Transform3D
+	if g.etat == 1: t = Transform3D(Basis(Vector3.UP, g.cap) * Basis(Vector3.RIGHT, g.bascule), Vector3(p.x, g.y, p.y)) * Transform3D(Basis(), Vector3(0, -0.95, 0))
+	else: t = Transform3D(Basis(Vector3.UP, cap), Vector3(p.x, 0, p.y))
+	var niv := 0 if fc * fc + dc * 0.3 < 420.0 else 1; var nb: Array = _nb[g.modele]; var mm: MultiMesh = _gm[g.modele][niv]; var rg: int = nb[niv]; if rg >= mm.instance_count: return
+	nb[niv] = rg + 1; mm.set_instance_transform(rg, t); mm.set_instance_custom_data(rg, Color(ra, rb, g.graine, floorf(g.teint * 9.0) + me * 0.97))
+
+func acte(g: Passant, nom: String, duree: float) -> void: g.acte = nom; g.acte_t = 0.0; g.acte_d = duree
+func _crier(g: Passant, menace := false) -> void:
+	cri.emit(Vector3(g.pos.x, 1.5, g.pos.y), "f" if g.modele in FEMMES else "h"); var l := MENACES if menace else PAROLES; parole.emit(g, l[_rng.randi() % l.size()])
+func _relever(g: Passant, d2: float) -> void:
+	g.t = 0.0; g.pv = maxf(g.pv, 60.0); _tombes.erase(g)
+	if g.fuite > 0: g.etat = 0; g.fuite = 9.0; g.humeur = 1; g.colere = 0; return # il a perdu : il s'en va
+	if bagarre and g.humeur == 3 and d2 < 700 and _fache_n < 3: enrager(g); return
+	g.etat = 4; g.geste = "fache" if _rng.randf() < 0.5 else "insulte"; if d2 < 900: _crier(g)
+func enrager(g: Passant) -> void:
+	g.pos += g.ecart; g.ecart = Vector2.ZERO; g.ancre = false; g.traverse = false; _pietons.erase(g); _tombes.erase(g); g.etat = 5; g.t = 0.0; g.porte = false; g.alerte = 0; g.repli = 0.0; _fache_n += 1; _crier(g, true)
+func _calmer(g: Passant) -> void: # il renonce, lance une dernière insulte et repart
+	g.etat = 4; g.t = 0.0; g.geste = "insulte"; g.colere = 0; _crier(g)
+
+## Un passant en colère. Renvoie [geste, cadence].
+func _agir(g: Passant, dt: float, vit: float, j: Vector2, nez: Vector2, flanc: Vector2, demi: float, pied: bool, fo: Vector2) -> Array:
+	if g.acte == "touche": return ["garde", 1.0]
+	if pied: # face au joueur
+		var r := fo - g.pos; var d := r.length(); var n := r / maxf(d, 0.01); g.cap = lerp_angle(g.cap, atan2(-n.x, -n.y), minf(1, dt * 9)); g.etat = 7
+		if joueur.ko or d > 26.0: _calmer(g); return ["insulte", 1.0]
+		for o in _gens: if o != g and o.etat == 7 and o.pos.distance_squared_to(g.pos) < 0.9: g.pos += (g.pos - o.pos).normalized() * dt * 1.2
+		g.repli -= dt
+		if d > 1.45: var va := 3.7 if d > 5.0 else 1.5; g.pos += n * minf(va * dt, d - 1.2); return ["course" if d > 5.0 else "marche", 1.0]
+		if d < 0.95: g.pos -= n * dt * 1.6
+		if g.repli <= 0 and _tour_t <= 0 and g.acte == "":
+			var q: String = ["droit", "gauche", "droit", "pied"][_rng.randi() % 4]; acte(g, q, 0.55 if q != "pied" else 0.75); g.repli = _rng.randf_range(1.0, 2.0); _tour_t = 0.55; joueur.menace(g, 0.42 * g.acte_d, 7.0 if q != "pied" else 11.0)
+		return ["garde", 1.0]
+	if vit > 6.5 or g.pos.distance_to(j) > 24.0 or g.t > 20.0: _calmer(g); return ["insulte", 1.0]
+	var rel := g.pos - j; var s := signf(rel.dot(flanc)) if absf(rel.dot(flanc)) > 0.3 else 1.0; var bord: float = voiture.fiche.get("demi_l", 0.93) + 0.50; var but := j + flanc * s * bord + nez * (-voiture.siege().z + 0.15); var lz := rel.dot(nez)
+	if absf(rel.dot(flanc)) < bord - 0.1: but = j + flanc * s * (bord + 0.3) + nez * (signf(lz) * (demi + 0.5) if absf(lz) > demi - 0.1 else lz) # il contourne la voiture
+	var r3 := but - g.pos; var l := r3.length()
+	if l > 0.35:
+		if g.etat == 6: g.etat = 5
+		g.pos += r3 / l * minf(l, 3.9 * dt); g.cap = lerp_angle(g.cap, atan2(-r3.x, -r3.y), minf(1, dt * 10)); g.porte = false; return ["course", 1.0]
+	if g.etat != 6: g.etat = 6; g.t = 0.0; g.repli = 0.35
+	g.cap = lerp_angle(g.cap, atan2(flanc.x * s, flanc.y * s), minf(1, dt * 10)); g.repli -= dt
+	if g.repli <= 0: g.repli = 0.85; voiture.bousculer(s); if _rng.randf() < 0.4: _crier(g, true)
+	if g.t > 3.0 and vit < 1.2: portiere.emit(s); g.etat = 7; g.repli = 1.2
+	return ["porte", 1.0]
+
+## Coup porté par le joueur : touche le plus proche devant lui, seulement parmi ceux qui l'agressent ou l'insultent.
+func coup(o: Vector2, dir: Vector2, portee: float, degats: float) -> bool:
+	var qui: Passant; var m := portee
+	for g in _gens:
+		if g.etat < 4 or g.modele == "ecolier": continue
+		var r := g.pos - o; var d := r.length(); if d < m and r.dot(dir) > d * 0.35: m = d; qui = g
+	if qui == null: return false
+	if qui.etat == 4: enrager(qui); qui.etat = 7
+	qui.pv -= degats; acte(qui, "touche", 0.42); qui.repli = maxf(qui.repli, 0.55); qui.pos += dir * 0.22; if _rng.randf() < 0.5: cri.emit(Vector3(qui.pos.x, 1.5, qui.pos.y), "mal")
+	if qui.pv <= 0: assommer(qui, dir); qui.fuite = 30.0; parole.emit(qui, "Aïe… pardon !")
+	return true
+func assommer(g: Passant, dir: Vector2) -> void:
+	g.etat = 1; g.t = 0; g.acte = ""; g.v = dir * 1.7; g.vy = 1.3; g.y = 0.9; g.bascule = 0.1; g.tours = 0; g.cap = atan2(dir.x, dir.y); g.pause = _rng.randf_range(5.0, 7.0); if g not in _tombes and g != joueur.corps: _tombes.append(g)
+func apaiser() -> void: for g in _gens: if g.etat >= 5: _calmer(g)
+func proche_agresseur(d: float) -> Passant:
+	var q: Passant; var fo := foyer()
+	for g in _gens: if g.etat >= 4 and g.etat != 6 and g.modele != "ecolier": var e := g.pos.distance_to(fo); if e < d: d = e; q = g
+	return q
 
 ## La voiture percute un passant : il bascule, retombe plus loin, reste à terre un instant, puis se relève et proteste.
 func _projeter(g: Passant, p: Vector2, jv: Vector2, lx: float, lz: float, demi: float) -> void:
 	var vit := jv.length(); g.etat = 1; g.t = 0.0; g.ancre = false; g.pos = p; g.ecart = Vector2.ZERO; var flanc := Vector2(voiture.global_basis.x.x, voiture.global_basis.x.z); var nez := Vector2(-voiture.global_basis.z.x, -voiture.global_basis.z.z)
-	g.pos += nez * signf(lz) * maxf(0, demi + 0.3 - absf(lz)) if absf(lz) > demi - 1.0 else flanc * signf(lx) * 0.4
+	g.pos += nez * signf(lz) * maxf(0, demi + 0.3 - absf(lz)) if absf(lz) > demi - 1.0 or demi < 1.2 else flanc * signf(lx) * 0.4
 	g.v = jv * _rng.randf_range(0.85, 1.05) + flanc * signf(lx) * _rng.randf_range(0.6, 2.4); if g.v.length() > 17: g.v = g.v.limit_length(17)
 	g.vy = 1.8 + minf(vit, 22) * 0.17; g.y = 0.95; g.bascule = 0.0; g.tours = 1.0 if vit > 15 else 0.0; g.cap = atan2(jv.x, jv.y); g.pause = _rng.randf_range(1.2, 2.6); g.alerte = 0; g.traverse = false; _pietons.erase(g); _tombes.append(g); renverses += 1
-	voiture.velocity *= 0.90; voiture.touche(clampf(vit * 0.25, 1.0, 4.9), Vector3(p.x, 1.0, p.y)); cri.emit(Vector3(p.x, 1.4, p.y))
+	voiture.velocity *= 0.90; voiture.touche(clampf(vit * 0.25, 1.0, 4.9), Vector3(p.x, 1.0, p.y)); g.acte = ""; g.colere += 1.0; cri.emit(Vector3(p.x, 1.4, p.y), "mal")
 
 var renverses := 0
 
@@ -301,10 +398,20 @@ func libre() -> float:
 	for v in _autos: var r := v.pos - j; var f := r.dot(av); if f > 0 and f < 45 and absf(r.dot(dr)) < 1.5 + v.demi * absf(v.dir.dot(dr)): m = minf(m, f - demi - (v.demi if absf(v.dir.dot(av)) > 0.5 else 1.0) + maxf(0, v.dir.dot(av)) * v.v * 0.8)
 	return m
 
-## Le klaxon fait s'écarter ceux qui sont devant.
+## Le klaxon : ceux qui sont devant s'écartent, les peureux sursautent, les râleurs insultent, les bagarreurs viennent s'expliquer.
 func avertir() -> void:
-	var o := voiture.global_position; var av := -voiture.global_basis.z
-	for g in _gens: var r := Vector3(g.pos.x - o.x, 0, g.pos.y - o.z); var f := r.dot(av); if g.etat == 0 and f > 0 and f < 26 and absf(r.dot(voiture.global_basis.x)) < 3.0: g.alerte = 0.7
+	if a_pied(): return
+	var o := foyer(); var av := Vector2(-voiture.global_basis.z.x, -voiture.global_basis.z.z); var dr := Vector2(-av.y, av.x); var n := 0
+	for g in _gens:
+		if g.etat != 0: continue
+		var r := g.pos + g.ecart - o; var d := r.length(); var f := r.dot(av); var lat := absf(r.dot(dr)); if d > 24.0 or f < -4.0: continue
+		if f > 0 and lat < 3.0: g.alerte = 0.7
+		if g.modele == "ecolier": continue
+		g.colere += [0.12, 0.2, 0.42, 0.5][g.humeur] * (1.5 if d < 9.0 else 1.0 if d < 16.0 else 0.6)
+		if g.humeur == 1 and g.acte == "" and d < 14.0: acte(g, "touche", 0.5); g.fuite = 2.5
+		elif g.humeur == 3 and bagarre and g.colere >= 1.0 and _fache_n < 3 and voiture.vitesse_kmh() < 25.0: enrager(g)
+		elif g.humeur >= 2 and g.colere >= 0.6 and n < 2: n += 1; g.pos += g.ecart; g.ecart = Vector2.ZERO; g.etat = 4; g.t = _rng.randf_range(0.0, 0.5); g.geste = "insulte" if _rng.randf() < 0.6 else "fache"; g.colere = 0.7; g.alerte = 0; _crier(g)
+		elif g.alerte <= 0 and d < 14.0 and g.pause <= 0: g.pause = _rng.randf_range(0.5, 1.2) # il s'arrête et regarde
 
 # ------------------------------------------------------------------ objets : ils tombent quand on les touche, puis reviennent quand on est loin
 func _objets_(dt: float) -> void:
@@ -325,7 +432,15 @@ func _objets_(dt: float) -> void:
 
 func _ranger_objet(q: Array) -> void: q[0].queue_free(); var x: Array = q[1]; x[4] = true; if x[1] >= 0: _obj[x[0]].set_instance_transform(x[1], Transform3D(Basis(Vector3.UP, x[3]), x[2]))
 
-func _physics_process(dt: float) -> void: _poser_objets(Vector2(voiture.global_position.x, voiture.global_position.z)); _objets_(dt)
+func _humeur(m: String) -> int:
+	var h := _rng.randf()
+	match m:
+		"ecolier": return 1
+		"costaud", "gaillard": return 3 if h < 0.75 else 2
+		"femme", "tresses", "vendeuse", "boubou": return 0 if h < 0.35 else 1 if h < 0.6 else 2
+	return 0 if h < 0.2 else 1 if h < 0.4 else 2 if h < 0.88 else 3
+
+func _physics_process(dt: float) -> void: _poser_objets(foyer()); _objets_(dt)
 func _process(dt: float) -> void:
 	dt = minf(dt, 0.05); _t += dt; Matieres.shader("bati").set_shader_parameter("feux", 0.0 if vert(0) else 1.0 if vert(1) else 2.0 if fmod(_t, CYCLE) < 8.6 else 3.0); var neuf := false
 	for _i in (12 if _t < 1.0 else 1): # la rue se remplit petit à petit
@@ -336,6 +451,6 @@ func _process(dt: float) -> void:
 			v.demi = VEHICULES[v.modele][1]; v.teinte = Color(PEINTURES[_rng.randi() % PEINTURES.size()]).srgb_to_linear(); v.teinte.a = 0.0; v.teinte.a = _rng.randf() * 0.99
 			if _naitre(v, 28.0 if _t < 1.0 else 110.0, 220.0): _autos.append(v); neuf = true
 		if _gens.size() < gens_max:
-			var g := Passant.new(); g.modele = GENS[_rng.randi() % GENS.size()]; g.graine = _rng.randf(); g.phase = _rng.randf(); g.teint = _rng.randf(); g.allure = _rng.randf_range(0.8, 1.15); _placer(g, 8.0 if _t < 1.5 else 75.0); if g.troncon >= 0: _gens.append(g); neuf = true
+			var g := Passant.new(); g.modele = GENS[_rng.randi() % GENS.size()]; g.humeur = _humeur(g.modele); g.graine = _rng.randf(); g.phase = _rng.randf(); g.teint = _rng.randf(); g.allure = _rng.randf_range(0.8, 1.15); _placer(g, 8.0 if _t < 1.5 else 75.0); if g.troncon >= 0: _gens.append(g); neuf = true
 	if neuf: _ranger()
 	_rouler(dt); _marcher(dt)
