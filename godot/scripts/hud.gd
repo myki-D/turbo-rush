@@ -4,7 +4,8 @@ var jeu: Node3D
 var tactile := false
 var _doigts := {}   # doigt -> [rôle, départ, position]
 var _menu: PanelContainer
-var _plan: ImageTexture
+var _plan: Texture2D
+var carte: Carte
 var _k := 1.0
 var _large := 190.0  # largeur de la capsule
 var _choix: PanelContainer
@@ -18,16 +19,7 @@ var _traits: Array = []
 const COULEURS := ["", "#f2f2f2", "#17181c", "#c8102e", "#1f4fa0", "#e86a10", "#3d5a45", "#c9b48a", "#8fa3ad"]
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; tactile = jeu.doigts(); _faire_plan(); _faire_choix(); _faire_menu(); marquer()
-
-func _faire_plan() -> void: # petite carte dessinée à partir de la carte des routes
-	var q: Quartier = jeu.quartier; const F := 4; var im := Image.create(q.taille.x / F, q.taille.y / F, false, Image.FORMAT_RGBA8); var z := q.zones; var kx := float(z.get_width()) / im.get_width(); var ky := float(z.get_height()) / im.get_height()
-	for y in im.get_height():
-		for x in im.get_width():
-			var c := q.pixels.get_pixel(x * F, y * F); if c.r < 1.0: im.set_pixel(x, y, Color(1, 1, 1, 0.92 if c.a < 64.0 else 0.5)); continue
-			var e := z.get_pixel(int(x * kx), int(y * ky)); if e.r > 0.5: im.set_pixel(x, y, Color(0.30, 0.55, 0.80, 0.75))
-			elif e.g > 0.5: im.set_pixel(x, y, Color(0.93, 0.84, 0.62, 0.5))
-	_plan = ImageTexture.create_from_image(im)
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; tactile = jeu.doigts(); _plan = load("res://textures/plan.png"); _faire_choix(); _faire_menu(); marquer(); carte = Carte.new(); carte.jeu = jeu; add_child(carte)
 
 func _faire_menu() -> void:
 	_menu = PanelContainer.new(); _menu.visible = false; _menu.set_anchors_and_offsets_preset(PRESET_CENTER); _menu.grow_horizontal = GROW_DIRECTION_BOTH; _menu.grow_vertical = GROW_DIRECTION_BOTH; _menu.process_mode = PROCESS_MODE_WHEN_PAUSED
@@ -37,6 +29,7 @@ func _faire_menu() -> void:
 		var x := Button.new(); x.text = texte.call(); x.custom_minimum_size = Vector2(320, 50); x.add_theme_font_size_override("font_size", 20); var s := StyleBoxFlat.new(); s.bg_color = Color(1, 1, 1, 0.09); s.set_corner_radius_all(26); x.add_theme_stylebox_override("normal", s); var s2 := s.duplicate(); s2.bg_color = Color("#e8784e"); x.add_theme_stylebox_override("pressed", s2); x.add_theme_stylebox_override("hover", s); x.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 		x.pressed.connect(func() -> void: action.call(); x.text = texte.call()); v.add_child(x)
 	b.call(func() -> String: return "Reprendre", basculer_menu)
+	b.call(func() -> String: return "Carte de Lomé", func() -> void: basculer_menu(); carte.ouvrir())
 	b.call(func() -> String: return "Image : " + jeu.nom_qualite(), func() -> void: jeu.changer_qualite())
 	b.call(func() -> String: return "Heure : " + jeu.heure, func() -> void: jeu.changer_heure())
 	b.call(func() -> String: return "Conduite : " + jeu.conduite, func() -> void: jeu.changer_conduite())
@@ -84,7 +77,7 @@ func _notification(n: int) -> void:
 func _boutons() -> Dictionary: # nom -> [centre, rayon]
 	var s := size; var m := 26 * _k; var r := 58 * _k; var d := {}
 	d.auto = [Vector2(20 * _k + _large + 30 * _k, 37 * _k), 19 * _k]
-	d.pause = [Vector2(s.x / 2, 30 * _k), 22 * _k]
+	d.pause = [Vector2(s.x / 2, 30 * _k), 22 * _k]; d.carte = [Vector2(s.x - 96 * _k, 94 * _k), 76 * _k]
 	if tactile:
 		d.gaz = [Vector2(s.x - m - r, s.y - m - r * 1.15), r]; d.frein = [Vector2(s.x - m - r * 3.05, s.y - m - r * 0.8), r * 0.8]; d.main = [Vector2(s.x - m - r * 0.75, s.y - m - r * 3.1), r * 0.62]; d.nitro = [Vector2(s.x - m - r * 2.55, s.y - m - r * 2.55), r * 0.72]
 		d.retour = [Vector2(m + 26 * _k, s.y * 0.40), 24 * _k]; d.vue = [Vector2(m + 84 * _k, s.y * 0.40), 24 * _k]; d.klaxon = [Vector2(m + 142 * _k, s.y * 0.40), 24 * _k]
@@ -105,6 +98,7 @@ func _input(e: InputEvent) -> void:
 			if role == "" and p.x < size.x * 0.5 and not jeu.fleches: role = "volant"
 			match role:
 				"pause": basculer_menu(); return
+				"carte": carte.ouvrir(); return
 				"auto": ouvrir_choix(not _choix.visible); return
 				"retour": jeu.remettre(); return
 				"vue": jeu.camera.suivante(); return
@@ -125,6 +119,7 @@ func _input(e: InputEvent) -> void:
 	elif e is InputEventMouseButton and e.pressed and e.device != InputEvent.DEVICE_ID_EMULATION:
 		var bs := _boutons()
 		if e.position.distance_to(bs.pause[0]) < bs.pause[1] * 1.2: basculer_menu()
+		elif e.position.distance_to(bs.carte[0]) < bs.carte[1]: carte.ouvrir()
 		elif e.position.distance_to(bs.auto[0]) < bs.auto[1] * 1.2: ouvrir_choix(not _choix.visible)
 		elif e.button_index == MOUSE_BUTTON_LEFT: jeu.camera.tenu = true
 
@@ -147,15 +142,30 @@ func _process(dt: float) -> void:
 		_reste -= dt; _cadrer()
 		if _reste <= 0: _choix.visible = false
 
-func _lieu() -> String: # nom de la rue où l'on roule, ou du lieu connu le plus proche
+func _lieu() -> String: # le lieu tout proche, sinon le grand carrefour, sinon la rue où l'on roule
 	_rue_t -= 1
 	if _rue_t <= 0:
-		_rue_t = 30; var q: Quartier = jeu.quartier; var p := Vector2(jeu.voiture.global_position.x, jeu.voiture.global_position.z); var mieux := 24.0
-		for l: String in q.lieux: if p.distance_to(Vector2(q.lieux[l][0], q.lieux[l][1])) < 62: _rue_n = l; return l
-		for t: Dictionary in q.troncons:
-			if not t.cadre.has_point(p): continue
-			for i in range(0, t.p.size() - 1, 2): var d := p.distance_to(Geometry2D.get_closest_point_to_segment(p, t.p[i], t.p[mini(i + 2, t.p.size() - 1)])); if d < mieux: mieux = d; _rue_n = t.n
+		_rue_t = 30; var q: Quartier = jeu.quartier; var p := Vector2(jeu.voiture.global_position.x, jeu.voiture.global_position.z); var mieux := 1.0; var quart := ""; var dq := INF; var nom := ""
+		for l: Array in q.lieux:
+			var d := p.distance_to(Vector2(l[1], l[2])); if l[3] == "quartier" and d < dq: dq = d; quart = l[0]
+			var r: float = 72.0 if l[3] == "quartier" else 62.0 if l[4] > 2 else 40.0; if d / r < mieux: mieux = d / r; nom = l[0]
+		if nom == "":
+			var m := 24.0; nom = quart
+			for k in q.proches(p):
+				var t: Dictionary = q.troncons[k]; if t.n == "" or not t.cadre.has_point(p): continue
+				for i in range(0, t.p.size() - 1, 2): var d := p.distance_to(Geometry2D.get_closest_point_to_segment(p, t.p[i], t.p[mini(i + 2, t.p.size() - 1)])); if d < m: m = d; nom = t.n
+		_rue_n = nom
 	return _rue_n
+
+## Sur le petit plan : itinéraire et lieux proches.
+func _reperes(cp: Vector2, rp: float, ex: float, pos: Vector2, cap: float, k: float) -> void:
+	var a := func(p: Vector2) -> Vector2: return ((p - pos) * ex).rotated(cap)
+	for i in range(0, jeu.trajet.size() - 1):
+		var u: Vector2 = a.call(jeu.trajet[i]); var w: Vector2 = a.call(jeu.trajet[i + 1]); if u.length() < rp and w.length() < rp: draw_line(cp + u, cp + w, Color("#3fa0ff"), 4.5 * k, true)
+	for l: Array in jeu.quartier.lieux: if l[3] != "quartier" and absf(l[1] - pos.x) < 230 and absf(l[2] - pos.y) < 230: var u: Vector2 = a.call(Vector2(l[1], l[2])); if u.length() < rp: draw_circle(cp + u, 3.2 * k, carte._couleur.get(l[3], Color.WHITE), true, -1, true)
+	if jeu.but_nom != "":
+		var u: Vector2 = a.call(jeu.but); draw_circle(cp + u.limit_length(rp), 5.5 * k, Color("#3fa0ff"), true, -1, true); draw_circle(cp + u.limit_length(rp), 2.4 * k, Color.WHITE, true, -1, true)
+		var f := get_theme_default_font(); var z := int(15 * k); var t := "%s · %s" % [jeu.but_nom, ("%d m" % (int(jeu.reste / 10) * 10)) if jeu.reste < 1000 else ("%.1f km" % (jeu.reste / 1000)).replace(".", ",")]; var wt := f.get_string_size(t, 0, -1, z).x; var r := Rect2(size.x - 20 * k - wt - 24 * k, 180 * k, wt + 24 * k, 28 * k); _pilule(r, 0.55); draw_string(f, r.position + Vector2(12, 19.5) * k, t, 0, -1, z, Color("#9fd0ff"))
 
 func _pilule(r: Rect2, a: float) -> void:
 	var s := StyleBoxFlat.new(); s.bg_color = Color(0.047, 0.059, 0.078, a); s.set_corner_radius_all(int(r.size.y / 2)); s.border_color = Color(1, 1, 1, 0.13); s.set_border_width_all(1); s.anti_aliasing_size = 0.7; draw_style_box(s, r)
@@ -173,13 +183,14 @@ func _draw() -> void:
 	# plan tourné dans le sens de la route
 	var rp := 76 * k; var cp := Vector2(size.x - rp - 20 * k, rp + 18 * k); draw_circle(cp, rp, Color(0.047, 0.059, 0.078, 0.5), true, -1, true); var q: Quartier = jeu.quartier; var ex := 0.36 * k; var pts := PackedVector2Array(); var uvs := PackedVector2Array(); var tm := q.etendue; var pos := Vector2(v.global_position.x, v.global_position.z) - q.origine; var cap := v.global_rotation.y
 	for i in 40: var a := TAU * i / 40.0; var d := Vector2(cos(a), sin(a)) * (rp - 3 * k); pts.append(cp + d); uvs.append((pos + d.rotated(-cap) / ex) / tm)
-	draw_colored_polygon(pts, Color.WHITE, uvs, _plan); draw_arc(cp, rp - 1, 0, TAU, 56, Color(1, 1, 1, 0.16), 1.5, true); draw_colored_polygon(PackedVector2Array([cp + Vector2(0, -10) * k, cp + Vector2(7, 8) * k, cp + Vector2(0, 4) * k, cp + Vector2(-7, 8) * k]), Color("#e8784e"))
+	draw_colored_polygon(pts, Color.WHITE, uvs, _plan); _reperes(cp, rp - 5 * k, ex, pos + q.origine, cap, k); draw_arc(cp, rp - 1, 0, TAU, 56, Color(1, 1, 1, 0.16), 1.5, true); draw_colored_polygon(PackedVector2Array([cp + Vector2(0, -10) * k, cp + Vector2(7, 8) * k, cp + Vector2(0, 4) * k, cp + Vector2(-7, 8) * k]), Color("#e8784e"))
 	if jeu.camera.recul: # rappel discret : on regarde vers l'arrière
 		var tr := "MARCHE ARRIÈRE"; var zr := int(16 * k); var wr := f.get_string_size(tr, 0, -1, zr).x; _pilule(Rect2(size.x / 2 - wr / 2 - 16 * k, 66 * k, wr + 32 * k, 32 * k), 0.55); draw_string(f, Vector2(size.x / 2 - wr / 2, 88 * k), tr, 0, -1, zr, Color("#ffb39c"))
 	# touches
 	var bs := _boutons(); var tenu := {}
 	for d: Array in _doigts.values(): tenu[d[0]] = true
 	for nom: String in bs:
+		if nom == "carte": continue
 		var b: Array = bs[nom]; var o: Vector2 = b[0]; var r: float = b[1]; var on := tenu.has(nom); draw_circle(o, r, Color(1, 1, 1, 0.26) if on else Color(0.05, 0.06, 0.08, 0.34), true, -1, true); draw_arc(o, r, 0, TAU, 48, Color(1, 1, 1, 0.32), 1.6 * k, true); var i := r * 0.42
 		match nom:
 			"pause": draw_rect(Rect2(o + Vector2(-0.8, -0.8) * i, Vector2(0.5, 1.6) * i), blanc); draw_rect(Rect2(o + Vector2(0.3, -0.8) * i, Vector2(0.5, 1.6) * i), blanc)

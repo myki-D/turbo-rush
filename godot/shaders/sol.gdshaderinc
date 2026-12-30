@@ -75,7 +75,7 @@ void fragment() {
 	}
 	float dw = (128.0 / 255.0 - z.r) * 255.0 / 4.0; // eau : distance à la rive
 	if (dw < 2.0 && e > 0.6) {
-		float mer = z.g > 0.5 || uz.y > 0.62 && uz.y > 1.02 - uz.x * 0.62 ? 1.0 : 0.0; float va = mer * (sin(TIME * 0.7 + bruit(grain, p / 40.0) * 9.0) * 2.2 + (g3 - 0.5) * 3.0), q = smoothstep(0.35, -0.35, dw + va * 0.6);
+		float mer = z.g > 0.5 || uz.y > 1.0 || uz.x > 0.80 && uz.y > 0.66 ? 1.0 : 0.0; float va = mer * (sin(TIME * 0.7 + bruit(grain, p / 40.0) * 9.0) * 2.2 + (g3 - 0.5) * 3.0), q = smoothstep(0.35, -0.35, dw + va * 0.6);
 		vec2 a1 = p / 7.0 + TIME * vec2(0.21, 0.13), a2 = p / 3.1 - TIME * vec2(0.17, 0.29); vec2 o = vec2(nuage(grain, a1 * 2.0) - 0.5, nuage(grain, a2.yx * 2.0) - 0.5) * mix(0.10, 0.38, mer) / (1.0 + d * 0.006); float f = smoothstep(0.0, -mix(6.0, 55.0, mer), dw);
 		vec3 w = mix(mix(lin(vec3(0.42, 0.44, 0.34)), lin(vec3(0.25, 0.32, 0.27)), f), mix(lin(vec3(0.42, 0.62, 0.60)), lin(vec3(0.07, 0.27, 0.38)), f), mer); float ec = mer * (smoothstep(0.55, 0.8, g3 + 0.35 * smoothstep(-5.0, 0.0, dw + va)) * smoothstep(-9.0, -0.5, dw + va) + smoothstep(0.72, 0.85, sin((dw + va) * 0.33 + TIME * 0.55) * 0.5 + 0.35 + 0.35 * g3) * smoothstep(-42.0, -12.0, dw) * 0.8);
 		w = mix(w, vec3(0.82), clamp(ec, 0.0, 1.0)); col = mix(col, w, q); rug = mix(rug, mix(0.06, 0.6, clamp(ec, 0.0, 1.0)), q); spec = mix(spec, 0.6, q); n = normalize(mix(n, vec3(o.x, 1.0, o.y), q)); om = mix(om, 1.0, q);

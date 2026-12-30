@@ -1,39 +1,19 @@
-# Lomé pour le projet Godot, relevée sur un plan papier au 1:60 000 (coordonnées en pixels du plan, réduites pour le jeu)
-# Écrit donnees/lome.bin (routes), textures/zones.png (eau, sable, herbe) et donnees/lome.json (rues, carrefours, bâtiments, plantes, objets)
-import os, json, math, random, zlib, sys
+# Lomé pour le projet Godot : vraies rues, vraies eaux et vrais lieux (outils/reel), en coordonnées d'un plan réduit pour le jeu
+# Écrit donnees/lome.bin (routes), donnees/decor.bin (bâtiments, plantes, lointain), donnees/lome.json (rues, carrefours, lieux, index du décor), textures/zones.png (eau, sable, herbe), plan.png, enseignes.png
+import os, json, math, random, zlib, sys, re
 import numpy as np
 from PIL import Image
 ICI = os.path.dirname(os.path.abspath(__file__)); G = os.path.join(ICI, "..", "godot"); R = random.Random(7)
 E = 1.9; OX, OY = 640, 660; T = lambda p: ((p[0] - OX) * E, (p[1] - OY) * E) # 1 pixel du plan = 1,9 m de jeu ; nord en haut (-y)
-X0, Y0 = T((150, 215)); X1, Y1 = T((1235, 1075)); RES = 1.25
+REEL = os.path.join(ICI, "reel"); LR = json.load(open(os.path.join(REEL, "lome_reel.json"))); LX = json.load(open(os.path.join(REEL, "lieux.json"))) # vraies rues et vrais lieux (voir outils/reel)
+CX0, CY0, CX1, CY1 = LR["cadre"]; X0, Y0 = T((CX0, CY0)); X1, Y1 = T((CX1, CY1)); RES = 1.5
 BD, AV, PA, SA, PI = 0, 1, 2, 3, 4; LARG = {BD: 13., AV: 8., PA: 5.6, SA: 4.4, PI: 21.} # boulevard à terre-plein, avenue, rue pavée, rue de sable, piste
-ROUTES = [ # nom, type, points du plan
- ("Boulevard de la République", BD, [(214, 1026), (280, 1001), (345, 978), (412, 952), (480, 928), (520, 916), (578, 897), (625, 882), (688, 860)]),
- ("Boulevard du Mono", BD, [(688, 860), (790, 824), (890, 792), (1005, 757), (1047, 744), (1128, 716), (1172, 668), (1215, 620), (1228, 617)]),
- ("Boulevard du 13 Janvier", BD, [(345, 978), (335, 915), (333, 860), (375, 812), (410, 775), (448, 752), (500, 739), (575, 742), (612, 750), (665, 796), (688, 860)]),
- ("Avenue de la Victoire", BD, [(375, 812), (358, 745), (330, 688), (280, 632), (232, 580)]),
- ("Avenue du RPT", BD, [(232, 580), (230, 470), (232, 362)]),
- ("Boulevard du 30 Août", BD, [(232, 362), (240, 300), (258, 232)]),
- ("Boulevard Eyadéma", BD, [(432, 252), (470, 330), (495, 380), (540, 455), (590, 545), (597, 582)]),
- ("Avenue des Nations", BD, [(597, 582), (590, 650), (575, 742)]), ("Avenue de la Gare", AV, [(575, 742), (566, 795), (470, 828), (400, 880), (335, 915)]),
- ("Boulevard de la Paix", BD, [(597, 582), (645, 578), (700, 555), (752, 533), (764, 446), (830, 366), (930, 256)]),
- ("Boulevard Jean-Paul II", AV, [(640, 232), (650, 310), (657, 380), (637, 480), (619, 583)]), ("Rue de Forever", AV, [(490, 370), (570, 335), (650, 310)]),
- ("Avenue de l'Université", AV, [(230, 455), (300, 443), (410, 412), (500, 392)]), ("Boulevard de l'Oti", AV, [(752, 533), (795, 550), (890, 500), (1010, 478), (1062, 540), (1132, 620), (1128, 716)]),
- ("Boulevard Houphouët-Boigny", AV, [(612, 750), (690, 700), (760, 652), (850, 602), (960, 570), (1062, 540)]), ("Avenue d'Akodésséwa", AV, [(1062, 540), (1052, 640), (1047, 744)]),
- ("Avenue de Bè", AV, [(795, 550), (752, 635), (760, 652), (790, 700), (825, 748), (819, 816)]), ("Avenue de Tokoin", AV, [(232, 620), (325, 585), (462, 575), (500, 535), (555, 508), (572, 512)]),
- ("Avenue du Grand Marché", AV, [(410, 412), (424, 500), (436, 640), (448, 752), (470, 828), (520, 916)]), ("Rue de Dékon", AV, [(462, 575), (482, 660), (500, 739), (522, 812), (540, 909)]),
- ("Rue du Commerce", PA, [(566, 795), (565, 850), (578, 897)]), ("Rue de Kodjoviakopé", PA, [(214, 872), (333, 856)]), ("Rue de l'Océan", PA, [(214, 962), (337, 925)]),
- ("Rue des Cocotiers", PA, [(612, 860), (690, 832), (822, 790), (1008, 735), (1049, 715)]), ("Rue d'Amoutivé", PA, [(588, 688), (690, 660), (752, 640)]), ("Rue du Lac", PA, [(778, 690), (880, 668), (975, 640), (1052, 630)]), ("Rue d'Ablogamé", PA, [(858, 598), (882, 690), (905, 783)]),
- ("Rue de Nyékonakpoé", PA, [(214, 795), (290, 778), (362, 762)]), ("Rue des Écoles", SA, [(214, 832), (354, 806)]), ("Rue du Wharf", SA, [(246, 790), (262, 868), (285, 998)]), ("Rue de la Frontière", SA, [(300, 776), (314, 812), (300, 860), (318, 930)]),
- ("Rue de Bassadji", SA, [(690, 700), (735, 755), (755, 812)]), ("Rue du Château d'eau", SA, [(655, 722), (700, 760), (728, 819)]), ("Rue de Gbenyedzi", SA, [(975, 566), (1000, 640), (1008, 735)]), ("Rue de Souza", SA, [(905, 720), (1005, 690), (1050, 680)]),
- ("Rue de Hédzranawoé", PA, [(645, 262), (718, 232), (742, 292), (775, 322), (838, 356)]), ("Rue du Marché", PA, [(652, 306), (716, 300), (742, 292)]), ("Rue du Séminaire", SA, [(716, 300), (735, 365), (764, 446)]), ("Rue Nord", PA, [(775, 322), (735, 398), (708, 452), (640, 470)]), ("Rue de Noukafou", PA, [(708, 452), (764, 446)]),
- ("Rue de Lomé II", PA, [(440, 268), (530, 248), (640, 232)]), ("Rue des Étudiants", PA, [(258, 232), (340, 240), (432, 252)]), ("Rue des Manguiers", PA, [(572, 334), (590, 385), (612, 440), (637, 480)]), ("Rue de Djidjolé", PA, [(520, 425), (585, 445), (612, 440)]),
- ("Rue de Klikamé", SA, [(300, 443), (310, 505), (325, 585)]), ("Rue de Casablanca", PA, [(231, 520), (310, 505), (424, 500), (500, 480), (552, 476)]), ("Rue du Stade", SA, [(424, 455), (470, 450), (530, 438)]), ("Rue de l'Hôpital", SA, [(436, 640), (478, 640), (592, 628)]), ("Rue Doulassamé", SA, [(355, 740), (400, 700), (442, 700), (491, 700)]),
- ("Route de l'aéroport", AV, [(930, 256), (962, 262), (995, 290)]), ("Piste", PI, [(806, 500), (1022, 254)]), ("Route du port", AV, [(1172, 668), (1200, 690), (1226, 702)]),
-]
-RONDS = [("colombe", (597, 582), 15., 8.5), ("lions", (232, 362), 15., 8.5)] # monument, centre, rayon de l'îlot, demi-largeur de l'anneau
-LAGUNE = [([(150, 752), (240, 742), (330, 722), (358, 712)], 11), ([(358, 712), (420, 694), (500, 668), (590, 640), (640, 612)], 4.5), ([(640, 610), (700, 594), (745, 582)], 14), ([(745, 582), (790, 572)], 5), ([(790, 572), (900, 552), (1025, 528)], 10)]
-COTE = [(100, 1078), (214, 1045), (345, 1000), (480, 951), (625, 908), (690, 886), (790, 850), (890, 820), (1005, 792), (1100, 782), (1160, 742), (1185, 712), (1260, 700)]
+JUSTE = {"Voix Express de la CEDEAO": "Voie express de la CEDEAO", "Rue Abgodeka": "Rue Agbodeka", "Rue Abgogeka": "Rue Agbodeka", "Boulevard Eyadema": "Boulevard Eyadéma", "Boulevard Gnassingbe Eyadema": "Boulevard Eyadéma", "Boulevard Houphouet Boigny": "Boulevard Houphouët-Boigny", "Boulevard Félix Houphouët-Boigny": "Boulevard Houphouët-Boigny", "Route vers Segbe": "Route de Ségbé"}
+def genre(n, k, P): # type de rue d'après son rang réel
+    l = sum(math.dist(a, b) for a, b in zip(P, P[1:])); return BD if k == 0 else AV if k == 1 or (k == 2 and (l > 230 or re.match("Avenue|Boulevard|Route", n or ""))) else PA if k in (2, 3) else SA
+ROUTES = [(JUSTE.get(n, n) or "", genre(n, k, P), P) for n, k, P in LR["rues"]] + [("Piste", PI, [(1009, 254), (961, 315), (901, 391), (834, 475), (790, 531)])]
+RONDS = [("colombe", (598.5, 596.5), 13., 8.), ("lions", (248, 377.5), 14., 8.5)] # monument, centre, rayon de l'îlot, demi-largeur de l'anneau
+CARREFOURS = [("Carrefour GTA", 336.6, 103.6), ("Agoè Demakpoè", 352, -295), ("Agoè Assiyéyé", 187, -187), ("Carrefour Totsi", 131, 100), ("Adidogomé", -112, 146), ("Avénou", 118, 298), ("Les Lions", 248, 377), ("Colombe de la Paix", 598.5, 596.5), ("Dékon", 499, 756), ("Hédzranawoé", 728, 209), ("Kégué", 715, 31), ("Bè Kpota", 1036, 489), ("Akodésséwa", 1049, 504), ("Djidjolé", 184, 218), ("Agbalépédogan", 236, 99), ("Tokoin", 445, 559), ("Ramco", 455, 604), ("Forever", 500, 440), ("Gbossimé", 301, 494), ("Bè", 760, 650), ("Port de Lomé", 1190, 655), ("Baguida", 1500, 440), ("Kodjoviakopé", 299, 935), ("Nyékonakpoè", 330, 867), ("Hanoukopé", 426, 766), ("Amoutivé", 600, 720), ("Avédji", 13, 90), ("Cacavéli", 215, 0), ("Klikamé", 290, 313), ("Adakpamé", 1323, 341), ("Attiégou", 1068, 245), ("Doumasséssé", 439, 469), ("Atikoumé", 241, 420), ("Wuiti", 632, 363), ("Soviépé", 50, 234), ("Kélégougan", 691, -87), ("Lomé II", 430, 498), ("Vakpossito", -47, -113), ("Sogbossito", 29, -383), ("Togo 2000", 932, 159), ("Ablogamé", 952, 698), ("Assivito", 436, 690), ("Casablanca", 380, 560), ("Assigamé", 540, 850), ("Aflao, la frontière", 250, 960)]
 def courbe(P, pas=4.): # courbe de Catmull-Rom échantillonnée
     P = np.array(P, float); P = np.vstack([2 * P[0] - P[1], P, 2 * P[-1] - P[-2]]); L = []
     for i in range(1, len(P) - 2):
@@ -57,15 +37,15 @@ k = 9.; h = np.clip(k - np.abs(e2 - e1), 0, k) / k; e = e1 - h * h * k * .25; e 
 X, Y = np.meshgrid(gx, gy)
 for n, c, r, hw in RONDS:
     c = T(c); d = np.hypot(X - c[0], Y - c[1]); an = np.abs(d - r - hw) - hw; dedans = d < r + hw; e = np.where(dedans, an, np.minimum(e, an)); ici = d < r + 2 * hw + .5; aut = np.where(ici, -5, np.minimum(aut, np.maximum(an, -5))); ty = np.where(ici, AV, ty); al = np.where(ici, np.arctan2(Y - c[1], X - c[0]) * (r + hw), al); mi = np.where(ici, d - r - hw, mi)
-carte = np.stack([np.clip(e, -24, 40), np.where(e < 14, al, 0), np.where(e < 14, mi, 60), ty * 32 + np.clip(np.round((aut + 6) * 4) / 4, 0, 30)], -1); carte[..., :3] = np.round(carte[..., :3] * 32) / 32
+carte = np.stack([np.clip(e, -24, 40), np.where(e < 14, al, 0), np.where(e < 14, mi, 60), ty * 32 + np.clip(np.round((aut + 6) * 4) / 4, 0, 30)], -1); carte[..., 1] = np.round(carte[..., 1] * np.where(e < 5, 8, 1)) / np.where(e < 5, 8, 1); carte[..., 2] = np.where(e < 5, np.round(carte[..., 2] * 16) / 16, 60); carte[..., 0] = np.round(carte[..., 0] * 16) / 16; carte[..., 0] = np.where(carte[..., 0] > 14, np.round(carte[..., 0] / 2) * 2, carte[..., 0])
 open(os.path.join(G, "donnees", "lome.bin"), "wb").write(zlib.compress(carte.astype("<f2").tobytes(), 9))
 # ------------------------------------------------------------------ zones : eau (distance au bord), sable, herbe, quartier dense
-RZ = 2.5; w, h_ = int((X1 - X0) / RZ), int((Y1 - Y0) / RZ); zx, zy = np.meshgrid(X0 + (np.arange(w) + .5) * RZ, Y0 + (np.arange(h_) + .5) * RZ); eau = np.full((h_, w), 1e3, "f4")
-for q, l in LAGUNE: d, _, _ = champ(courbe([T(p) for p in q]), 80, w, h_, RZ); eau = np.minimum(eau, d - l * E * (1 + .0))
-C = courbe([T(p) for p in COTE]); mer = zy - np.interp(zx, C[:, 0], C[:, 1]); mer = -mer * .93; eau = np.minimum(eau, mer)
-def poly(q): # intérieur d'un polygone, bords adoucis
-    from PIL import ImageDraw; im = Image.new("L", (w, h_)); ImageDraw.Draw(im).polygon([((T(p)[0] - X0) / RZ, (T(p)[1] - Y0) / RZ) for p in q], fill=255); from PIL import ImageFilter; return np.array(im.filter(ImageFilter.GaussianBlur(3)), "f4") / 255
-sable = np.clip((62 - mer) / 24, 0, 1); herbe = np.maximum.reduce([poly([(300, 250), (425, 270), (480, 385), (330, 420), (300, 330)]), poly([(780, 480), (1000, 215), (1090, 215), (1060, 330), (830, 540)]), poly([(1062, 215), (1235, 215), (1235, 330), (1062, 330)]) * .7, np.clip((14 - eau) / 10, 0, 1) * (mer > 90)])
+RZ = 1.5 * E; z_ = np.load(os.path.join(REEL, "eau.npz")); so_ = np.load(os.path.join(REEL, "sols.npz")); h_, w = so_["herbe"].shape; from PIL import ImageFilter
+zx, zy = np.meshgrid(X0 + (np.arange(w) + .5) * RZ, Y0 + (np.arange(h_) + .5) * RZ); ez = e[((zy - Y0) / RES).astype(int).clip(0, H - 1), ((zx - X0) / RES).astype(int).clip(0, W - 1)]
+doux = lambda M_, k=2: np.array(Image.fromarray((M_ * 255).astype("u1")).filter(ImageFilter.GaussianBlur(k)), "f4") / 255
+lac = z_["lac"][:h_, :w].astype("f4") * E; mer = z_["mer"][:h_, :w].astype("f4") * E; port = (zx > T((1070, 0))[0]) & (zx < T((1330, 0))[0]) & (zy < T((0, 790))[1])
+mer = np.where(port, mer, np.maximum(mer, 30 - ez)); mer = np.maximum(mer, np.where(ez < 9, 9 - ez, -1e3)); eau = np.minimum(lac, mer) # la plage passe toujours entre la route et la mer
+sable = np.where(port, 0, np.clip((58 - mer) / 24, 0, 1)); sable = np.where(mer < 0, 1, sable); herbe = np.maximum(doux(so_["herbe"]) * (sable < .5), np.clip((13 - lac) / 9, 0, 1)); usine = doux(so_["usine"], 3); aero = doux(so_["aero"] | (np.hypot(0, 0) > 1), 1)
 Image.fromarray(np.stack([np.clip(128 - eau * 4, 0, 255), sable * 255, herbe * 255], -1).astype("u1"), "RGB").save(os.path.join(G, "textures", "zones.png"))
 lit = lambda M_, x, y, r: M_[int(np.clip((y - Y0) / r, 0, M_.shape[0] - 1)), int(np.clip((x - X0) / r, 0, M_.shape[1] - 1))]
 # ------------------------------------------------------------------ réseau : carrefours et tronçons pour la circulation
@@ -74,21 +54,18 @@ def noeud(p):
     for i, q in enumerate(noeuds):
         if math.hypot(p[0] - q[0], p[1] - q[1]) < 16: return i
     noeuds.append([float(p[0]), float(p[1])]); return len(noeuds) - 1
-for n, t, P in L:
+from collections import Counter
+part = Counter((round(p[0], 1), round(p[1], 1)) for n, t, q in ROUTES if t != PI for p in {tuple(a) for a in q})
+for (n, t, P), (_, _, q) in zip(L, ROUTES):
     if t == PI: continue
-    cum = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(P, axis=0).T))]); C_ = [(0., noeud(P[0])), (float(cum[-1]), noeud(P[-1]))]
-    for n2, t2, Q in L:
-        if n2 == n or t2 == PI: continue
-        a, b = P[:-1], P[1:]; c, d = Q[:-1], Q[1:]; r = b - a; s = d - c; den = r[:, None, 0] * s[None, :, 1] - r[:, None, 1] * s[None, :, 0]; qp = c[None] - a[:, None]
-        with np.errstate(all="ignore"): t_ = (qp[..., 0] * s[None, :, 1] - qp[..., 1] * s[None, :, 0]) / den; u_ = (qp[..., 0] * r[:, None, 1] - qp[..., 1] * r[:, None, 0]) / den
-        for i, j in zip(*np.where((t_ >= 0) & (t_ <= 1) & (u_ >= 0) & (u_ <= 1))): C_.append((float(cum[i] + t_[i, j] * np.hypot(*r[i])), noeud(a[i] + r[i] * t_[i, j])))
-        for q in (Q[0], Q[-1]):
-            D = np.hypot(*(P - q).T); i = int(D.argmin())
-            if D[i] < 12: C_.append((float(cum[i]), noeud(P[i])))
-    C_.sort(); U = [C_[0]]
-    for q in C_[1:]:
-        if q[1] != U[-1][1] and q[0] - U[-1][0] > 14: U.append(q)
-    for (s0, a), (s1, b) in zip(U[:-1], U[1:]): u = np.linspace(s0, s1, max(2, int((s1 - s0) / 6))); tr.append(dict(a=a, b=b, t=t, l=LARG[t], n=n, p=[[round(float(np.interp(v, cum, P[:, k])), 2) for k in (0, 1)] for v in u]))
+    cum = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(P, axis=0).T))]); U = []
+    for i, a in enumerate(q):
+        if i in (0, len(q) - 1) or part[(round(a[0], 1), round(a[1], 1))] > 1:
+            g_ = T(a); D = np.hypot(*(P - g_).T); D += np.abs(cum / cum[-1] - i / (len(q) - 1)) * 40; k = int(D.argmin()); s0 = 0. if i == 0 else float(cum[-1]) if i == len(q) - 1 else float(cum[k])
+            if not U or s0 - U[-1][0] > 14: U.append((s0, noeud(P[k] if i else P[0])))
+            elif i == len(q) - 1 and len(U) > 1: U[-1] = (s0, noeud(P[-1]))
+    for (s0, a), (s1, b) in zip(U[:-1], U[1:]):
+        if a != b: u = np.linspace(s0, s1, max(2, int((s1 - s0) / 6))); tr.append(dict(a=a, b=b, t=t, l=LARG[t], n=n, p=[[round(float(np.interp(v, cum, P[:, k])), 2) for k in (0, 1)] for v in u]))
 for i, q in enumerate(noeuds): q[:] = [round(q[0], 2), round(q[1], 2), next((r + hw for _, c, r, hw in RONDS if math.hypot(T(c)[0] - q[0], T(c)[1] - q[1]) < 20), 0)]
 deg = [0] * len(noeuds)
 for q in tr: deg[q["a"]] += 1; deg[q["b"]] += 1
@@ -115,38 +92,91 @@ def cherche(k, c, ecart=3, rayon=170, face=None): # la place libre la plus proch
             if libre(x, y, a, F[k], ecart, 1.5): pose(k, x, y, a, ecart, True); return (x, y, a)
     print("pas de place pour", k)
 for n, c, r, hw in RONDS: x, y = T(c); B.append([n, round(x, 2), round(y, 2), .6 if n == "lions" else 0.]); occuper(x, y, 0, [-16, -16, 16, 16])
-LIEUX = {}
-for k, c, nom in (("tour_bceao", (390, 905), "Tour dorée"), ("tour_cedeao", (545, 700), "Tour de la Communauté"), ("banque_lames", (475, 800), "Banque à lames"), ("aerogare", (905, 235), "Aéroport"), ("pharmacie", (300, 470), "Pharmacie d'Agoè"), ("immeuble_djidjole", (545, 420), "Djidjolé"), ("appart_djidjole", (560, 400), "Résidence Djidjolé"), ("coin_orange", (505, 760), "Dékon"), ("hotel_brique", (262, 385), "Hôtel des Lions"), ("immeuble_carrele", (430, 520), "Tokoin")):
-    q = cherche(k, c, 5); q and LIEUX.__setitem__(nom, [round(q[0]), round(q[1])])
-LIEUX.update({"Colombe de la Paix": [round(v) for v in T((597, 582))], "Les Lions": [round(v) for v in T((232, 362))], "Dékon": [round(v) for v in T((500, 739))], "Plage": [round(v) for v in T((690, 870))]})
-for i in range(9): q = T((700 + i * 0, 0)) # cité des Anges : maisons blanches en rang
-for i in range(26):
-    c = T((330 + (i % 9) * 11, 285 + (i // 9) * 26)); pose("maison_anges", c[0], c[1], math.pi if (i // 9) % 2 else 0, 3)
-for x, y, a in ((965, 236, 2.4), (985, 262, 2.4)): c = T((x, y)); pose("avion", c[0] , c[1], a, -30, True)
-for i in range(14): c = T((1185 + (i % 4) * 10, 645 + (i // 4) * 9)); pose("conteneurs", c[0], c[1], .3, 3)
-for x, y in ((1212, 690), (1222, 678)): c = T((x, y)); pose("grue", c[0], c[1], .4, 2)
-CENTRE, BOUL, RUE = "immeuble_1 immeuble_1 immeuble_2 coin_orange immeuble_carrele echoppes boutique_1 boutique_2 pharmacie hotel_brique appart_djidjole immeuble_3".split(), "immeuble_1 echoppes echoppes boutique_1 boutique_2 boutique_3 villa_1 immeuble_carrele appart_djidjole hotel_brique villa_portail immeuble_2 maison_2 immeuble_djidjole pharmacie coin_orange".split(), "maison_1 maison_2 maison_3 maison_4 maison_5 maison_6 villa_1 villa_2 villa_3 villa_4 villa_portail echoppes boutique_1 maison_anges".split()
-RARE = {"immeuble_djidjole": 5, "pharmacie": 7, "coin_orange": 9, "hotel_brique": 10, "appart_djidjole": 12, "immeuble_3": 6, "villa_portail": 30, "immeuble_carrele": 22}; nb = {}
+FACE = [] # places possibles le long des rues : x, y, normale vers la rue, demi-largeur, type
+for n, t, P in L:
+    if t == PI: continue
+    for i in range(1, len(P) - 1):
+        d = P[i + 1] - P[i - 1]; d = d / np.hypot(*d); FACE += [(P[i][0], P[i][1], -d[1] * sd, d[0] * sd, LARG[t], t) for sd in (-1, 1)]
+FACE = np.array(FACE); RECUL = {BD: 6.5, AV: 5.2, PA: 4., SA: 3.4}
+def borde(k, c, rayon=260, pref=14., recul=0.): # la place libre la plus proche, en façade sur la rue, plutôt sur les grandes
+    c = T(c); f = F[k]; d = np.hypot(FACE[:, 0] - c[0], FACE[:, 1] - c[1]); o = d + FACE[:, 5] * pref + (FACE[:, 5] == SA) * 25
+    for i in np.argsort(o):
+        if d[i] > rayon: continue
+        x, y, nx, ny, hw, t = FACE[i]; m = hw + RECUL[int(t)] + recul - f[1]; q = (x + nx * m, y + ny * m); a = math.atan2(-nx, -ny)
+        if libre(*q, a, f, RECUL[int(t)] - 1.6 + recul, .6): pose(k, *q, a, 0, True); return (*q, a)
+    return None
+LIEUX, ENS = [], [] # nom, x, z, genre, importance ; enseignes : x, y, z, angle, largeur, hauteur, genre, nom
+MODELE = lambda g, i: {"hotel": ["hotel", "hotel_petit", "hotel_grand"][(i * 7) % 5 % 3], "independance": "independance"}.get(g, g)
+def lieu(k, g, nom, q, imp):
+    x, y, a = q; LIEUX.append([nom, round(x, 1), round(y, 1), g, imp]); z = F.get("ens:" + k)
+    if z: u, v = z[0], -z[1] + .06; ENS.append([x + math.cos(a) * u + math.sin(a) * v, z[2] + z[4] / 2, y - math.sin(a) * u + math.cos(a) * v, a, z[3], z[4], g, nom])
+rate = []; GRAND = {"stade": 420, "hotel_tour": 300, "siege_gta": 330, "palais": 260, "universite": 320, "stade_petit": 400, "grande_roue": 300, "cathedrale": 300, "marche": 300, "hopital": 340, "banque_tour": 300}
+for k, c, a in (("aerogare", (895, 372), math.atan2(-.79, -.62)),): # l'aérogare donne sur les pistes d'un côté, sur la route de l'autre
+    q = cherche(k, c, 4, 220, a); q and LIEUX.append(["Aéroport de Lomé-Tokoin", round(q[0], 1), round(q[1], 1), "aeroport", 3])
+for x, y, a in ((943, 318, .9), (962, 296, .9), (925, 341, .9)): c = T((x, y)); pose("avion", c[0], c[1], a, -30, True)
+for i, (g, nom, x, y, imp) in sorted(enumerate(LX), key=lambda q: (-(q[1][0] in ("siege_gta",)), -q[1][4], -(F[MODELE(q[1][0], q[0])][2] - F[MODELE(q[1][0], q[0])][0]))):
+    if nom.startswith("Port autonome"): x, y = 1185, 640
+    k = MODELE(g, i); q = borde(k, (x, y), GRAND.get(k, 170), 26 if imp > 1 else 12) or (borde({"hotel_grand": "hotel_petit", "hotel": "hotel_petit"}.get(k, k), (x, y), 330) if imp > 1 or k.startswith("hotel") else None)
+    if q: lieu(B[-1][0], g, nom, q, imp)
+    else: rate.append(nom)
+print("lieux placés :", len(LIEUX), "sans place :", rate)
+for k, c, nom in (("tour_bceao", (390, 905), "Siège de la BCEAO"), ("tour_cedeao", (505, 700), "Siège de la CEDEAO"), ("banque_lames", (475, 800), "Banque centrale"), ("pharmacie", (300, 470), "Pharmacie du Boulevard"), ("immeuble_djidjole", (200, 218), "Résidence Djidjolé"), ("coin_orange", (505, 760), ""), ("hotel_brique", (262, 400), ""), ("immeuble_carrele", (430, 540), "")):
+    q = borde(k, c, 330); q and nom and LIEUX.append([nom, round(q[0], 1), round(q[1], 1), "siege", 2])
+for nom, x, y in CARREFOURS: q = min(noeuds, key=lambda q: math.dist(q[:2], T((x, y)))); d = math.dist(q[:2], T((x, y))); LIEUX.append([nom, *([round(v, 1) for v in (q[:2] if d < 90 else T((x, y)))]), "quartier", 4])
+LIEUX.append(["Piste de l'aéroport", *[round(v, 1) for v in T((901, 391))], "aeroport", 1]); LIEUX.append(["Plage de Lomé", *[round(v, 1) for v in T((600, 925))], "plage", 2]); LIEUX.append(["Lagune de Bè", *[round(v, 1) for v in T((740, 610))], "plage", 1])
+def passe(c, rayon=70, long_=26): # passerelle au-dessus d'un boulevard, à l'écart du carrefour
+    c = T(c)
+    for r_ in tr:
+        if r_["t"] != BD: continue
+        P = np.array(r_["p"]); D = np.hypot(*(P - c).T)
+        for i in range(2, len(P) - 2):
+            if long_ < D[i] < rayon and min(math.dist(P[i], q[:2]) for q in noeuds) > 24:
+                d = P[i + 1] - P[i - 1]; a = math.atan2(-d[0], -d[1]); f = F["passerelle"]
+                if any(occ[(cases(*P[i], a, b)[1] - Y0).astype(int).clip(0, occ.shape[0] - 1), (cases(*P[i], a, b)[0] - X0).astype(int).clip(0, occ.shape[1] - 1)].any() for b in ([-18.5, -2, -14, 11], [14, -2, 18.5, 11])): continue
+                for b in ([-18.5, -2, -14, 11], [14, -2, 18.5, 11]): occuper(*P[i], a, b)
+                B.append(["passerelle", round(P[i][0], 2), round(P[i][1], 2), round(a, 4)]); return (*P[i], a)
+for c, nom in (((336.6, 103.6), "CARREFOUR GTA"), ((352, -295), "AGOÈ DEMAKPOÈ"), ((187, -187), "AGOÈ ASSIYÉYÉ"), ((499, 756), "DÉKON"), ((598, 596), "COLOMBE DE LA PAIX"), ((-112, 146), "ADIDOGOMÉ"), ((728, 209), "HÉDZRANAWOÉ"), ((131, 100), "TOTSI"), ((1190, 655), "PORT DE LOMÉ")):
+    q = passe(c, 150)
+    if q:
+        for s_ in (0, math.pi): x, y, a = q; u, v, hh, l_, h_e = 0, 1.56, 6.55, 12, .9; ENS.append([x + math.sin(a + s_) * v, hh, y + math.cos(a + s_) * v, a + s_, l_, h_e, "quartier", nom])
+    else: print("pas de passerelle à", nom)
+for i in range(60): # conteneurs, grues et navires du port
+    c = T((1100 + (i % 15) * 11, 728 + (i // 15) * 9)); lit_ = eau[int(np.clip((c[1] - Y0) / RZ, 0, h_ - 1)), int(np.clip((c[0] - X0) / RZ, 0, w - 1))]; lit_ > 8 and pose("conteneurs", c[0], c[1], .3, 3)
+ys, xs = np.where(port & (mer < -17) & (mer > -24)); nq = 0
+for i in R.sample(range(len(xs)), min(len(xs), 900)): # navires à quai, parallèles au bord
+    if nq >= 4: break
+    j0, i0 = ys[i], xs[i]
+    if not (6 < j0 < h_ - 6 and 6 < i0 < w - 6): continue
+    gx_, gy_ = mer[j0, i0 + 5] - mer[j0, i0 - 5], mer[j0 + 5, i0] - mer[j0 - 5, i0]; a = math.atan2(-gy_, gx_); x, y = X0 + (i0 + .5) * RZ, Y0 + (j0 + .5) * RZ; px, py = cases(x, y, a, F["cargo"]); zj, zi = ((py - Y0) / RZ).astype(int).clip(0, h_ - 1), ((px - X0) / RZ).astype(int).clip(0, w - 1)
+    if mer[zj, zi].max() < -4 and not occ[(py - Y0).astype(int).clip(0, occ.shape[0] - 1), (px - X0).astype(int).clip(0, occ.shape[1] - 1)].any():
+        B.append(["cargo", round(x, 2), round(y, 2), round(a, 4)]); occuper(x, y, a, F["cargo"], 4); nq += 1; n_ = math.hypot(gx_, gy_)
+        if nq < 4: gx__, gy__ = x + gx_ / n_ * 44, y + gy_ / n_ * 44; libre(gx__, gy__, math.atan2(-gx_, -gy_), F["grue"], 1, 0) and pose("grue", gx__, gy__, math.atan2(-gx_, -gy_), 0, True)
+print("navires :", nq)
+CENTRE, BOUL, RUE = "immeuble_1 immeuble_1 immeuble_2 coin_orange immeuble_carrele boutique echoppes boutique_1 boutique_2 pharmacie hotel_brique appart_djidjole immeuble_3".split(), "immeuble_1 echoppes echoppes boutique_1 boutique_2 boutique_3 villa_1 immeuble_carrele appart_djidjole hotel_brique villa_portail immeuble_2 maison_2 immeuble_djidjole pharmacie coin_orange".split(), "maison_1 maison_2 maison_3 maison_4 maison_5 maison_6 villa_1 villa_2 villa_3 villa_4 villa_portail echoppes boutique_1 maison_anges".split()
+RANG2 = RUE[:10]; RARE = {"immeuble_djidjole": 12, "pharmacie": 4, "coin_orange": 26, "hotel_brique": 22, "appart_djidjole": 30, "immeuble_3": 14, "villa_portail": 80, "immeuble_carrele": 60, "boutique": 60, "banque": 14, "siege": 10}; nb = {}
+GROS = np.array([T(c[1:]) for c in CARREFOURS[:24]])
 def rang(P, hw, liste, recul, trou):
     cum = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(P, axis=0).T))]); ln = cum[-1]
     for sd in (-1, 1):
         p = 6.; dernier = None
         while p < ln - 4:
             k = R.choice(liste)
+            xx, yy = np.interp(p, cum, P[:, 0]), np.interp(p, cum, P[:, 1])
+            if liste is not RANG2 and np.hypot(GROS[:, 0] - xx, GROS[:, 1] - yy).min() < 110: k = R.choice(CENTRE)
             if k == dernier or (k in RARE and nb.get(k, 0) >= RARE[k]): p += .3; continue
             f = F[k]; m = p + (f[2] - f[0]) / 2; x, y = np.interp(m, cum, P[:, 0]), np.interp(m, cum, P[:, 1]); i = min(int(np.searchsorted(cum, m)), len(P) - 1); d = P[i] - P[i - 1]; d = d / np.hypot(*d); nx, ny = -d[1] * sd, d[0] * sd; o = hw + recul - f[1]; ok = pose(k, x + nx * o, y + ny * o, math.atan2(-nx, -ny), recul - 1.3)
             if ok: nb[k] = nb.get(k, 0) + 1; dernier = k; p += f[2] - f[0] + R.uniform(*trou)
             else: p += 3
 for n, t, P in sorted(L, key=lambda q: q[1]):
     if t == PI: continue
-    c = P[len(P) // 2]; centre = math.hypot(c[0] - T((480, 830))[0], c[1] - T((480, 830))[1]) < 330; rang(P, LARG[t], CENTRE if centre and t <= AV else BOUL if t <= AV else RUE, {BD: 6.5, AV: 5., PA: 3.6, SA: 2.6}[t], (.4, 2.5) if centre else (.8, 4.5))
+    c = P[len(P) // 2]; centre = math.hypot(c[0] - T((470, 800))[0], c[1] - T((470, 800))[1]) < 430; rang(P, LARG[t], CENTRE if centre and t <= AV else BOUL if t <= AV else RUE, {BD: 6.5, AV: 5., PA: 3.6, SA: 2.6}[t], (.3, 1.6) if centre else (.4, 2.6))
 for n, t, P in L: # deuxième et troisième rangs, derrière les façades
-    if t != PI: rang(P, LARG[t], RUE[:10] if t > AV else RUE[:10] + ["immeuble_1", "immeuble_1", "villa_1"], 19., (1.5, 8)); rang(P, LARG[t], RUE[:10], 34., (2, 12))
+    if t != PI: rang(P, LARG[t], RANG2, 20., (.8, 5)); rang(P, LARG[t], RANG2, 35., (1, 8)); rang(P, LARG[t], RANG2, 51., (2, 14))
 nr = len(B)
-for _ in range(9000): # cœur des îlots
-    if len(B) > nr + 600: break
+for _ in range(16000): # cœur des îlots
+    if len(B) > nr + 2600: break
     x, y = R.uniform(X0 + 20, X1 - 20), R.uniform(Y0 + 20, Y1 - 20)
-    if e.max() > 0 and 9 < lit(e, x, y, RES) and lit(herbe, x, y, RZ) < .3 and lit(sable, x, y, RZ) < .1: pose(R.choice(RUE[:10]), x, y, math.atan2(lit(e, x - 6, y, RES) - lit(e, x + 6, y, RES), lit(e, x, y - 6, RES) - lit(e, x, y + 6, RES)), 7, g=1.2)
+    if e.max() > 0 and 9 < lit(e, x, y, RES) and lit(herbe, x, y, RZ) < .3 and lit(sable, x, y, RZ) < .1 and lit(usine, x, y, RZ) < .2 and lit(e, x, y, RES) < 59: pose(R.choice(RUE[:10]), x, y, math.atan2(lit(e, x - 6, y, RES) - lit(e, x + 6, y, RES), lit(e, x, y - 6, RES) - lit(e, x, y + 6, RES)), 7, g=1.2)
 for n, t, P in L: # murs de clôture entre les maisons
     if t not in (PA, SA, AV): continue
     cum = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(P, axis=0).T))])
@@ -159,8 +189,7 @@ for n, t, P in L: # murs de clôture entre les maisons
             if len(suite) >= 3:
                 for m in suite: pose("cloture", *m, 3.2, True)
             suite = []
-from PIL import ImageFilter
-om = Image.fromarray((occ * 255).astype("u1")).resize((occ.shape[1] // 2 * 2, occ.shape[0] // 2 * 2)); o1, o2 = (np.asarray(om.filter(ImageFilter.GaussianBlur(k)), float) / 255 for k in (1.1, 3.2)); Image.fromarray((np.clip(o1 * .75 + o2 * .45, 0, 1) * 255).astype("u1"), "L").save(os.path.join(G, "textures", "ombre.png")) # le ciel est caché au pied des murs
+om = Image.fromarray((occ * 255).astype("u1")).resize((occ.shape[1] // 2 * 2, occ.shape[0] // 2 * 2)); o1, o2 = (np.asarray(om.filter(ImageFilter.GaussianBlur(k)), float) / 255 for k in (1.1, 3.2)); Image.fromarray((np.round(np.clip(o1 * .75 + o2 * .45, 0, 1) * 24) / 24 * 255).astype("u1"), "L").resize((int(occ.shape[1] / 1.5), int(occ.shape[0] / 1.5)), Image.BOX).quantize(32).convert("L").save(os.path.join(G, "textures", "ombre.png")) # le ciel est caché au pied des murs
 # plantes et mobilier
 def plante(k, x, y, sc, ecart, r=1.6, a=None):
     if not (X0 + 5 < x < X1 - 5 and Y0 + 5 < y < Y1 - 5) or lit(e, x, y, RES) < ecart or lit(eau, x, y, RZ) < 2: return False
@@ -173,7 +202,7 @@ def long(P, pas, dec=0.):
     for p in np.arange(10 + dec, cum[-1] - 8, pas): x, y = np.interp(p, cum, P[:, 0]), np.interp(p, cum, P[:, 1]); i = min(int(np.searchsorted(cum, p)), len(P) - 1); d = P[i] - P[i - 1]; yield x, y, d / np.hypot(*d)
 for n, t, P in L:
     if t == PI: continue
-    hw = LARG[t]; mer_ = n in ("Boulevard de la République", "Boulevard du Mono", "Rue des Cocotiers")
+    hw = LARG[t]; mer_ = lit(mer, *P[len(P) // 2], RZ) < 130
     for i, (x, y, d) in enumerate(long(P, 13 if t < PA else 17)):
         if t == BD and lit(aut, x, y, RES) > 7: # terre-plein : lampadaires doubles, palmiers nains, haies
             if i % 3 == 0: occ[int(y - Y0), int(x - X0)] = True; PL.append(["lampe_double", round(x, 2), round(y, 2), round(math.atan2(-d[0], -d[1]), 3), 1.])
@@ -199,8 +228,10 @@ for i, q in enumerate(noeuds): # feux aux grands carrefours, panneaux d'affichag
     v = V[0][1] / np.hypot(*V[0][1]); s = V[1][1] / np.hypot(*V[1][1]); b = v + s; b = b / max(.2, np.hypot(*b)); 
     for r in (24, 28, 32): 
         if plante("panneau_%d" % R.randint(1, 4), q[0] + b[0] * r, q[1] + b[1] * r, 1, 3.2, 3, math.atan2(-b[0], -b[1])): break
-for k in range(170): x = R.uniform(X0 + 20, X1 - 80); C0 = np.interp(x, C[:, 0], C[:, 1]); plante(R.choice(["cocotier_1", "cocotier_1", "cocotier_2"]), x, C0 - R.uniform(16, 60), R.uniform(.8, 1.2), 3, 1.5)
-for k in range(16): x = R.uniform(X0 + 40, X1 - 160); C0 = np.interp(x, C[:, 0], C[:, 1]); pose("pirogue", x, C0 - R.uniform(9, 14), R.uniform(-.5, .5) + 1.6, 3)
+ys, xs = np.where((sable > .3) & (mer > 9) & (mer < 60)); S_ = R.sample(range(len(xs)), min(len(xs), 700))
+for i in S_: plante(R.choice(["cocotier_1", "cocotier_1", "cocotier_2"]), X0 + (xs[i] + R.random()) * RZ, Y0 + (ys[i] + R.random()) * RZ, R.uniform(.8, 1.2), 3, 1.5)
+for i in S_[:140]:
+    if mer[ys[i], xs[i]] < 20: pose("pirogue", X0 + xs[i] * RZ, Y0 + ys[i] * RZ, R.uniform(-.5, .5) + 1.6, 3)
 for n, t, P in L: # voitures et motos garées entre le trottoir et les façades
     if t not in (AV, BD): continue
     for x, y, d in long(P, 21, 4):
@@ -211,16 +242,15 @@ for n, t, P in L: # voitures et motos garées entre le trottoir et les façades
             elif u < .52:
                 for j in range(R.randint(2, 4)): plante("moto_garee", q[0] + d[0] * j * 1.05, q[1] + d[1] * j * 1.05, 1, 2.6, .4, math.atan2(-nx, -ny) + R.uniform(-.15, .15))
 n0 = len(PL)
-for _ in range(9000): # arbres des cours, herbes hautes
-    if len(PL) > n0 + 620: break
+for _ in range(30000): # arbres des cours, herbes hautes
+    if len(PL) > n0 + 3200: break
     x, y = R.uniform(X0 + 8, X1 - 8), R.uniform(Y0 + 8, Y1 - 8); he = lit(herbe, x, y, RZ)
-    if lit(sable, x, y, RZ) < .2 and (he < .5 or R.random() < .25) and not (T((770, 0))[0] < x < T((1100, 0))[0] and y < T((0, 540))[1] and he > .4): plante(R.choice(["manguier_1", "manguier_2", "manguier_2", "manguier_3", "cocotier_1", "cocotier_2", "haie_1", "haie_2", "flamboyant"]), x, y, R.uniform(.8, 1.25), 4, 2.6)
+    if lit(sable, x, y, RZ) < .2 and (he < .5 or R.random() < .25) and lit(usine, x, y, RZ) < .3 and not (T((770, 0))[0] < x < T((1100, 0))[0] and T((0, 200))[1] < y < T((0, 540))[1] and he > .4): plante(R.choice(["manguier_1", "manguier_2", "manguier_2", "manguier_3", "cocotier_1", "cocotier_2", "haie_1", "haie_2", "flamboyant"]), x, y, R.uniform(.8, 1.25), 4, 2.6)
 n1 = len(PL)
-for _ in range(26000):
-    if len(PL) > n1 + 5200: break
+for _ in range(60000):
+    if len(PL) > n1 + 13000: break
     x, y = R.uniform(X0 + 8, X1 - 8), R.uniform(Y0 + 8, Y1 - 8); ee = lit(e, x, y, RES)
     if lit(sable, x, y, RZ) < .15 and lit(eau, x, y, RZ) > 1 and (ee > 3.4 and ee < 12 or lit(herbe, x, y, RZ) > .5 and ee > 1) and not occ[int(y - Y0), int(x - X0)]: PL.append(["herbe", round(x, 2), round(y, 2), round(R.uniform(0, 6), 2), round(R.uniform(.7, 1.5), 2)])
-from collections import Counter
 print(len(B), "bâtiments", dict(Counter(b[0] for b in B).most_common(50))); print(len(PL), "plantes et mobilier", dict(Counter(b[0] for b in PL))); print(len(OB), "objets")
 import heapq
 def chemin(a, b): # plus court chemin d'un carrefour à l'autre
@@ -230,11 +260,12 @@ def chemin(a, b): # plus court chemin d'un carrefour à l'autre
         if u == b: break
         for q in tr:
             for x, y, P in ((q["a"], q["b"], q["p"]), (q["b"], q["a"], q["p"][::-1])):
-                if x == u and q["t"] <= AV and d + len(P) < D.get(y, 1e9): D[y] = d + len(P); V[y] = (u, P, q["l"]); heapq.heappush(T_, (D[y], y))
+                if x == u and q["t"] <= PA and d + len(P) * (1 + (q['t'] == PA)) < D.get(y, 1e9): D[y] = d + len(P) * (1 + (q['t'] == PA)); V[y] = (u, P, q["l"]); heapq.heappush(T_, (D[y], y))
     out = []
     while b != a: u, P, l = V[b]; out = [(P, l)] + out; b = u
     return out
-pres = lambda c: min(range(len(noeuds)), key=lambda i: math.hypot(noeuds[i][0] - T(c)[0], noeuds[i][1] - T(c)[1])); etapes = [pres(c) for c in ((575, 742), (375, 812), (232, 580), (230, 455), (410, 412), (500, 392), (490, 370), (650, 310), (619, 583), (752, 533), (795, 550), (752, 635), (612, 750))]; CI = []
+CIRCUIT = ((499, 756), (248, 377.5), (336.6, 103.6), (598.5, 596.5))
+pres = lambda c: min(range(len(noeuds)), key=lambda i: math.hypot(noeuds[i][0] - T(c)[0], noeuds[i][1] - T(c)[1])); etapes = [pres(c) for c in CIRCUIT]; CI = []
 morceaux = [(P, l) for a, b in zip(etapes, etapes[1:] + etapes[:1]) for P, l in chemin(a, b)]
 def rond(q): return next((n for n in noeuds if n[2] and math.hypot(n[0] - q[0], n[1] - q[1]) < 3), None)
 for P, l in morceaux:
@@ -242,8 +273,47 @@ for P, l in morceaux:
     if r0 and CI: # rond-point : on le contourne par la droite
         a0, a1 = (math.atan2(q[1] - r0[1], q[0] - r0[0]) for q in (CI[-1], P[0])); da = (a0 - a1) % (2 * math.pi); k = max(3, int(da / .25)); CI += [[round(r0[0] + r0[2] * math.cos(a0 - da * j / k), 2), round(r0[1] + r0[2] * math.sin(a0 - da * j / k), 2)] for j in range(1, k)]
     CI += [[round(float(x), 2), round(float(y), 2)] for x, y in P]
-dep = route("Boulevard du 13 Janvier"); i = len(dep) // 2 + 12; d = dep[i + 1] - dep[i]; d /= np.hypot(*d); dx = dep[i] + np.array([-d[1], d[0]]) * 7
-json.dump(dict(origine=[X0, Y0], taille=[W, H], resolution=RES, zones=RZ, etendue=[X1 - X0, Y1 - Y0], depart=[round(float(dx[0]), 2), round(float(dx[1]), 2), round(math.atan2(-d[0], -d[1]), 4)], lieux=LIEUX, noeuds=noeuds, troncons=tr, circuit=CI, batiments=B, plantes=PL, objets=OB, feux=FEUX), open(os.path.join(G, "donnees", "lome.json"), "w"), separators=(",", ":"), ensure_ascii=False)
+dep = route("Boulevard du 13 Janvier"); i = int(np.hypot(*(dep - T((499, 756))).T).argmin()); i = max(12, min(len(dep) - 12, i + 14)); d = dep[i + 1] - dep[i]; d /= np.hypot(*d); dx = dep[i] + np.array([-d[1], d[0]]) * 7
+# ------------------------------------------------------------------ décor en binaire : un modèle = une suite de lignes de 20 nombres, rangées par case de 48 m ; puis le lointain par grands carrés
+CASE, LOIN = 48., 640.; lin = lambda h: [((int(h[i:i + 2], 16) / 255 + .055) / 1.055) ** 2.4 for i in (1, 3, 5)]; TEINTES = [lin(h) for h in ("#f3e3c3", "#e9c9a0", "#d6e0d4", "#f0cfbf", "#ece8dc", "#cfdce4", "#efe0ac", "#dda68a", "#f7f4ec", "#d8c3a5", "#e8d5c0", "#c9b795")]
+REP = "tour_bceao tour_cedeao banque_lames aerogare lions colombe grue avion cathedrale independance marche hotel_tour siege_gta stade grande_roue palais banque_tour usine cargo mosquee".split(); FL = json.load(open(os.path.join(G, "donnees", "loin.json"))); reperes, V, VL, RH = [], {}, {}, random.Random(3)
+for groupe, plante_ in ((B, 0), (PL, 1)):
+    for b in groupe:
+        k, x, y, a = b[:4]; s_ = b[4] if len(b) > 4 else 1.; cx, cy = int((x - X0) // CASE), int((y - Y0) // CASE); te, gr = RH.choice(TEINTES), RH.random(); c, s = math.cos(a), math.sin(a)
+        if k in REP: reperes.append(b[:4]); continue
+        cu = [b[5] if len(b) > 5 else 0, 0, 0, 0] if k == "feu_tricolore" else [*te, gr]; V.setdefault(k, {}).setdefault((cy, cx), []).append([c * s_, 0, s * s_, x, 0, s_, 0, 0, -s * s_, 0, c * s_, y, 1, 1, 1, 1, *cu])
+        l = FL.get(k); f = k.split("_")[0]; g = (int((x - X0) // LOIN), int((y - Y0) // LOIN))
+        if f in ("cocotier", "palmier") and k != "palmier_nain": VL.setdefault((2, *g), []).append([c * s_, 0, s * s_, x, 0, s_, 0, 0, -s * s_, 0, c * s_, y, .16, .24, .05, 1, cx, cy, 4 + gr * .9, 0])
+        elif f in ("manguier", "flamboyant"): VL.setdefault((1, *g), []).append([c * s_, 0, s * s_, x, 0, s_, 0, 0, -s * s_, 0, c * s_, y, *((.55, .075, .015) if f == "flamboyant" else (.055, .12, .022)), 1, cx, cy, 3 + gr * .9, 0])
+        elif not plante_ and l and l["boite"]:
+            q = l["boite"]; mu = te if l["teinte"] else l["mur"]; mu = [.42, .36, .29] if f == "cloture" else mu; u, v = (q[0] + q[2]) / 2, -(q[1] + q[3]) / 2; lx, ly = q[2] - q[0], q[3] - q[1]
+            VL.setdefault((0, *g), []).append([c * lx, 0, s * ly, x + c * u + s * v, 0, q[4], 0, 0, -s * lx, 0, c * ly, y - s * u + c * v, *mu, 1, cx, cy, (2 if f == "cloture" else 1 if l["pente"] else 0) + gr * .9, gr])
+lignes, idx, n_ = [], {}, 0
+for k, v in V.items():
+    d0 = []
+    for (cy, cx), q in sorted(v.items()): d0 += [cx, cy, len(q)]; lignes += q
+    idx[k] = [n_, *d0]; n_ += sum(len(q) for q in v.values())
+loin_ = []
+for k, q in sorted(VL.items()): loin_.append([*k, n_, len(q)]); lignes += q; n_ += len(q)
+T_ = np.array(lignes, "f4"); T_ = np.round(T_ * 512) / 512; open(os.path.join(G, "donnees", "decor.bin"), "wb").write(zlib.compress(T_.astype("<f4").tobytes(), 9)); print("décor :", T_.shape, os.path.getsize(os.path.join(G, "donnees", "decor.bin")) // 1024, "Ko")
+# enseignes : les vrais noms, en lettres peintes (aucun logo)
+from PIL import ImageDraw, ImageFont
+CW, CH = 340, 44; noms_ = sorted({q[7] for q in ENS}); nl = math.ceil(len(noms_) / 6); im = Image.new("L", (2048, nl * CH)); dr = ImageDraw.Draw(im); PO = next(f for f in ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf") if os.path.exists(f))
+def texte(nom, l, h):
+    for ta in range(40, 9, -1):
+        fo = ImageFont.truetype(PO, ta); mots = nom.split(); cand = [nom] + (["\n".join((" ".join(mots[:i]), " ".join(mots[i:]))) for i in range(1, len(mots))] if len(nom) > 15 else [])
+        for t_ in cand:
+            b_ = dr.multiline_textbbox((0, 0), t_, font=fo, spacing=0, align="center")
+            if b_[2] - b_[0] <= l and b_[3] - b_[1] <= h: return t_, fo, b_
+    return nom, fo, b_
+for i, nom in enumerate(noms_): x, y = (i % 6) * CW, i // 6 * CH; t_, fo, b_ = texte(nom, CW - 14, CH - 8); dr.multiline_text((x + CW / 2 - (b_[0] + b_[2]) / 2, y + CH / 2 - (b_[1] + b_[3]) / 2), t_, fill=255, font=fo, spacing=0, align="center")
+im.save(os.path.join(G, "textures", "enseignes.png"))
+COUL = {"station": ("#c8202e", "#ffffff"), "pharmacie_2": ("#177a42", "#ffffff"), "banque": ("#23405f", "#ffffff"), "hotel": ("#2b2f36", "#ffd98a"), "supermarche": ("#b8361f", "#fff3d8"), "bar": ("#1a1412", "#ffcf5a"), "ecole": ("#2f6a9a", "#ffffff"), "temple": ("#5a3a7a", "#ffffff"), "eglise": ("#ece4d2", "#5a3420"), "halle": ("#d8d2c4", "#8a2f22"), "marche": ("#e4dbc6", "#8a2f22"), "commissariat": ("#e8e4d8", "#23405f"), "clinique": ("#e8e6de", "#1f6f80"), "hopital": ("#e8e6de", "#1f6f80"), "quartier": ("#1f4f8c", "#ffffff"), "siege": ("#23303c", "#ffffff"), "siege_gta": ("#23303c", "#ffffff"), "gare": ("#1f7a5c", "#ffffff"), "boutique": ("#22303c", "#ffb43a"), "concession": ("#2b3138", "#ffffff"), "usine": ("#2b4a6a", "#ffffff"), "stade": ("#0b6b45", "#ffe27a"), "stade_petit": ("#0b6b45", "#ffe27a"), "grande_roue": ("#e8443a", "#ffffff"), "hotel_tour": ("#2b2f36", "#ffd98a"), "mosquee": ("#eae6da", "#2f7f5c"), "universite": ("#8c4a34", "#fff3d8"), "cathedrale": ("#e9dfc6", "#7d3a2c"), "independance": ("#d8c6a2", "#4a3a22"), "palais": ("#f0ece2", "#7d3a2c"), "banque_tour": ("#e6dcc4", "#3a3226")}
+def ligne_ens(q): i = noms_.index(q[7]); f, t_ = (lin(c) for c in COUL.get(q[6], ("#23303c", "#ffffff"))); return [round(v, 4) for v in (q[0], q[1], q[2], q[3], q[4], q[5], i % 6, i // 6, *f, *t_)]
+# plan de poche et grande carte
+F2 = 2; im = np.zeros((H // F2, W // F2, 4), "u1"); ii, jj = np.arange(W // F2) * F2, np.arange(H // F2) * F2; e_ = np.minimum.reduce([e[jj + a][:, ii + b] for a in (0, 1) for b in (0, 1)]); ty_ = ty[jj][:, ii]; Z = lambda M_: M_[((jj + 1) * RES / RZ).astype(int).clip(0, h_ - 1)][:, ((ii + 1) * RES / RZ).astype(int).clip(0, w - 1)]
+im[Z(herbe) > .5] = (96, 140, 92, 120); im[Z(sable) > .5] = (237, 214, 158, 130); im[Z(eau) < 0] = (76, 140, 204, 190); r_ = e_ < 1; im[r_] = (255, 255, 255, 150); im[r_ & (ty_ == AV)] = (255, 255, 255, 235); im[r_ & (ty_ == BD)] = (255, 214, 120, 255); im[r_ & (ty_ == PI)] = (200, 206, 220, 220); Image.fromarray(im, "RGBA").save(os.path.join(G, "textures", "plan.png"))
+json.dump(dict(origine=[X0, Y0], taille=[W, H], resolution=RES, zones=RZ, etendue=[X1 - X0, Y1 - Y0], depart=[round(float(dx[0]), 2), round(float(dx[1]), 2), round(math.atan2(-d[0], -d[1]), 4)], lieux=LIEUX, noeuds=noeuds, troncons=tr, circuit=CI, reperes=reperes, decor=idx, loin=loin_, lignes=n_, enseignes=dict(rangs=nl, h=CH, l=CW, liste=[ligne_ens(q) for q in ENS]), objets=OB, feux=FEUX), open(os.path.join(G, "donnees", "lome.json"), "w"), separators=(",", ":"), ensure_ascii=False)
 if len(sys.argv) > 1: # aperçu du plan
     im = np.zeros((H, W, 3), "u1"); im[:] = (196, 150, 110); Z = lambda M_: M_[(np.arange(H) * RES / RZ).astype(int).clip(0, h_ - 1)][:, (np.arange(W) * RES / RZ).astype(int).clip(0, w - 1)]
     im[Z(herbe) > .5] = (120, 150, 80); im[Z(sable) > .5] = (235, 214, 160); im[Z(eau) < 0] = (70, 130, 190); im[e < 0] = (60, 60, 64); im[(e < 0) & (ty == PA)] = (130, 120, 110); im[(e < 0) & (ty == SA)] = (216, 176, 130); o = occ[(np.arange(H) * RES).astype(int).clip(0, occ.shape[0] - 1)][:, (np.arange(W) * RES).astype(int).clip(0, occ.shape[1] - 1)]; im[o & (e > 0)] = (240, 236, 226); Image.fromarray(im).save(sys.argv[1])

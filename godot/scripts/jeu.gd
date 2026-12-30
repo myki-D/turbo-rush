@@ -151,11 +151,11 @@ func _ambiance() -> void:
 	var a := AudioStreamPlayer.new(); var w: AudioStreamWAV = load("res://sons/ville.wav").duplicate(); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_end = int(w.get_length() * w.mix_rate); a.stream = w; a.volume_db = -20; add_child(a); a.play()
 
 func _process(_dt: float) -> void:
-	var p := voiture.global_position; quartier.suivre(p); _surveiller(); var but := (p / 12.0).round() * 12.0 if niveau < 6 else p
+	_suivre_trajet(_dt); var p := voiture.global_position; quartier.suivre(p); _surveiller(); var but := (p / 12.0).round() * 12.0 if niveau < 6 else p
 	but.y = 0
 	if sonde.position.distance_to(but) > 0.01: sonde.position = but
 	if _lampes[0].visible and Engine.get_process_frames() % 12 == 0: # les six lampadaires les plus proches éclairent vraiment
-		var t := Array(quartier.lampes); var o := p - voiture.global_basis.z * 14; t.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.distance_squared_to(o) < b.distance_squared_to(o))
+		var t := Array(quartier.lampes(p)); var o := p - voiture.global_basis.z * 14; t.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.distance_squared_to(o) < b.distance_squared_to(o))
 		for i in mini(_lampes.size(), t.size()): _lampes[i].position = t[i]
 
 func _physics_process(dt: float) -> void:
@@ -183,6 +183,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_G: changer_qualite()
 			KEY_K: klaxonner()
 			KEY_M: changer_son()
+			KEY_TAB, KEY_P: hud.carte.ouvrir()
 			KEY_V: hud.ouvrir_choix(not hud.choix_ouvert())
 			KEY_PAGEDOWN: voisine(1)
 			KEY_PAGEUP: voisine(-1)
@@ -196,6 +197,22 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif e.button_index == JOY_BUTTON_START: hud.basculer_menu()
 
 func klaxonner() -> void: voiture.klaxonner(); vie.avertir()
+## Itinéraire : suit les rues jusqu'au lieu choisi, recalculé quand on s'en écarte.
+var but := Vector2.ZERO
+var but_nom := ""
+var reste := 0.0
+var trajet := PackedVector2Array()
+var _guide_t := 0.0
+func guider(p: Vector2, n: String) -> void: but = p; but_nom = n; _guide_t = 0.0; trajet = quartier.itineraire(Vector2(voiture.global_position.x, voiture.global_position.z), but)
+func _suivre_trajet(dt: float) -> void:
+	_guide_t -= dt; if but_nom == "" or _guide_t > 0: return
+	_guide_t = 0.4; var p := Vector2(voiture.global_position.x, voiture.global_position.z); var m := INF; var k := 0
+	for i in trajet.size(): var d := p.distance_squared_to(trajet[i]); if d < m: m = d; k = i
+	if m > 45 * 45: trajet = quartier.itineraire(p, but); k = 0
+	elif k > 0: trajet = trajet.slice(k)
+	reste = 0.0; for i in trajet.size() - 1: reste += trajet[i].distance_to(trajet[i + 1])
+	if reste < 25 or p.distance_to(but) < 45: but_nom = ""; trajet = PackedVector2Array()
+func aller(p: Vector2) -> void: but_nom = ""; trajet = PackedVector2Array(); voiture.placer(quartier.retour(Vector3(p.x, 0, p.y), -voiture.global_basis.z)); camera._pret = false; camera.recentrer(); quartier.suivre(voiture.global_position, true)
 func remettre() -> void: voiture.placer(quartier.retour(voiture.global_position, -voiture.global_basis.z)); camera._pret = false; camera.recentrer(); quartier.suivre(voiture.global_position, true)
 func changer_conduite() -> void: var k := Voiture.CONDUITES.keys(); conduite = k[(k.find(conduite) + 1) % k.size()]; voiture.regler(conduite); sauver()
 func changer_direction() -> void: fleches = not fleches; sauver()

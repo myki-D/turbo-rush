@@ -27,6 +27,17 @@ func _go() -> void:
 				var we := WorldEnvironment.new(); we.environment = e; sv.add_child(we); var l := DirectionalLight3D.new(); l.rotation_degrees = Vector3(-42, -150, 0); l.light_energy = 1.3; sv.add_child(l)
 				var o := Voiture.new(); o.set_physics_process(false); sv.add_child(o); add_child(sv); o.set_physics_process(false); o.changer(f.cle); o._peinture.set_shader_parameter("paillettes", 0.0); var c := Camera3D.new(); c.fov = 11.5; c.position = Vector3(-7.6, 2.5, -10.2); sv.add_child(c); c.look_at_from_position(c.position, Vector3(0, 0.78, 0)); await attendre(6); await RenderingServer.frame_post_draw
 				sv.get_texture().get_image().save_png(a[1] + "/" + f.cle + ".png"); print("vignette ", f.cle); sv.queue_free()
+		"modeles": # modeles <nom> <colonnes> <modèle,modèle…> [lacet] : planche de modèles du kit
+			var l := a[7].split(","); var nc := int(a[6]); var im: Image; var tw := 400; var th := 270
+			for i in l.size():
+				var sv := SubViewport.new(); sv.size = Vector2i(tw, th); sv.own_world_3d = true; sv.msaa_3d = Viewport.MSAA_4X; sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS; var e := Environment.new(); e.background_mode = Environment.BG_COLOR; e.background_color = Color("#a9c4dc"); e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; e.ambient_light_color = Color("#b9c8da"); e.ambient_light_energy = 0.42; e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+				var we := WorldEnvironment.new(); we.environment = e; sv.add_child(we); var so := DirectionalLight3D.new(); so.rotation_degrees = Vector3(-42, 38, 0); so.light_energy = 0.62; so.shadow_enabled = true; so.directional_shadow_max_distance = 260; sv.add_child(so)
+				var me := Matieres.maille(l[i]); var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.use_custom_data = true; mm.mesh = me; mm.instance_count = 1; mm.set_instance_transform(0, Transform3D.IDENTITY); mm.set_instance_color(0, Color.WHITE); mm.set_instance_custom_data(0, Color(0.86, 0.78, 0.6, 0.4)); var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; sv.add_child(mi)
+				var g := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(400, 400); pm.material = Matieres.couleur(Color("#9c8468")); g.mesh = pm; sv.add_child(g)
+				var b := me.get_aabb(); var c := Camera3D.new(); c.fov = 30; var o := b.get_center(); var r := b.size.length() * 0.5; var la := deg_to_rad(float(a[8]) if a.size() > 8 else 28.0); sv.add_child(c); c.far = 900; add_child(sv); c.look_at_from_position(o + Vector3(sin(la), 0.32, cos(la)).normalized() * r * 3.1, o); await attendre(4); await RenderingServer.frame_post_draw
+				var t := sv.get_texture().get_image(); t.convert(Image.FORMAT_RGB8); if im == null: im = Image.create(tw * nc, th * ceili(l.size() / float(nc)), false, Image.FORMAT_RGB8)
+				im.blit_rect(t, Rect2i(0, 0, tw, th), Vector2i(i % nc * tw, i / nc * th)); sv.queue_free()
+			im.save_png(a[1] + "/" + a[5] + ".png")
 		"voitures": await _voitures()
 		"menu": jeu.choisir(a[6], a[7] if a.size() > 7 else ""); jeu.hud.tactile = true; jeu.hud.ouvrir_choix(true); await attendre(8); await photo(a[5])
 		"entrees": await _entrees()
@@ -36,6 +47,10 @@ func _go() -> void:
 			var c := a[6].split_floats(","); v.placer(jeu.quartier.retour(Vector3(c[0], 0, c[1]), Vector3(-sin(deg_to_rad(float(a[7]))), 0, -cos(deg_to_rad(float(a[7])))))); if a.size() > 8: jeu.choisir(a[8])
 			jeu.camera._pret = false; await attendre(26); await photo(a[5])
 		"vie": await _vie()
+		"carte": # carte <nom> [zoom] [genre] [lieu] : la grande carte
+			await attendre(6); jeu.hud.carte.ouvrir(); var c: Carte = jeu.hud.carte; c._genre = a[7] if a.size() > 7 and a[7] != "-" else ""
+			if a.size() > 8: for l: Array in jeu.quartier.lieux: if a[8].replace("_", " ") in l[0]: jeu.guider(Vector2(l[1], l[2]), l[0]); c._pos = Vector2(l[1], l[2]) - jeu.quartier.origine; c._zoom = float(a[6]); c._cadrer(); c._toucher(c.size / 2); break
+			process_mode = PROCESS_MODE_ALWAYS; c._zoom = float(a[6]) if a.size() > 6 else c._zoom; c._cadrer(); c.queue_redraw(); await attendre(8); await photo(a[5])
 		"orbite": # orbite <nom> <x,z> <cap> <lacet> <pente> [heure] : la voiture vue de côté
 			var c := a[6].split_floats(","); v.placer(jeu.quartier.retour(Vector3(c[0], 0, c[1]), Vector3(-sin(deg_to_rad(float(a[7]))), 0, -cos(deg_to_rad(float(a[7])))))); jeu.quartier.suivre(v.global_position, true); jeu.camera._pret = false; await attendre(20); jeu.camera.tenu = true; jeu.camera.tourner(Vector2(deg_to_rad(float(a[8])), deg_to_rad(float(a[9])))); await attendre(4); await photo(a[5])
 		"poids": # faces affichées par modèle au départ

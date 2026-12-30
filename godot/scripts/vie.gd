@@ -32,6 +32,8 @@ var _t := 0.0
 var _im := 0
 var _gm := {} # passants : modèle -> [paquet proche, paquet lointain, hauteur]
 var _nb := {}
+var _etals: Array = [] # étals autour du joueur
+var _etals_c := Vector2.INF
 var _grille := {} # objets à renverser, par cases de 8 m
 var _feux := {} # carrefour -> direction du premier axe
 var proches_de_nuit := 34.0
@@ -57,7 +59,7 @@ func _ready() -> void:
 			_grille[kc].append(x); mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, o[3]), Vector3(o[1], 0, o[2]))); mm.set_instance_custom_data(i, Color(1, 1, 1, 0.5))
 
 func _paquet(maille: Mesh, n: int) -> MultiMesh:
-	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.use_custom_data = true; mm.mesh = maille; mm.instance_count = n; _blanchir(mm); mm.visible_instance_count = 0; mm.custom_aabb = AABB(Vector3(-2000, -5, -2000), Vector3(4000, 40, 4000))
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.use_custom_data = true; mm.mesh = maille; mm.instance_count = n; _blanchir(mm); mm.visible_instance_count = 0; mm.custom_aabb = AABB(Vector3(-3000, -5, -3000), Vector3(6000, 40, 6000))
 	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; mi.layers = 2; add_child(mi); return mm
 
 func _blanchir(mm: MultiMesh) -> void:
@@ -101,8 +103,9 @@ func _suite(v: Vehicule) -> void: # choisit la rue suivante et arrondit le virag
 
 func _naitre(v: Vehicule, mini_: float, maxi_: float) -> bool: # pose un véhicule sur une rue, ni trop près ni trop loin du joueur
 	var j := Vector2(voiture.global_position.x, voiture.global_position.z); var av := Vector2(-voiture.global_basis.z.x, -voiture.global_basis.z.z)
-	for _e in 40:
-		var k := _rng.randi() % quartier.troncons.size(); var t: Dictionary = quartier.troncons[k]; if t.t > 1 and _rng.randf() < 0.55 or (v.demi > 4 and t.t > 1): continue
+	var pr := quartier.proches(j); if pr.is_empty(): return false
+	for _e in 24:
+		var k: int = pr[_rng.randi() % pr.size()]; var t: Dictionary = quartier.troncons[k]; if t.t > 1 and _rng.randf() < 0.55 or (v.demi > 4 and t.t > 1): continue
 		var s := 1 if _rng.randf() < 0.5 else -1; var voie := _rng.randi() % 2; var l := _ligne(k, s, voie); var i := _rng.randi() % maxi(1, l.size() - 1); var d := l[i].distance_to(j)
 		if d < mini_ or d > maxi_ or (d < 120 and mini_ > 40 and av.dot((l[i] - j) / d) > 0.5): continue
 		if _autos.any(func(o: Vehicule) -> bool: return o != v and o.pos.distance_to(l[i]) < 12 + o.demi + v.demi): continue
@@ -170,12 +173,15 @@ func _placer(g: Passant, loin: float) -> void:
 	g.etat = 0; g.alerte = 0; g.traverse = false; _pietons.erase(g); _tombes.erase(g)
 	if g.modele in ["femme", "homme", "tresses"] and _rng.randf() < 0.45: # au bord d'un étal
 		for _e in 14:
-			var o: Array = quartier.objets[_rng.randi() % quartier.objets.size()]; var p := Vector2(o[1], o[2]); var d := p.distance_to(j)
-			if not o[0].begins_with("parasol") or d < loin or d > 130: continue
+			if _etals_c.distance_to(j) > 40: _etals_c = j; _etals = quartier.objets.filter(func(x: Array) -> bool: return x[0].begins_with("parasol") and absf(x[1] - j.x) < 130 and absf(x[2] - j.y) < 130)
+			if _etals.is_empty(): break
+			var o: Array = _etals[_rng.randi() % _etals.size()]; var p := Vector2(o[1], o[2]); var d := p.distance_to(j)
+			if d < loin or d > 130: continue
 			var a: float = o[3] + (PI if _rng.randf() < 0.6 else 0.0) + _rng.randf_range(-0.5, 0.5); g.pos = p + Vector2(sin(a), cos(a)) * 1.25; if _gens.any(func(x: Passant) -> bool: return x != g and x.pos.distance_to(g.pos) < 0.8): continue
 			g.cap = atan2((g.pos - p).x, (g.pos - p).y); g.ancre = true; g.troncon = 0; return
-	for _e in 50:
-		var k := _rng.randi() % quartier.troncons.size(); var t: Dictionary = quartier.troncons[k]; var i: int = _rng.randi() % (t.p.size() - 1); var d: float = t.p[i].distance_to(j); if d < loin or d > 140: continue
+	var pr := quartier.proches(j)
+	for _e in (40 if pr.size() else 0):
+		var k: int = pr[_rng.randi() % pr.size()]; var t: Dictionary = quartier.troncons[k]; var i: int = _rng.randi() % (t.p.size() - 1); var d: float = t.p[i].distance_to(j); if d < loin or d > 140: continue
 		g.troncon = k; g.seg = i; g.sens = 1 if _rng.randf() < 0.5 else -1; g.cote = 1.0 if _rng.randf() < 0.5 else -1.0; g.large = _rng.randf_range(1.0, 2.6); g.pos = _bord(g, i); return
 	g.troncon = -1
 

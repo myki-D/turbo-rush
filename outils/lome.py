@@ -330,9 +330,11 @@ def exporter(nom, m, dossier=KIT, fiche=True):
 if __name__ == "__main__":
     try: vie = open(os.path.join(ICI, "lome_vie.py"), encoding="utf-8").read(); exec(vie)
     except FileNotFoundError: pass
+    exec(open(os.path.join(ICI, "lome_lieux.py"), encoding="utf-8").read())
     bpy.ops.wm.read_factory_settings(use_empty=True); ch = os.path.join(G, "donnees", "lieux.json"); F = json.load(open(ch)) if os.path.exists(ch) else {}
     L = sys.argv[1:] or list(LIEUX); k = [x for x in L if "/" in x]; L = list(LIEUX)[int(k[0][0])::int(k[0][2])] if k else L # « 0/4 » : un quart des modèles
     for n in L:
         r = LIEUX[n]()
         F[n] = exporter(n, r)
-    import fcntl; v = open("/tmp/lieux.verrou", "w"); fcntl.flock(v, fcntl.LOCK_EX); T = json.load(open(ch)) if os.path.exists(ch) else {}; T.update({n: F[n] for n in L}); json.dump(T, open(ch, "w"), indent=0); v.close()
+        if hasattr(r, "ens"): F["ens:" + n] = [round(v, 2) for v in r.ens]
+    import fcntl; v = open("/tmp/lieux.verrou", "w"); fcntl.flock(v, fcntl.LOCK_EX); T = json.load(open(ch)) if os.path.exists(ch) else {}; T.update({k: v for k, v in F.items() if k.replace("ens:", "") in L}); json.dump(T, open(ch, "w"), indent=0); v.close()

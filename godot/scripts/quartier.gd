@@ -1,10 +1,8 @@
 class_name Quartier extends Node3D
 ## La ville : le sol et ses routes, les bâtiments, les plantes et le mobilier, regroupés par carrés pour rester fluide.
 ## Tout vient de donnees/lome.json et donnees/lome.bin, écrits par outils/ville_lome.py d'après le plan de Lomé.
-const CARRE := 300.0
-const TEINTES := ["#f3e3c3", "#e9c9a0", "#d6e0d4", "#f0cfbf", "#ece8dc", "#cfdce4", "#efe0ac", "#dda68a", "#f7f4ec", "#d8c3a5", "#e8d5c0", "#c9b795"]
 const CASE := 48.0
-const REPERES := ["tour_bceao", "tour_cedeao", "banque_lames", "aerogare", "lions", "colombe", "grue", "avion", "cathedrale", "independance", "marche", "echangeur"]
+const LOIN := 640.0
 var nom := "Lomé"
 var taille := Vector2i.ZERO
 var origine := Vector2.ZERO
@@ -20,19 +18,21 @@ var noeuds: Array = []
 var troncons: Array = []
 var objets: Array = []
 var feux: Array = [] # carrefour, puis direction de son premier axe
-var lieux := {}
-var lampes := PackedVector3Array()
+var lieux: Array = [] # nom, x, z, genre, importance
 var fiches := {}
 var rayon := 200.0
-var _cases := {} # modèle -> case -> données prêtes à envoyer
+var _cases := {} # modèle -> case -> première ligne et nombre de lignes dans _lignes
+var _lignes := PackedFloat32Array() # 20 nombres par exemplaire, prêts à envoyer
+var _solides := {} # case -> corps des obstacles, créés autour du joueur seulement
+var _proches := PackedInt32Array()
+var _proches_c := Vector2.INF
 var _paquets := {}
 var _noeuds_mm := {}
 var _centre := Vector2.INF
 var _file: Array = []
 var _choix: Array = []
 var _mat_loin: ShaderMaterial
-var _formes: Array[Shape3D] = []
-var _corps: Array[RID] = []
+var _formes := {}
 var _pas_zone := 2.5
 
 func _ready() -> void:
@@ -43,7 +43,7 @@ func _ready() -> void:
 		troncons.append({a = int(t.a), b = int(t.b), t = int(t.t), l = float(t.l), n = t.n, p = p, cadre = _cadre(p)})
 	for p: Array in d.circuit: circuit.append(Vector2(p[0], p[1]))
 	for i in circuit.size(): longueur += circuit[i].distance_to(circuit[(i + 1) % circuit.size()])
-	_sol(); _decor(d.batiments, d.plantes); _limites()
+	_sol(); _decor(d); _enseignes(d.enseignes); _limites()
 
 func _cadre(p: PackedVector2Array) -> Rect2:
 	var r := Rect2(p[0], Vector2.ZERO)
@@ -51,7 +51,7 @@ func _cadre(p: PackedVector2Array) -> Rect2:
 	return r.grow(26)
 
 func _exit_tree() -> void:
-	for c in _corps: PhysicsServer3D.free_rid(c)
+	for c: RID in _solides.values(): if c.is_valid(): PhysicsServer3D.free_rid(c)
 
 func _sol() -> void:
 	pixels = Image.create_from_data(taille.x, taille.y, false, Image.FORMAT_RGBAH, FileAccess.get_file_as_bytes("res://donnees/lome.bin").decompress(taille.x * taille.y * 8, FileAccess.COMPRESSION_DEFLATE))
@@ -63,47 +63,69 @@ func _sol() -> void:
 	var corps := StaticBody3D.new(); corps.name = "SolCorps"; corps.collision_layer = 1; var f := CollisionShape3D.new(); f.shape = WorldBoundaryShape3D.new(); corps.add_child(f); add_child(corps)
 
 ## Le décor est rangé par petites cases. Autour du joueur on affiche les vrais modèles, un seul paquet par modèle ; plus loin, des boîtes de quelques faces.
-func _decor(batiments: Array, plantes: Array) -> void:
-	var loin: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://donnees/loin.json")); var bo := PackedFloat32Array(); var fe := PackedFloat32Array(); var pa := PackedFloat32Array(); var compte := {}; var corps := {}; var formes := {}
-	for groupe: Array in [batiments, plantes]:
-		var plante := groupe == plantes
-		for b: Array in groupe:
-			var modele: String = b[0]; var p := Vector2(b[1], b[2]); var c := Vector2i(((p - origine) / CASE).floor()); var s: float = b[4] if b.size() > 4 else 1.0; var base := Basis(Vector3.UP, b[3]); var h := hash(b[1] * 7.0 + b[2]); var gr := (h / 97 % 100) / 100.0; var te := Color(TEINTES[h % TEINTES.size()]).srgb_to_linear()
-			if plante and (modele == "lampe" or modele == "lampe_double"): lampes.append(Vector3(b[1], 7.8, b[2]) + (Vector3(sin(b[3]), 0, cos(b[3])) * 1.9 if modele == "lampe" else Vector3.ZERO))
-			# collisions, par grands carrés
-			if not formes.has(modele): formes[modele] = _forme(modele)
-			if formes[modele]:
-				var kc := Vector2i(((p - origine) / CARRE).floor()); var centre := origine + (Vector2(kc) + Vector2(0.5, 0.5)) * CARRE; var cen := Vector3(centre.x, 0, centre.y)
-				if not corps.has(kc): var r := PhysicsServer3D.body_create(); PhysicsServer3D.body_set_mode(r, PhysicsServer3D.BODY_MODE_STATIC); PhysicsServer3D.body_set_collision_layer(r, 2); PhysicsServer3D.body_set_collision_mask(r, 0); PhysicsServer3D.body_set_state(r, PhysicsServer3D.BODY_STATE_TRANSFORM, Transform3D(Basis(), cen)); corps[kc] = r; _corps.append(r)
-				PhysicsServer3D.body_add_shape(corps[kc], formes[modele][0].get_rid(), Transform3D(base, Vector3(b[1], 0, b[2]) - cen) * Transform3D(Basis(), formes[modele][1]))
-			if modele in REPERES: # grands repères : toujours les vrais
-				var mi := MeshInstance3D.new(); var mm1 := Matieres.maille(modele); mi.mesh = mm1; mi.transform = Transform3D(base, Vector3(b[1], b[5] if b.size() > 5 else 0.0, b[2])); mi.visibility_range_end = 1500; add_child(mi); continue
-			var cu := Color(te.r, te.g, te.b, gr)
-			if modele == "feu_tricolore": cu = Color(b[5] if b.size() > 5 else 0.0, 0, 0, 0)
-			if not _cases.has(modele): _cases[modele] = {}
-			if not _cases[modele].has(c): _cases[modele][c] = PackedFloat32Array()
-			var d := base * s; _cases[modele][c].append_array(PackedFloat32Array([d.x.x, d.y.x, d.z.x, b[1], d.x.y, d.y.y, d.z.y, 0.0, d.x.z, d.y.z, d.z.z, b[2], 1, 1, 1, 1, cu.r, cu.g, cu.b, cu.a])); compte[modele] = compte.get(modele, 0) + 1
-			# la version lointaine
-			var l: Dictionary = loin.get(modele, {}); if l.is_empty() or l.boite == null and not plante: continue
-			var f := modele.get_slice("_", 0)
-			if f in ["cocotier", "palmier"] and modele != "palmier_nain": pa.append_array(_ligne_loin(base * s, Vector3(b[1], 0, b[2]), Color(0.16, 0.24, 0.05), c, 4.0 + gr * 0.9, 0))
-			elif f in ["manguier", "flamboyant"]: fe.append_array(_ligne_loin(base * s, Vector3(b[1], 0, b[2]), Color(0.55, 0.075, 0.015) if f == "flamboyant" else Color(0.055, 0.12, 0.022), c, 3.0 + gr * 0.9, 0))
-			elif not plante and l.boite != null:
-				var e: Array = l.boite; var mu := Color(l.mur[0], l.mur[1], l.mur[2]); if l.teinte: mu = te
-				if f == "cloture": mu = Color(0.42, 0.36, 0.29)
-				bo.append_array(_ligne_loin(base * Basis.from_scale(Vector3(e[2] - e[0], e[4], e[3] - e[1])), Vector3(b[1], 0, b[2]) + base * Vector3((e[0] + e[2]) / 2.0, 0, -(e[1] + e[3]) / 2.0), mu, c, (2.0 if f == "cloture" else 1.0 if l.pente else 0.0) + gr * 0.9, gr))
-	for r: RID in _corps: PhysicsServer3D.body_set_space(r, get_world_3d().space)
-	for modele: String in _cases:
-		# capacité : le plus grand nombre possible dans le rayon maximal reste borné par le total
-		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.use_custom_data = true; mm.mesh = Matieres.maille(modele); mm.visible_instance_count = 0; mm.custom_aabb = AABB(Vector3(origine.x, -5, origine.y), Vector3(etendue.x, 60, etendue.y)); _paquets[modele] = mm
-		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(mi); _noeuds_mm[modele] = mi
+func _decor(d: Dictionary) -> void:
+	_lignes = FileAccess.get_file_as_bytes("res://donnees/decor.bin").decompress(int(d.lignes) * 80, FileAccess.COMPRESSION_DEFLATE).to_float32_array()
+	for modele: String in d.decor:
+		var l: Array = d.decor[modele]; var o := int(l[0]); var cs := {}
+		for i in range(1, l.size(), 3): cs[Vector2i(int(l[i]), int(l[i + 1]))] = Vector2i(o, int(l[i + 2])); o += int(l[i + 2])
+		_cases[modele] = cs; var mm := _paquet(Matieres.maille(modele)); mm.visible_instance_count = 0; mm.custom_aabb = AABB(Vector3(origine.x, -5, origine.y), Vector3(etendue.x, 60, etendue.y)); _paquets[modele] = mm
+		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.visible = false; mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(mi); _noeuds_mm[modele] = mi
 		if modele == "herbe": mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for b: Array in d.reperes: # grands repères : toujours les vrais
+		var tr := Transform3D(Basis(Vector3.UP, b[3]), Vector3(b[1], 0, b[2])); var mi := MeshInstance3D.new(); mi.mesh = Matieres.maille(b[0]); mi.transform = tr; mi.visibility_range_end = 1700 if fiches[b[0]][4] > 25 else 900; add_child(mi); var f: Variant = _forme(b[0])
+		if f: var c := StaticBody3D.new(); c.collision_layer = 2; c.collision_mask = 0; c.transform = tr; var cs := CollisionShape3D.new(); cs.shape = f[0]; cs.position = f[1]; c.add_child(cs); add_child(c)
 	_mat_loin = ShaderMaterial.new(); _mat_loin.shader = load("res://shaders/loin.gdshader"); _mat_loin.set_shader_parameter("origine", origine); _mat_loin.set_shader_parameter("carre", CASE)
-	for q: Array in [[_maison_loin(), bo], [_arbre_loin(), fe], [_palmier_loin(), pa]]:
-		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.use_custom_data = true; mm.mesh = q[0]; mm.instance_count = q[1].size() / 20; if mm.instance_count: mm.buffer = q[1]
-		(q[0] as Mesh).surface_set_material(0, _mat_loin); var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mm.custom_aabb = AABB(Vector3(origine.x, -60, origine.y), Vector3(etendue.x, 120, etendue.y)); mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(mi)
+	var formes := [_maison_loin(), _arbre_loin(), _palmier_loin()]; for m: Mesh in formes: m.surface_set_material(0, _mat_loin)
+	for q: Array in d.loin: # genre, carré x, carré z, première ligne, nombre : les grands carrés derrière la caméra ou trop loin ne sont pas dessinés
+		var mm := _paquet(formes[int(q[0])]); mm.instance_count = int(q[4]); mm.buffer = _lignes.slice(int(q[3]) * 20, int(q[3] + q[4]) * 20); var o := Vector3(origine.x + q[1] * LOIN - 8, -60, origine.y + q[2] * LOIN - 8); mm.custom_aabb = AABB(o, Vector3(LOIN + 16, 90, LOIN + 16))
+		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; mi.visibility_range_end = 1750.0 if q[0] == 0 else 1250.0; add_child(mi)
 
-func _ligne_loin(d: Basis, o: Vector3, c: Color, k: Vector2i, genre: float, toit: float) -> PackedFloat32Array: return PackedFloat32Array([d.x.x, d.y.x, d.z.x, o.x, d.x.y, d.y.y, d.z.y, o.y, d.x.z, d.y.z, d.z.z, o.z, c.r, c.g, c.b, 1, k.x, k.y, genre, toit])
+func _paquet(m: Mesh) -> MultiMesh: var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.use_custom_data = true; mm.mesh = m; return mm
+
+## Les noms des lieux sur les façades et les passerelles : une seule texture, un seul dessin.
+func _enseignes(d: Dictionary) -> void:
+	var l: Array = d.liste; var mm := _paquet(QuadMesh.new()); mm.instance_count = l.size(); var m := ShaderMaterial.new(); m.shader = load("res://shaders/enseigne.gdshader"); var t: Texture2D = load("res://textures/enseignes.png"); m.set_shader_parameter("noms", t); m.set_shader_parameter("cellule", Vector2(float(d.l) / t.get_width(), 1.0 / d.rangs)); (mm.mesh as QuadMesh).material = m; Matieres.m["enseigne"] = m
+	for i in l.size():
+		var q: Array = l[i]; mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, q[3]) * Basis.from_scale(Vector3(q[4], q[5], 1)), Vector3(q[0], q[1], q[2]))); mm.set_instance_color(i, Color(q[8], q[9], q[10], 1)); mm.set_instance_custom_data(i, Color(q[6], q[7], q[11] * 0.999 + floorf(q[12] * 63.0), q[13]))
+	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(mi)
+
+## Obstacles des cases voisines : créés à l'approche, un par image, et retirés loin derrière.
+func _obstacles(p: Vector2, tout := false) -> void:
+	var k := Vector2i(((p - origine) / CASE).floor()); var fait := 0
+	for r in 3:
+		for x in range(k.x - r, k.x + r + 1):
+			for y in range(k.y - r, k.y + r + 1):
+				var c := Vector2i(x, y); if _solides.has(c): continue
+				var cen := Vector3(origine.x + (x + 0.5) * CASE, 0, origine.y + (y + 0.5) * CASE); var b := RID()
+				for modele: String in _cases:
+					if not _cases[modele].has(c): continue
+					if not _formes.has(modele): _formes[modele] = _forme(modele)
+					var f: Variant = _formes[modele]; if not f: continue
+					if not b.is_valid(): b = PhysicsServer3D.body_create(); PhysicsServer3D.body_set_mode(b, PhysicsServer3D.BODY_MODE_STATIC); PhysicsServer3D.body_set_collision_layer(b, 2); PhysicsServer3D.body_set_collision_mask(b, 0); PhysicsServer3D.body_set_state(b, PhysicsServer3D.BODY_STATE_TRANSFORM, Transform3D(Basis(), cen))
+					var q: Vector2i = _cases[modele][c]
+					for i in range(q.x * 20, (q.x + q.y) * 20, 20): PhysicsServer3D.body_add_shape(b, f[0].get_rid(), Transform3D(Basis(Vector3.UP, atan2(_lignes[i + 2], _lignes[i])), Vector3(_lignes[i + 3], 0, _lignes[i + 11]) - cen) * Transform3D(Basis(), f[1]))
+				if b.is_valid(): PhysicsServer3D.body_set_space(b, get_world_3d().space)
+				_solides[c] = b; fait += 1; if not tout: return
+	if fait == 0 and _solides.size() > 90:
+		for c: Vector2i in _solides.keys(): if maxi(absi(c.x - k.x), absi(c.y - k.y)) > 4: if _solides[c].is_valid(): PhysicsServer3D.free_rid(_solides[c]); _solides.erase(c); return
+		for c: Vector2i in _solides.keys(): if maxi(absi(c.x - k.x), absi(c.y - k.y)) > 4: _solides.erase(c)
+
+## Les rues à moins de 260 m, pour faire naître la circulation et les passants.
+func proches(p: Vector2) -> PackedInt32Array:
+	if p.distance_to(_proches_c) > 50.0:
+		_proches_c = p; _proches.clear(); for i in troncons.size(): if (troncons[i].cadre as Rect2).grow(230).has_point(p): _proches.append(i)
+	return _proches
+
+## Lampadaires autour d'un point (haut du mât, sous la lampe).
+func lampes(p: Vector3) -> PackedVector3Array:
+	var k := Vector2i(((Vector2(p.x, p.z) - origine) / CASE).floor()); var out := PackedVector3Array()
+	for modele: String in ["lampe", "lampe_double"]:
+		for x in range(k.x - 1, k.x + 2):
+			for y in range(k.y - 1, k.y + 2):
+				if not _cases.has(modele) or not _cases[modele].has(Vector2i(x, y)): continue
+				var q: Vector2i = _cases[modele][Vector2i(x, y)]
+				for i in range(q.x * 20, (q.x + q.y) * 20, 20): out.append(Vector3(_lignes[i + 3], 7.8, _lignes[i + 11]) + (Vector3(_lignes[i + 2], 0, _lignes[i]) * 1.9 if modele == "lampe" else Vector3.ZERO))
+	return out
 
 func _maille(p: PackedVector3Array, n: PackedVector3Array) -> ArrayMesh: var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = p; a[Mesh.ARRAY_NORMAL] = n; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); return m
 func _maison_loin() -> ArrayMesh: # murs jusqu'aux trois quarts, puis un toit en pente (redressé par le calcul quand il est plat)
@@ -129,7 +151,7 @@ func _palmier_loin() -> ArrayMesh:
 
 ## Recompose les paquets proches quand le joueur a bougé, quelques modèles par image pour ne jamais faire d'à-coup.
 func suivre(p: Vector3, tout := false) -> void:
-	var c := Vector2(p.x, p.z)
+	var c := Vector2(p.x, p.z); _obstacles(c, tout)
 	if _file.is_empty():
 		if not tout and c.distance_to(_centre) < 15.0: return
 		_centre = c; _file = _paquets.keys(); _choix.clear(); var r := int(ceil(rayon / CASE)) + 1; var k := Vector2i(((c - origine) / CASE).floor())
@@ -138,7 +160,7 @@ func suivre(p: Vector3, tout := false) -> void:
 	for i in (_file.size() if tout else 5):
 		if _file.is_empty(): break
 		var modele: String = _file.pop_back(); var cs: Dictionary = _cases[modele]; var b := PackedFloat32Array(); var lim := minf(rayon, 95.0) if modele == "herbe" else rayon
-		for q: Array in _choix: if q[1] < lim and cs.has(q[0]): b.append_array(cs[q[0]])
+		for q: Array in _choix: if q[1] < lim and cs.has(q[0]): var z: Vector2i = cs[q[0]]; b.append_array(_lignes.slice(z.x * 20, (z.x + z.y) * 20))
 		var n := b.size() / 20; var mm: MultiMesh = _paquets[modele]
 		if n > mm.instance_count or mm.instance_count > n * 3 + 24: mm.instance_count = n + n / 3 + 4
 		_noeuds_mm[modele].visible = n > 0; if n: b.resize(mm.instance_count * 20); mm.buffer = b
@@ -148,14 +170,21 @@ func suivre(p: Vector3, tout := false) -> void:
 func _forme(modele: String) -> Variant:
 	var e: Array = fiches[modele]; var f := modele.get_slice("_", 0); var r := 0.0
 	match f:
-		"herbe", "haie": return null
+		"herbe", "haie", "pirogue": return null
+		"passerelle": r = 0.6
 		"lampe", "feu", "poteau": r = 0.14
 		"manguier", "flamboyant", "cocotier", "palmier": r = 0.26
 		"lions", "colombe": r = 7.0
-	if r > 0: var c := CylinderShape3D.new(); c.radius = r; c.height = 6.0; _formes.append(c); return [c, Vector3(0, 3, 0)]
+	if r > 0: var c := CylinderShape3D.new(); c.radius = r; c.height = 6.0; return [c, Vector3(0, 3, 0)]
 	var b := BoxShape3D.new(); b.size = Vector3(e[2] - e[0], e[4], e[3] - e[1]); var o := Vector3((e[0] + e[2]) / 2.0, e[4] / 2.0, -(e[1] + e[3]) / 2.0)
 	if f == "avion": b.size = Vector3(4, 8, 36); o = Vector3(0, 4, 0)
-	_formes.append(b); return [b, o]
+	match f: # cours et parvis où l'on peut rouler
+		"station": b.size = Vector3(16, 4, 6); o = Vector3(0, 2, -8)
+		"bar": b.size = Vector3(11, 4, 4.4); o = Vector3(0, 2, -4)
+		"stade": b.size = Vector3(100, 20, 82); o = Vector3(0, 10, 0)
+		"independance": b.size = Vector3(13, 14, 3); o = Vector3(0, 7, 0)
+		"concession", "supermarche", "hotel", "banque": b.size.z = e[3] + 5.5; o.z = -(e[3] - 5.5) / 2.0
+	return [b, o]
 
 func _limites() -> void:
 	var a := origine + Vector2(6, 6); var b := origine + etendue - Vector2(6, 6); var corps := StaticBody3D.new(); corps.name = "Limites"; corps.collision_layer = 2; add_child(corps)
@@ -181,6 +210,32 @@ func sens(p: Vector3, cap: Vector3) -> Vector2:
 	var g := Vector2(lire(p + Vector3(2.5, 0, 0)).z - lire(p - Vector3(2.5, 0, 0)).z, lire(p + Vector3(0, 0, 2.5)).z - lire(p - Vector3(0, 0, 2.5)).z)
 	if g.length() < 3.0 or g.length() > 7.5: return Vector2.ZERO
 	var d := Vector2(-g.y, g.x).normalized(); return d if d.dot(Vector2(cap.x, cap.z)) > 0 else -d
+
+## Chemin par les rues d'un point à un autre.
+var _graphe: AStar2D
+func itineraire(a: Vector2, b: Vector2) -> PackedVector2Array:
+	if _graphe == null:
+		_graphe = AStar2D.new(); for i in noeuds.size(): _graphe.add_point(i, Vector2(noeuds[i][0], noeuds[i][1]))
+		for t: Dictionary in troncons: _graphe.connect_points(t.a, t.b)
+	var ka := _accroche(a); var kb := _accroche(b); var ta: Dictionary = troncons[ka.x]; var tb: Dictionary = troncons[kb.x]
+	if ka.x == kb.x: var q: PackedVector2Array = ta.p.slice(mini(ka.y, kb.y), maxi(ka.y, kb.y) + 1); if ka.y > kb.y: q.reverse(); return q
+	var mieux := INF; var out := PackedVector2Array()
+	for u: int in [ta.a, ta.b]:
+		for w: int in [tb.a, tb.b]:
+			var ids := _graphe.get_id_path(u, w); if ids.is_empty(): continue
+			var l: PackedVector2Array = ta.p.slice(0, ka.y + 1) if u == ta.a else ta.p.slice(ka.y); if u == ta.a: l.reverse()
+			for i in ids.size() - 1: l.append_array(_troncon(ids[i], ids[i + 1]))
+			var f: PackedVector2Array = tb.p.slice(0, kb.y + 1) if w == tb.a else tb.p.slice(kb.y); if w == tb.b: f.reverse()
+			l.append_array(f); var d := 0.0; for i in l.size() - 1: d += l[i].distance_to(l[i + 1])
+			if d < mieux: mieux = d; out = l
+	return out
+func _troncon(a: int, b: int) -> PackedVector2Array: # le plus court entre deux carrefours voisins
+	var m := PackedVector2Array(); for t: Dictionary in troncons: if (t.a == a and t.b == b or t.a == b and t.b == a) and (m.is_empty() or t.p.size() < m.size()): m = t.p.duplicate(); if t.a == b: m.reverse()
+	return m
+func _accroche(q: Vector2) -> Vector2i: # tronçon et point les plus proches
+	var m := INF; var r := Vector2i.ZERO
+	for k in troncons.size(): for i in troncons[k].p.size(): var d := q.distance_squared_to(troncons[k].p[i]); if d < m: m = d; r = Vector2i(k, i)
+	return r
 
 ## Point de route le plus proche, dans la bonne voie, avec sa direction.
 func retour(p: Vector3, cap: Vector3) -> Transform3D:

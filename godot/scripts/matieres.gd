@@ -17,7 +17,7 @@ static func shader(nom: String) -> ShaderMaterial:
 static func richesse(oui: bool) -> void: shader("sol").shader = load("res://shaders/sol.gdshader" if oui else "res://shaders/sol_leger.gdshader")
 
 static func nuit(v: float) -> void:
-	shader("bati").set_shader_parameter("nuit", v)
+	shader("bati").set_shader_parameter("nuit", v); if m.has("enseigne"): m["enseigne"].set_shader_parameter("nuit", v)
 
 static func couleur(c: Color, rugosite := 0.7, metal := 0.0) -> StandardMaterial3D:
 	var s := StandardMaterial3D.new()
