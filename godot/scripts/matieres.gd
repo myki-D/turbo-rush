@@ -1,7 +1,7 @@
 class_name Matieres
 ## Matières partagées par toute la ville.
 static var m := {}
-const TEXTURES := {"bati": ["murs", "affiches"], "sol": ["terre", "relief", "bitume", "ombre"], "gens": [], "feuillage": [], "brins": ["ombre"], "rochers": ["ombre", "terre"]}
+const TEXTURES := {"bati": ["murs", "affiches"], "sol": ["terre", "relief", "bitume", "ombre"], "gens": [], "feuillage": [], "brins": ["ombre"], "rochers": ["ombre", "terre"], "habitacle": [], "vitre": []}
 
 static func shader(nom: String) -> ShaderMaterial:
 	if not m.has(nom):
@@ -18,6 +18,7 @@ static func shader(nom: String) -> ShaderMaterial:
 static func richesse(oui: bool) -> void: shader("sol").shader = load("res://shaders/sol.gdshader" if oui else "res://shaders/sol_leger.gdshader")
 
 static func nuit(v: float) -> void:
+	for x in ["habitacle", "vitre"]: shader(x).set_shader_parameter("nuit", v)
 	shader("bati").set_shader_parameter("nuit", v); if m.has("enseigne"): m["enseigne"].set_shader_parameter("nuit", v)
 
 static func couleur(c: Color, rugosite := 0.7, metal := 0.0) -> StandardMaterial3D:

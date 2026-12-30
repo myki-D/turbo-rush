@@ -109,11 +109,30 @@ func _go() -> void:
 			var q: Quartier = jeu.quartier; jeu.aller(Vector2(-576, -985)); await attendre(40); jeu.set_process(false); jeu.camera.set_process(false); RenderingServer.render_loop_enabled = true; var vp := get_viewport()
 			var pr: Array = q._noeuds_mm.values().filter(func(n: Node3D) -> bool: return n.visible); var lo: Array = q.get_children().filter(func(n: Node) -> bool: return n is MultiMeshInstance3D and n.visibility_range_end > 0 and n.visible)
 			var l := {"tout": func(_o: bool) -> void: pass, "modèles proches %d" % pr.size(): func(o: bool) -> void: for n: Node3D in pr: n.visible = not o, "lointain %d" % lo.size(): func(o: bool) -> void: for n: Node3D in lo: n.visible = not o, "vie": func(o: bool) -> void: jeu.vie.visible = not o, "voiture": func(o: bool) -> void: v.visible = not o, "effets": func(o: bool) -> void: jeu.effets.visible = not o, "affichage": func(o: bool) -> void: jeu.hud.visible = not o, "ombres": func(o: bool) -> void: jeu.soleil.shadow_enabled = not o}
-			var base := 0
+			var base := 0; var base_t := 0
 			for k: String in l:
 				l[k].call(true); for i in 3: await get_tree().process_frame
-				var n := RenderingServer.get_rendering_info(2); if k == "tout": base = n
-				print("appels %s : %d" % [k, n if k == "tout" else base - n]); l[k].call(false); for i in 2: await get_tree().process_frame
+				var n := RenderingServer.get_rendering_info(2); var tr := RenderingServer.get_rendering_info(1) / 1000; if k == "tout": base = n; base_t = tr
+				print("appels %s : %d, %d k triangles" % [k, n if k == "tout" else base - n, tr if k == "tout" else base_t - tr]); l[k].call(false); for i in 2: await get_tree().process_frame
+		"fabriques": # shaders fabriqués en jouant (lancer avec MESA_SHADER_DUMP_PATH) : tout doit déjà être prêt au départ
+			var dos := OS.get_environment("MESA_SHADER_DUMP_PATH"); RenderingServer.render_loop_enabled = true; jeu.qualite = 0; jeu._fige = true
+			var compte := func() -> int: return DirAccess.get_files_at(dos).size()
+			var dessine := func(n: int) -> void: for i in n: await get_tree().process_frame
+			await dessine.call(30); var n0: int = compte.call(); print("fabriques départ : %d" % n0); var l := {}
+			for k in [2, 1, 0, 1, 2, 3, 4, 5]: l["niveau %d (%d)" % [k, l.size()]] = func() -> void: jeu._niveau(k)
+			l["dérapage"] = func() -> void: v.velocity = -v.global_basis.z * 20 + v.global_basis.x * 9; v.frein_main = true
+			l["turbo"] = func() -> void: v.frein_main = false; v.gaz = 1.0; v.nitro = 1.0; v.nitro_on = true
+			l["roues vite"] = func() -> void: v.velocity = -v.global_basis.z * 45
+			l["choc"] = func() -> void: jeu.effets.exploser(v.global_position + Vector3(0, 0, 0), 1.0, Color("#b0764a"))
+			l["phares"] = func() -> void: jeu.heure = "Nuit"; jeu.eclairer()
+			l["pluie"] = func() -> void: jeu.meteo.mode = "Pluie"; jeu.meteo.pluie = 1.0; jeu.meteo.ciel = 1.0; jeu.meteo.mouille = 1.0; jeu.meteo._pousser(); jeu.eclairer()
+			l["trajet"] = func() -> void: jeu.heure = "Jour"; jeu.eclairer(); jeu.aller(Vector2(-300, 60))
+			l["volant"] = func() -> void: jeu.camera.mode = 3
+			l["hypercar"] = func() -> void: jeu.camera.mode = 0; jeu.choisir("keran")
+			l["bus"] = func() -> void: jeu.choisir("bus")
+			l["moto"] = func() -> void: jeu.choisir("moto")
+			l["à pied"] = func() -> void: v.velocity = Vector3.ZERO; v.gaz = 0; v.nitro_on = false; jeu.descendre()
+			for k: String in l: l[k].call(); await dessine.call(8); var n1: int = compte.call(); print("fabriques %s : +%d" % [k, n1 - n0]); n0 = n1
 		"depart1": # coût d'une image au niveau de départ, à trois endroits, scène figée
 			jeu.qualite = 0; jeu._fige = true; jeu._niveau(int(a[5])); 
 			for lieu in [Vector2(-576, -985), Vector2(-300, 60)]:

@@ -75,6 +75,13 @@ def sport():
     g = np.random.default_rng(21)
     for k, (a, b) in SPORT.items(): moteur(f"moteur_{k}_bas", **a); moteur(f"moteur_{k}_haut", **b); klaxon(k, *KLAXONS[k])
     electrique("moteur_electrique_bas", 96, 610, .10); electrique("moteur_electrique_haut", 212, 1370, .22); klaxon("electrique", *KLAXONS["electrique"])
+def petarade(): # quatre claquements d'échappement, serrés puis espacés
+    global g
+    g = np.random.default_rng(33); n = int(SR * .62); t = np.arange(n) / SR; y = np.zeros(n)
+    for d, a in ((.0, .8), (.075, 1.), (.17, .62), (.31, .42)):
+        u = t - d; m = u >= 0; y[m] += a * (np.exp(-u[m] * 42) * np.sin(2 * np.pi * (150 * u[m] + 1.6 * (1 - np.exp(-u[m] * 60)))) + 1.6 * np.exp(-u[m] * 75) * bande(souffle(n), 260, 2400)[m])
+    ecrire("petarade", bande(np.tanh(y * 1.5), 60, 5200), .8)
+if __name__ == "__main__" and "petarade" in os.sys.argv: petarade(); raise SystemExit
 if __name__ == "__main__" and "sport" in os.sys.argv: sport(); raise SystemExit
 if __name__ == "__main__":
     for k, (a, b) in FAMILLES.items(): moteur(f"moteur_{k}_bas", **a); moteur(f"moteur_{k}_haut", **b); klaxon(k, *KLAXONS[k])

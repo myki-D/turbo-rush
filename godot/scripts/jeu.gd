@@ -84,8 +84,25 @@ func _ready() -> void:
 	for n: Node3D in [meteo, ambiance, missions, effets]: n.jeu = self; add_child(n)
 	if web: puce = str(JavaScriptBridge.eval("(()=>{try{const g=document.createElement('canvas').getContext('webgl2'),e=g.getExtension('WEBGL_debug_renderer_info'),n=e?String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)):'';g.getExtension('WEBGL_lose_context')?.loseContext();const m=n.match(/ANGLE \\([^,]*, *(.*?)(?: Direct3D| \\(0x|, |$)/);return (m?m[1]:n).slice(0,48)}catch(e){return ''}})()", true))
 	hud = Hud.new(); hud.jeu = self; var c := CanvasLayer.new(); c.add_child(hud); add_child(c); vie.parole.connect(hud.dire)
-	appliquer(); quartier.suivre(voiture.global_position, true)
+	if web and not f.has_section_key("image", "niveau10") and not doigts() and RegEx.create_from_string("(?i)intel|iris|uhd|vega|radeon\\(tm\\) graphics|radeon graphics").search(puce): niveau = 1 # puce intégrée : on part léger, et on monte si ça tient
+	appliquer(); quartier.suivre(voiture.global_position, true); _echauffer()
 	if "essai" in OS.get_cmdline_user_args() and ResourceLoader.exists("res://essais/essai.gd"): var e: Node = load("res://essais/essai.gd").new(); e.jeu = self; add_child(e)
+
+## Avant « Jouer », tout ce qui peut apparaître en route (fumée, pluie, nuit, sol fin ou allégé…) est dessiné une fois : les programmes graphiques sont prêts, sans gel en conduisant.
+var pret := false
+func _echauffer() -> void:
+	var im := func(n: int) -> void: for i in n: await get_tree().process_frame
+	var vp := get_viewport(); var ech := vp.scaling_3d_scale; await im.call(1); vp.scaling_3d_scale = 0.25 # très petite image : seule la fabrication des programmes compte
+	await im.call(1); var lueur := env.glow_enabled; var riche: bool = NIVEAUX[niveau].riche
+	voiture.echauffer(true); meteo.echauffer(true); missions.echauffer(true); env.glow_enabled = true; await im.call(2)
+	voiture.echauffer(false); meteo.echauffer(false); missions.echauffer(false); Matieres.richesse(not riche); await im.call(2)
+	Matieres.richesse(riche); env.glow_enabled = lueur; var vu: Array = _lampes.map(func(l: OmniLight3D) -> bool: return l.visible)
+	for c: Array in [[true, true], [true, false], [false, true], [false, false]]: # lampadaires et phares, ensemble puis séparément
+		for l in _lampes: l.omni_range = 900.0; l.light_energy = 0.001; l.visible = c[0]; l.position = foyer()
+		voiture.phares(c[1], true); voiture.echauffer(true); meteo.echauffer(true); await im.call(2)
+	for l in _lampes: l.omni_range = 19.0; l.light_energy = 16.0; l.visible = vu[0]
+	voiture.echauffer(false); meteo.echauffer(false); voiture.phares(nuit > 0.2 or meteo.ciel > 0.6); vp.scaling_3d_scale = ech; await im.call(2); pret = true; _temps.clear(); _pause = 2.0
+	if web: JavaScriptBridge.eval("window.pret&&window.pret()")
 
 func appliquer() -> void:
 	if qualite: niveau = [0, 1, 4, 6][qualite]
@@ -137,11 +154,12 @@ func eclairer() -> void:
 
 ## Tout ce qui pèse sur la fluidité, d'un seul coup.
 func reglage() -> void:
-	var n: Dictionary = NIVEAUX[niveau]; var plein := RenderingServer.get_current_rendering_method() == "forward_plus"; var v := get_viewport()
+	var n: Dictionary = NIVEAUX[niveau].duplicate(); var simple := RenderingServer.get_current_rendering_method() == "gl_compatibility"; if simple: n.coupes = 1; n.ombre = minf(n.ombre, 130.0) # mêmes ombres à tous les niveaux : changer de qualité ne refabrique aucun programme graphique
+	var plein := RenderingServer.get_current_rendering_method() == "forward_plus"; var v := get_viewport()
 	v.scaling_3d_scale = _echelle(); v.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][n.msaa]
 	soleil.shadow_enabled = true; soleil.directional_shadow_mode = {1: DirectionalLight3D.SHADOW_ORTHOGONAL, 2: DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, 4: DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS}[n.coupes]
 	soleil.directional_shadow_max_distance = n.ombre; soleil.directional_shadow_split_1 = 0.22 if n.coupes == 2 else 0.07; soleil.directional_shadow_split_2 = 0.2; soleil.directional_shadow_split_3 = 0.48; soleil.directional_shadow_blend_splits = n.coupes > 1; soleil.directional_shadow_fade_start = 0.75; soleil.shadow_bias = 0.04; soleil.shadow_normal_bias = 1.4
-	RenderingServer.directional_shadow_atlas_set_size(n.atlas, true); RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW if niveau < 4 else RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)
+	RenderingServer.directional_shadow_atlas_set_size(n.atlas, true); RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW if niveau < 4 or simple else RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)
 	env.glow_enabled = n.lueur; quartier.herbes.visible = niveau > 0; quartier.herbes.multimesh.visible_instance_count = [0, 900, 1600, 2600, 3800, 5000, 5000][niveau]; quartier.portee_ombre = n.ombre; quartier.portee(n.r); vie.nombre(n.autos, n.gens); effets.niveau(niveau)
 	Matieres.richesse(n.riche); quartier.ombres(niveau > 2); if web: JavaScriptBridge.eval("window.lignes=%d" % (DEFINITIONS[definition] if definition else [900, 900, 1080, 1080, 1440, 2160, 4320][niveau])); Matieres.shader("sol").set_shader_parameter("pas", 0 if web or doigts() or niveau < 4 else 16 if niveau < 6 else 32)
 
@@ -163,15 +181,15 @@ func _surveiller() -> void:
 	var t := Time.get_ticks_usec(); var ms := (t - _dernier) / 1000.0; _dernier = t
 	if qualite or _fige or ms > 400: _temps.clear(); return
 	if _pause > 0: _pause -= ms / 1000.0; return
-	_temps.append(ms); if _temps.size() < 40: return
+	_temps.append(ms); if _temps.size() < 40 and not (_temps.size() == 12 and Array(_temps).min() > 27.0): return # nettement trop lent : on réagit en 12 images
 	var l := _temps.duplicate(); l.sort(); var med: float = l[l.size() / 2]; var haut: float = l[int(l.size() * 0.85)]; _temps.clear()
 	if med > 18.6 or haut > 30.0:
-		_lent += 1; if _lent < (2 if med < 26 else 1): return # un à-coup isolé ne compte pas
+		_lent += 1; if _lent < (2 if med < 23 else 1): return # un à-coup isolé ne compte pas
 		_lent = 0
 		if _debut == 0.0: _debut = med
 		_stable = 0.0
 		_attente = minf(_attente * 2.0, 1200.0) # chaque essai raté espace les suivants : pas d'à-coups répétés
-		if niveau > 0: _plafond = niveau - 1; _niveau(niveau - (2 if med > 30 and niveau > 1 else 1))
+		if niveau > 0: _plafond = niveau - 1; _niveau(maxi(0, niveau - (3 if med > 45 else 2 if med > 27 else 1)))
 		elif definition: definition = 0; hud.annoncer("Image en Auto pour rester fluide"); _niveau(1)
 		elif med > _debut * 0.9 and _debut > 0: _fige = true; _niveau(1) # l'écran ou la machine bloque ailleurs : inutile d'enlaidir
 		else: _fige = true

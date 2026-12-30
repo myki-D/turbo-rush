@@ -201,7 +201,7 @@ func _notification(n: int) -> void:
 	if n == NOTIFICATION_WM_GO_BACK_REQUEST and _menu: basculer_menu()
 
 func _boutons() -> Dictionary: # nom -> [centre, rayon]
-	var s := size; var m := 26 * _k; var r := (74 if jeu.grands else 62) * _k; var d := {}
+	var s := size; var m := 26 * _k; var r := (80 if jeu.grands else 68) * _k; var d := {}
 	d.auto = [Vector2(20 * _k + _large + 30 * _k, 37 * _k), 19 * _k]
 	d.mission = [Vector2(20 * _k + _large + 76 * _k, 37 * _k), 19 * _k]
 	d.pause = [Vector2(maxf(s.x / 2, d.mission[0].x + 54 * _k), 30 * _k), 22 * _k]; d.carte = [Vector2(s.x - 96 * _k, 94 * _k), 76 * _k]
@@ -248,6 +248,7 @@ func _input(e: InputEvent) -> void:
 		if d[0] == "regard": jeu.camera.tourner((p1 - d[2]) / size.y * 3.4)
 		if d[0] in GLISSE: var ro := _touche_sous(p1); if ro in GLISSE: d[0] = ro # le pouce glisse d'une pédale à l'autre sans se lever
 		d[2] = p1
+		if d[0] == "volant": d[1].x = clampf(d[1].x, p1.x - 96 * _k, p1.x + 96 * _k) # la base suit le pouce : on contre-braque aussitôt, sans tout refaire en arrière
 	elif e is InputEventMouseMotion and e.device != InputEvent.DEVICE_ID_EMULATION:
 		if _tourne or _libre: # le curseur seul ne fait rien : clic droit maintenu, ou double clic
 			_bouge += e.relative.length(); if e.relative.length() < size.x * 0.25: jeu.camera.tourner(e.relative / size.x * TAU * 1.15)
@@ -270,7 +271,7 @@ func _input(e: InputEvent) -> void:
 
 const GLISSE := ["gaz", "frein", "nitro", "main", "gauche", "droite"]
 func _touche_sous(p: Vector2) -> String: # la touche la plus proche du doigt, avec un peu de marge
-	var n := ""; var m := 1.25; var bs := _boutons()
+	var n := ""; var m := 1.35; var bs := _boutons()
 	for k: String in bs: var e: float = p.distance_to(bs[k][0]) / bs[k][1]; if e < m: m = e; n = k
 	return n
 func _sur_panneau(p: Vector2) -> bool: return _choix.visible and _choix.get_global_rect().has_point(p) or _bureau.visible and _bureau.get_global_rect().has_point(p)
@@ -279,7 +280,7 @@ func commandes() -> Dictionary:
 	var c := {volant = 0.0, gaz = 0.0, frein = false, main = false, nitro = false, klaxon = false, manche = Vector2.ZERO, courir = false}
 	for d: Array in _doigts.values():
 		match d[0]:
-			"volant": var x: float = (d[2].x - d[1].x) / (90 * _k); c.volant = signf(x) * pow(minf(absf(x), 1), 1.3 if jeu.conduite == "Sport" else 1.7)
+			"volant": var x: float = (d[2].x - d[1].x) / (90 * _k); c.volant = signf(x) * pow(minf(maxf(0.0, absf(x) - 0.05) / 0.95, 1), 1.25 if jeu.conduite == "Sport" else 1.5)
 			"manche": c.manche = ((d[2] - d[1]) / (66 * _k)).limit_length(1.0)
 			"courir": c.courir = true
 			"gaz": c.gaz = 1.0

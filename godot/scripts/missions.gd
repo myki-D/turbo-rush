@@ -24,6 +24,9 @@ func _ready() -> void:
 	for n: GeometryInstance3D in [_balise, _corps, _colis]: n.visible = false; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if n == _balise else GeometryInstance3D.SHADOW_CASTING_SETTING_ON; add_child(n)
 	jeu.voiture.choc.connect(func(f: float) -> void: if etape == 2 and f > 5: confort = maxf(0.0, confort - f * 0.012))
 
+func echauffer(oui: bool) -> void:
+	for n: Node3D in [_balise, _colis]: n.visible = oui; n.global_position = jeu.camera.global_position - jeu.camera.global_basis.z * 30.0 if oui else Vector3(0, -50, 0)
+
 static func prix(n: int) -> String: # 12 450 F
 	var s := str(n); var i := s.length() - 3
 	while i > 0: s = s.insert(i, " "); i -= 3

@@ -187,11 +187,21 @@ class Plante:
         if s.m.V: t = s.m.objet(nom + "_t"); bpy.ops.object.select_all(action="DESELECT"); t.select_set(True); o.select_set(True); bpy.context.view_layer.objects.active = o; bpy.ops.object.join()
         return o
 def arbre(seed, h, rx, rz, n, uv, tronc=.28, parasol=False):
-    R = random.Random(seed); p = Plante(); c = Vector((0, 0, h)); b = h - rz * (.75 if not parasol else .3); p.m.tube([(0, 0, 0), (.06, .03, b * .45), (R.uniform(-.2, .2), R.uniform(-.2, .2), b), (0, 0, h)], [tronc * 1.25, tronc * .85, tronc * .7, tronc * .3], "#6a5644", "ecorce", 9)
-    for i in range(7): a = i * .9 + R.uniform(-.3, .3); e = R.uniform(-.1, .55); p.m.tube([(0, 0, b * R.uniform(.75, 1)), (cos(a) * rx * .35, sin(a) * rx * .35, h - rz * .25 + e), (cos(a) * rx * .75, sin(a) * rx * .75, h + rz * e * .6)], [tronc * .45, tronc * .28, .04], "#6a5644", "ecorce", 6)
-    for i in range(n):
-        q = (i + .5) / n; z = 1 - 1.75 * q if not parasol else 1 - 1.15 * q; r = math.sqrt(max(0, 1 - z * z)) if z > -.7 else .7; a = i * 2.399963; k = R.uniform(.80, 1.03); bo = 1 + .16 * sin(a * 3 + seed) * sin(z * 4); o = c + Vector((cos(a) * r * rx * k * bo, sin(a) * r * rx * k * bo, z * rz * k)); p.touffe(o, R.uniform(.85, 1.25) * (rx / 3.2) ** .5, uv, c - Vector((0, 0, rz * .5)), R, R.uniform(.78, 1.05) * (.72 + .28 * (z + 1) / 2))
-    for i in range(n // 4): a = R.uniform(0, 6.28); r = R.uniform(0, .6); o = c + Vector((cos(a) * r * rx, sin(a) * r * rx, R.uniform(-.5, .6) * rz)); p.touffe(o, 1.25, uv, c - Vector((0, 0, rz)), R, .5)
+    """Houppier irrégulier : une branche maîtresse par masse de feuilles, des creux entre les masses, le dessous dans l'ombre."""
+    R = random.Random(seed); p = Plante(); b = h - rz * (.95 if not parasol else .35); pied = Vector((R.uniform(-.12, .12), R.uniform(-.12, .12), b))
+    p.m.tube([(0, 0, -.1), (.02, .01, .25), (pied.x * .6, pied.y * .6, b * .5), tuple(pied)], [tronc * 1.7, tronc * 1.05, tronc * .85, tronc * .78], "#6a5644", "ecorce", 9)
+    nl = 7 if not parasol else 8; L = [(Vector((R.uniform(-.25, .25) * rx, R.uniform(-.25, .25) * rx, h + rz * (.42 if not parasol else .30))), rx * .50, rz * (.62 if not parasol else .5))] # (centre, rayon, hauteur) de chaque masse
+    for i in range(nl):
+        a = i * 6.283 / nl + R.uniform(-.38, .38); d = rx * R.uniform(.46, .74); r = rx * R.uniform(.33, .50); z = h + rz * (R.uniform(-.42, .30) if not parasol else R.uniform(-.10, .28)); L.append((Vector((cos(a) * d, sin(a) * d, z)), r, r * (R.uniform(.62, .85) if not parasol else .5)))
+    for c, r, e in L[1:]: m = pied.lerp(c, .5) + Vector((R.uniform(-.2, .2), R.uniform(-.2, .2), -.10 * rz)); p.m.tube([tuple(pied - Vector((0, 0, .15))), tuple(m), tuple(c + Vector((0, 0, -.25 * e)))], [tronc * .55, tronc * .34, .035], "#6a5644", "ecorce", 6)
+    S = sum(r * r for _, r, _ in L); bas = min(c.z - e for c, r, e in L); haut = max(c.z + e for c, r, e in L); coeur = Vector((0, 0, h - rz * .4))
+    for c, r, e in L:
+        k = max(5, round(n * r * r / S)); g = R.uniform(.88, 1.10)
+        for i in range(k):
+            z = 1 - 1.62 * (i + .5) / k; q = math.sqrt(max(0, 1 - z * z)); a = i * 2.399963 + c.x; u = R.uniform(.78, 1.10); o = c + Vector((cos(a) * q * r * u, sin(a) * q * r * u, z * e * u))
+            if any((Vector(((o - c2).x / r2, (o - c2).y / r2, (o - c2).z / e2))).length < .62 for c2, r2, e2 in L if c2 is not c): continue # caché dans une autre masse
+            f = .50 + .50 * max(0, min(1, (o.z - bas) / (haut - bas))) ** .8; f *= .80 + .20 * max(-.6, z); p.touffe(o, r * R.uniform(.50, .74) + .22, uv, c.lerp(coeur, .35) - Vector((0, 0, e * .5)), R, f * g * R.uniform(.90, 1.10))
+        p.touffe(c + Vector((0, 0, -.35 * e)), r * .95, uv, c - Vector((0, 0, r)), R, .34) # le cœur sombre
     return p
 def palmier(seed, h, n, L, courbe, ouvre=1.0, tronc=.17):
     R = random.Random(seed); p = Plante(); T = [(courbe * (t / 8) ** 2, 0, h * t / 8) for t in range(9)]; p.m.tube(T, [tronc * 1.6] + [tronc * (1.05 - .35 * t / 8 + .06 * (t % 2)) for t in range(1, 9)], "#8a7660", "ecorce", 9); o = Vector(T[-1]); [p.m.boule((o.x + cos(i * 1.26) * .2, sin(i * 1.26) * .2, h - .22), .13, "#7a8a3a", n=7, m=5) for i in range(5)]
@@ -210,7 +220,7 @@ def herbes(seed):
     R = random.Random(seed); p = Plante()
     for i in range(3): a = i * 1.05 + R.uniform(-.2, .2); u = Vector((cos(a), sin(a), 0)) * .48; h = R.uniform(.30, .42); o = Vector((R.uniform(-.1, .1), R.uniform(-.1, .1), -.02)); p.carte([o - u, o + u, o + u + Vector((0, 0, h)), o - u + Vector((0, 0, h))], HERBE, (0, 0, 1), [(.6, .6, .6, 1)] * 2 + [(1, 1, 1, 1)] * 2)
     return p
-for n_, f_ in dict(manguier_1=lambda: arbre(1, 4.9, 3.1, 2.3, 62, MANGUE), manguier_2=lambda: arbre(2, 5.8, 3.7, 2.8, 78, MANGUE, .34), manguier_3=lambda: arbre(3, 3.9, 2.1, 1.8, 40, MANGUE, .2), flamboyant=lambda: arbre(4, 5.0, 4.1, 1.5, 62, FLAMB, .3, True), cocotier_1=lambda: palmier(1, 8.6, 18, 3.5, 1.3), cocotier_2=lambda: palmier(2, 6.6, 17, 3.2, -.7), palmier_royal=lambda: palmier(3, 4.6, 20, 3.0, .1, 1.0, .24), palmier_nain=lambda: palmier(4, 1.1, 16, 2.1, 0, .75, .2), haie_1=lambda: haie(.95, .95, 1.25, 34, 1), haie_2=lambda: haie(1.7, .5, .95, 40, 2), herbe=lambda: herbes(1)).items(): LIEUX[n_] = (lambda f=f_, n=n_: f().objet(n))
+for n_, f_ in dict(manguier_1=lambda: arbre(1, 4.9, 3.3, 2.3, 96, MANGUE), manguier_2=lambda: arbre(12, 5.9, 4.0, 2.9, 116, MANGUE, .34), manguier_3=lambda: arbre(23, 3.9, 2.2, 1.9, 66, MANGUE, .2), flamboyant=lambda: arbre(34, 5.0, 4.4, 1.6, 104, FLAMB, .3, True), cocotier_1=lambda: palmier(1, 8.6, 18, 3.5, 1.3), cocotier_2=lambda: palmier(2, 6.6, 17, 3.2, -.7), palmier_royal=lambda: palmier(3, 4.6, 20, 3.0, .1, 1.0, .24), palmier_nain=lambda: palmier(4, 1.1, 16, 2.1, 0, .75, .2), haie_1=lambda: haie(.95, .95, 1.25, 34, 1), haie_2=lambda: haie(1.7, .5, .95, 40, 2), herbe=lambda: herbes(1)).items(): LIEUX[n_] = (lambda f=f_, n=n_: f().objet(n))
 # ------------------------------------------------------------------ anciens modèles du kit : mêmes formes, une seule matière
 def ancien(n):
     A = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=os.path.join(G, "modeles", "ancien", n + ".glb")); m = M()
