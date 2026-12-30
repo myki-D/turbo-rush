@@ -30,11 +30,14 @@ $GODOT_HEAD_INCLUDE
 <p id="mot">Chargement de la ville…</p>
 <div id="barre"><i></i></div>
 <button id="go" hidden>Jouer</button>
-<small>Clavier : flèches, Maj nitro, Espace dérapage, K klaxon, C vue, V voitures, P carte, Échap menu.<br>Souris : tourner autour de la voiture, molette pour s'approcher.<br>Téléphone : commandes à l'écran, glisse un doigt pour tourner la vue, touche le petit plan pour ouvrir la carte.</small>
+<small>Clavier : flèches, Maj nitro, Espace dérapage, K klaxon, C vue, V voitures, M carte, F images par seconde, B son, Échap menu.<br>Souris : clic droit maintenu (ou double clic) pour tourner autour de la voiture, molette pour s'approcher.<br>Téléphone : commandes à l'écran, glisse un doigt pour tourner la vue, touche le petit plan pour ouvrir la carte.</small>
 <small style="opacity:.7;font-size:11px">Rues © les contributeurs d'OpenStreetMap (ODbL) · Lieux : Overture Maps Foundation · Matières : Poly Haven (CC0) · Corps : MakeHuman (CC0)</small>
 </div>
 <div id="tourne">Tourne ton téléphone</div>
 <script>
+// Sur un ordinateur à deux cartes graphiques, on demande la plus rapide.
+// À chaque image, le moteur demande si la découpe est active : on répond ici, sinon le navigateur attend la carte graphique.
+{const g=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,o){if(!/^webgl/.test(t))return g.call(this,t,o);const c=g.call(this,t,{...o,powerPreference:'high-performance'});if(c&&!c.suivi){c.suivi=true;const D=c.SCISSOR_TEST;let d=false;const en=c.enable,di=c.disable,ge=c.getParameter;c.enable=k=>{if(k===D)d=true;en.call(c,k)};c.disable=k=>{if(k===D)d=false;di.call(c,k)};c.getParameter=k=>k===D?d:ge.call(c,k)}return c}}
 // Les deux gros fichiers sont servis compressés : on les décompresse au vol.
 const vrai=self.fetch.bind(self),TAILLES=$GODOT_CONFIG.fileSizes||{};
 self.fetch=(u,o)=>{

@@ -60,6 +60,7 @@ var _nez := 0.0
 var _devers := 0.0
 var _rot := 0.0
 var _roues: Array[Node3D] = []
+var _trains: Array[Node3D] = [] # roues gauches, roues droites : deux exemplaires d'un même dessin
 var _caisse: Node3D
 var _peinture: ShaderMaterial
 var _stop: StandardMaterial3D
@@ -105,8 +106,8 @@ func regler(c: String) -> void:
 	var k: Dictionary = CONDUITES[conduite]; vmax_base = fiche.vmax * k.vmax; accel = fiche.accel * k.accel; adherence = fiche.adherence * k.adherence
 
 func _modele() -> void:
-	for n in _roues: remove_child(n); n.queue_free()
-	_roues.clear()
+	for n in _roues + _trains: remove_child(n); n.queue_free()
+	_roues.clear(); _trains.clear()
 	if _caisse: remove_child(_caisse); _caisse.queue_free()
 	var scene: Node3D = load("res://modeles/voitures/%s.glb" % (fiche.cle if presente(fiche.cle) else "t2")).instantiate()
 	_caisse = Node3D.new(); _caisse.name = "Caisse"; add_child(_caisse)
@@ -126,9 +127,13 @@ func _modele() -> void:
 		(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if n.name.begins_with("Ombre") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # une silhouette simple porte l'ombre
 		if n.name.begins_with("Roue"):
 			var pivot := Node3D.new(); pivot.position = n.position; n.position = Vector3.ZERO
-			pivot.set_meta("base", pivot.position); pivot.add_child(n); add_child(pivot); _roues.append(pivot)
+			pivot.set_meta("base", pivot.position); var axe := Node3D.new(); pivot.add_child(axe); add_child(pivot); _roues.append(pivot); var cote := (_roues.size() - 1) % 2
+			if _trains.size() <= cote:
+				var me: Mesh = (n as MeshInstance3D).mesh.duplicate(); for i in me.get_surface_count(): me.surface_set_material(i, (n as MeshInstance3D).get_active_material(i))
+				var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = me; mm.instance_count = 2; mm.custom_aabb = AABB(Vector3(-2, -1, -3.5), Vector3(4, 3, 7)); var tr := MultiMeshInstance3D.new(); tr.multimesh = mm; tr.layers = 2; tr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(tr); _trains.append(tr)
+			n.free()
 		else: _caisse.add_child(n)
-	scene.free()
+	scene.free(); for i in 4: _trains[i % 2].multimesh.set_instance_transform(i / 2, _roues[i].transform)
 
 func peindre(c: Color) -> void:
 	teinte = c
@@ -289,7 +294,7 @@ func _habillage(dt: float, vf: float, a: float) -> void:
 	_rot = fposmod(_rot - vf * dt / rayon, TAU)
 	for i in 4:
 		var p := _roues[i]; var b: Vector3 = p.get_meta("base"); p.position = Vector3(b.x, lerpf(p.position.y, maxf(h[i], -0.12) + b.y, minf(1, dt * 22)), b.z); p.rotation.y = -_braq * 0.5 if b.z < 0 else 0.0
-		p.get_child(0).rotation = Vector3(_rot, 0, 0)
+		p.get_child(0).rotation = Vector3(_rot, 0, 0); _trains[i % 2].multimesh.set_instance_transform(i / 2, p.transform * p.get_child(0).transform)
 	_stop.emission_energy_multiplier = 6.0 if frein or frein_main else 0.8
 	var v := absf(vf); var patine := derape or (frein_main and v > 6) or (gaz > 0.9 and v < 9 and v > 0.5); var pous := not sur_route and v > 7
 	for i in 2:

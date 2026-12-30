@@ -1,5 +1,6 @@
 class_name Carte extends Control
-## Grande carte de Lomé : lieux par catégorie, zoom, « Y aller » (sur place) et « Me guider » (itinéraire sur le plan).
+## Grande carte de Lomé : dessinée par calcul (shaders/carte.gdshader), donc nette sur tous les écrans.
+## Au départ, seulement les quartiers et les grands lieux ; les autres viennent en zoomant ou en choisissant une catégorie.
 var jeu: Node3D
 var _pos := Vector2.ZERO # mètres au centre de l'écran, depuis l'origine de la ville
 var _zoom := 0.4 # pixels par mètre
@@ -12,16 +13,36 @@ var _nom: Label
 var _detail: Label
 var _haut: HFlowContainer
 var _k := 1.0
-const GENRES := {"" : ["Tout", "#f4f1ea", []], "quartier": ["Quartiers", "#ffd678", ["quartier"]], "monument": ["Monuments", "#ff8f6b", ["cathedrale", "independance", "marche", "halle", "stade", "stade_petit", "grande_roue", "palais", "universite", "plage", "aeroport", "usine"]], "hotel": ["Hôtels", "#c79bff", ["hotel", "hotel_tour"]], "station": ["Stations", "#ff5d5d", ["station"]], "sante": ["Santé", "#4fd98a", ["pharmacie_2", "clinique", "hopital"]], "societe": ["Sociétés", "#7fc0ff", ["siege", "siege_gta", "banque", "banque_tour", "commissariat", "concession", "boutique"]], "sortie": ["Courses, bars", "#ffb14a", ["supermarche", "bar", "halle"]], "autre": ["Écoles, cultes, gares", "#d9d3c4", ["ecole", "eglise", "temple", "mosquee", "gare"]]}
+const GENRES := {"" : ["Principaux", "#f4f1ea", []], "quartier": ["Quartiers", "#ffd678", ["quartier"]], "monument": ["Monuments", "#ff8f6b", ["cathedrale", "independance", "marche", "halle", "stade", "stade_petit", "grande_roue", "palais", "universite", "plage", "aeroport", "usine"]], "hotel": ["Hôtels", "#c79bff", ["hotel", "hotel_tour"]], "station": ["Stations", "#ff5d5d", ["station"]], "sante": ["Santé", "#4fd98a", ["pharmacie_2", "clinique", "hopital"]], "societe": ["Sociétés", "#7fc0ff", ["siege", "siege_gta", "banque", "banque_tour", "commissariat", "concession", "boutique"]], "sortie": ["Courses, bars", "#ffb14a", ["supermarche", "bar", "halle"]], "autre": ["Écoles, cultes, gares", "#d9d3c4", ["ecole", "eglise", "temple", "mosquee", "gare"]]}
 const MOTS := {"quartier": "Quartier", "station": "Station-service", "hotel": "Hôtel", "hotel_tour": "Hôtel", "pharmacie_2": "Pharmacie", "clinique": "Clinique", "hopital": "Hôpital", "siege": "Société", "siege_gta": "Société", "banque": "Banque et finance", "banque_tour": "Banque", "commissariat": "Administration", "concession": "Automobiles", "boutique": "Boutique", "supermarche": "Supermarché", "bar": "Bar, restaurant", "halle": "Marché", "marche": "Marché", "ecole": "École", "universite": "Université", "eglise": "Église", "temple": "Église", "cathedrale": "Cathédrale", "mosquee": "Mosquée", "gare": "Gare routière", "independance": "Monument", "stade": "Stade", "stade_petit": "Stade", "grande_roue": "Loisirs", "palais": "Palais et parc", "plage": "Promenade", "aeroport": "Aéroport", "usine": "Industrie"}
 var _couleur := {}
+var _famille := {}
+var _fond := ColorRect.new()
+var _boutons := {}
+var _groupes: Array = [] # [centre à l'écran, lieux] : les points trop serrés sont réunis
+var _largeurs := {}
+
+static func preparer(m: ShaderMaterial, q: Quartier) -> void:
+	m.set_shader_parameter("carte", Matieres.shader("sol").get_shader_parameter("carte")); m.set_shader_parameter("zones", load("res://textures/zones.png")); m.set_shader_parameter("ombre", load("res://textures/ombre.png")); m.set_shader_parameter("etendue", q.etendue)
+
+## Donne l'itinéraire au dessin : les points utiles seulement, autour du joueur.
+static var _vu := []
+static func tracer(m: ShaderMaterial, t: PackedVector2Array, o: Vector2, pos: Vector2, r: float) -> void:
+	var cle := [t.size(), t[0] if t.size() else Vector2.ZERO]; if cle == _vu: return
+	_vu = cle; var l := PackedVector2Array()
+	for i in t.size():
+		if t[i].distance_to(pos) > r or l.size() >= 32: break
+		if i > 0 and i < t.size() - 1 and l.size() and l[-1].distance_to(t[i]) < 60.0 and absf((t[i] - t[i - 1]).angle_to(t[i + 1] - t[i])) < 0.05: continue
+		l.append(t[i] - o)
+	var n := l.size(); l.resize(32); m.set_shader_parameter("route", l); m.set_shader_parameter("points", n)
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); process_mode = PROCESS_MODE_WHEN_PAUSED; visible = false; clip_contents = true
-	for g: String in GENRES: if g: for m: String in GENRES[g][2]: if not _couleur.has(m): _couleur[m] = Color(GENRES[g][1])
+	for g: String in GENRES: if g: for m: String in GENRES[g][2]: if not _couleur.has(m): _couleur[m] = Color(GENRES[g][1]); _famille[m] = g
+	var mt := ShaderMaterial.new(); mt.shader = load("res://shaders/carte.gdshader"); preparer(mt, jeu.quartier); _fond.material = mt; _fond.show_behind_parent = true; _fond.mouse_filter = MOUSE_FILTER_IGNORE; _fond.set_anchors_and_offsets_preset(PRESET_FULL_RECT); add_child(_fond)
 	_haut = HFlowContainer.new(); _haut.add_theme_constant_override("h_separation", 8); _haut.add_theme_constant_override("v_separation", 8); add_child(_haut)
 	_haut.add_child(_bouton("Fermer", fermer, "#e8784e"))
-	for g: String in GENRES: _haut.add_child(_bouton(GENRES[g][0], func() -> void: _genre = g; _choisi = -1; _bas.visible = false; queue_redraw(), GENRES[g][1]))
+	for g: String in GENRES: _boutons[g] = _bouton(GENRES[g][0], choisir_genre.bind(g), GENRES[g][1]); _haut.add_child(_boutons[g])
 	_bas = PanelContainer.new(); var s := StyleBoxFlat.new(); s.bg_color = Color(0.05, 0.06, 0.08, 0.92); s.set_corner_radius_all(20); s.set_content_margin_all(16); s.border_color = Color(1, 1, 1, 0.16); s.set_border_width_all(1); _bas.add_theme_stylebox_override("panel", s); _bas.visible = false; add_child(_bas)
 	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 6); _bas.add_child(v); _nom = Label.new(); _nom.add_theme_font_size_override("font_size", 24); v.add_child(_nom); _detail = Label.new(); _detail.add_theme_font_size_override("font_size", 17); _detail.modulate.a = 0.75; v.add_child(_detail)
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 10); v.add_child(h); h.add_child(_bouton("Y aller", func() -> void: var l: Array = jeu.quartier.lieux[_choisi]; fermer(); jeu.aller(Vector2(l[1], l[2])), "#e8784e")); h.add_child(_bouton("Me guider", func() -> void: var l: Array = jeu.quartier.lieux[_choisi]; fermer(); jeu.guider(Vector2(l[1], l[2]), l[0]), "#6faee6"))
@@ -31,18 +52,25 @@ func _bouton(t: String, f: Callable, c: String) -> Button:
 	for e: String in ["normal", "hover", "pressed"]: var s := StyleBoxFlat.new(); s.bg_color = Color(0.09, 0.10, 0.13, 0.92) if e == "normal" else Color(0.18, 0.19, 0.23, 0.95); s.set_corner_radius_all(21); s.content_margin_left = 16; s.content_margin_right = 16; s.border_color = Color(Color(c), 0.8); s.set_border_width_all(2); b.add_theme_stylebox_override(e, s)
 	return b
 
+func choisir_genre(g: String) -> void:
+	_genre = g; _choisi = -1; _bas.visible = false; queue_redraw()
+	for x: String in _boutons: _boutons[x].modulate = Color.WHITE if x == g else Color(0.74, 0.74, 0.76)
+
 func ouvrir() -> void:
-	var q: Quartier = jeu.quartier; var p: Vector3 = jeu.voiture.global_position; _pos = Vector2(p.x, p.z) - q.origine; visible = true; _choisi = -1; _bas.visible = false; _doigts.clear(); get_tree().paused = true; _k = clampf(minf(size.x, size.y) / 720.0, 0.7, 1.6); _zoom = maxf(size.x / q.etendue.x, 0.55 * _k); _cadrer(); queue_redraw()
-func fermer() -> void: visible = false; get_tree().paused = false
+	get_viewport().disable_3d = true; jeu.hud.relacher(); choisir_genre(_genre)
+	var q: Quartier = jeu.quartier; var p: Vector3 = jeu.voiture.global_position; _pos = Vector2(p.x, p.z) - q.origine; visible = true; _choisi = -1; _bas.visible = false; _doigts.clear(); get_tree().paused = true; _k = clampf(minf(size.x, size.y) / 720.0, 0.7, 1.6); _zoom = maxf(size.x / q.etendue.x, 0.62 * _k); _cadrer(); queue_redraw()
+func fermer() -> void: visible = false; get_viewport().disable_3d = false; get_tree().paused = false
 
 func _cadrer() -> void:
 	if _bas == null: return
 	_k = clampf(minf(size.x, size.y) / 720.0, 0.7, 1.6); _haut.scale = Vector2.ONE * _k; _haut.position = Vector2(14, 14) * _k; _haut.size = Vector2(size.x / _k - 28, 0); _bas.scale = Vector2.ONE * _k; _bas.reset_size(); _bas.position = Vector2((size.x - _bas.size.x * _k) / 2, size.y - (_bas.size.y + 18) * _k)
-	var e: Vector2 = jeu.quartier.etendue; _zoom = clampf(_zoom, size.x / e.x * 0.8, 3.0 * _k); _pos = _pos.clamp(Vector2.ZERO, e)
+	var e: Vector2 = jeu.quartier.etendue; _zoom = clampf(_zoom, size.x / e.x * 0.8, 6.0 * _k); _pos = _pos.clamp(Vector2.ZERO, e)
 
 func _ecran(p: Vector2) -> Vector2: return (p - jeu.quartier.origine - _pos) * _zoom + size / 2
 func _grossir(f: float, o: Vector2) -> void: var a := (o - size / 2) / _zoom + _pos; _zoom *= f; _cadrer(); _pos = a - (o - size / 2) / _zoom; _cadrer(); queue_redraw()
-func _visible_(l: Array) -> bool: return _genre == "" or l[3] in GENRES[_genre][2]
+func _visible_(l: Array) -> bool:
+	if _genre != "": return l[3] in GENRES[_genre][2]
+	return l[3] == "quartier" or l[4] > 2 or _zoom > (1.7 if l[4] > 1 else 2.8) * _k
 
 func _gui_input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
@@ -64,33 +92,86 @@ func _gui_input(e: InputEvent) -> void:
 	accept_event()
 
 func _input(e: InputEvent) -> void:
-	if visible and e is InputEventKey and e.pressed and e.physical_keycode in [KEY_ESCAPE, KEY_TAB, KEY_P]: fermer(); get_viewport().set_input_as_handled()
+	if visible and e is InputEventKey and e.pressed and e.physical_keycode in [KEY_ESCAPE, KEY_TAB, KEY_P] or visible and e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_M: fermer(); get_viewport().set_input_as_handled()
 
-func _toucher(p: Vector2) -> void: # le lieu le plus proche du doigt
-	var mieux := 34.0 * _k; _choisi = -1; var l: Array = jeu.quartier.lieux
-	for i in l.size(): if _visible_(l[i]): var d := _ecran(Vector2(l[i][1], l[i][2])).distance_to(p) + (0.0 if l[i][4] > 1 or _zoom > 0.9 * _k else 8.0 * _k); if d < mieux: mieux = d; _choisi = i
+func _toucher(p: Vector2) -> void: # le point touché ; un groupe s'ouvre en zoomant
+	var mieux := 30.0 * _k; var g: Array = []; _choisi = -1; var l: Array = jeu.quartier.lieux
+	for x: Array in _groupes: var d := (x[0] as Vector2).distance_to(p); if d < mieux: mieux = d; g = x[1]
+	if g.size() > 1 and _zoom < 5.5 * _k: _bas.visible = false; _grossir(1.9, p); return
+	if g.size(): _choisi = g[0]
 	_bas.visible = _choisi >= 0
 	if _choisi >= 0: var v: Vector3 = jeu.voiture.global_position; _nom.text = l[_choisi][0]; _detail.text = "%s · à %d m" % [MOTS.get(l[_choisi][3], "Lieu"), roundi(Vector2(v.x, v.z).distance_to(Vector2(l[_choisi][1], l[_choisi][2])) / 10.0) * 10]; _cadrer()
 	queue_redraw()
 
 func _notification(n: int) -> void: if n == NOTIFICATION_RESIZED and is_node_ready(): _cadrer(); queue_redraw()
 
+func _texte(p: Vector2, t: String, z: int, c: Color, bord: Color) -> void: var f := get_theme_default_font(); draw_string_outline(f, p, t, 0, -1, z, int(5 * _k), bord); draw_string(f, p, t, 0, -1, z, c)
+func _large(t: String, z: int) -> float:
+	var k := t + str(z); if not _largeurs.has(k): _largeurs[k] = get_theme_default_font().get_string_size(t, 0, -1, z).x
+	return _largeurs[k]
+
+## Un repère rond avec le dessin de sa catégorie.
+func _repere(p: Vector2, g: String, c: Color, gros: float, n: int) -> void:
+	var r := 11.0 * _k * gros; draw_circle(p + Vector2(0, 1.5) * _k, r + 2.5 * _k, Color(0, 0, 0, 0.22), true, -1, true); draw_circle(p, r + 2.0 * _k, Color.WHITE, true, -1, true); draw_circle(p, r, c.darkened(0.22), true, -1, true); var b := Color.WHITE; var u := r * 0.5
+	if n > 1: var t := str(n); var z := int(14 * _k * gros); draw_string(get_theme_default_font(), p + Vector2(-_large(t, z) / 2, z * 0.36), t, 0, -1, z, b); return
+	match g:
+		"monument":
+			var e := PackedVector2Array(); for i in 10: e.append(p + Vector2.from_angle(-PI / 2 + i * PI / 5) * u * (1.35 if i % 2 == 0 else 0.58))
+			draw_colored_polygon(e, b)
+		"sante": draw_rect(Rect2(p - Vector2(u * 0.32, u * 1.1), Vector2(u * 0.64, u * 2.2)), b); draw_rect(Rect2(p - Vector2(u * 1.1, u * 0.32), Vector2(u * 2.2, u * 0.64)), b)
+		"hotel": draw_rect(Rect2(p + Vector2(-1.2, -0.7) * u, Vector2(0.34, 1.6) * u), b); draw_rect(Rect2(p + Vector2(-1.2, 0.1) * u, Vector2(2.4, 0.42) * u), b); draw_rect(Rect2(p + Vector2(0.86, 0.1) * u, Vector2(0.34, 0.8) * u), b); draw_circle(p + Vector2(-0.4, -0.25) * u, 0.3 * u, b)
+		"station": draw_rect(Rect2(p + Vector2(-0.85, -1.05) * u, Vector2(1.15, 2.1) * u), b); draw_rect(Rect2(p + Vector2(-0.6, -0.8) * u, Vector2(0.65, 0.55) * u), c.darkened(0.22)); draw_polyline(PackedVector2Array([p + Vector2(0.3, 0.0) * u, p + Vector2(0.75, 0.2) * u, p + Vector2(0.8, 0.85) * u, p + Vector2(1.1, 0.75) * u, p + Vector2(1.05, -0.45) * u, p + Vector2(0.65, -0.85) * u]), b, 0.24 * u)
+		"societe": draw_rect(Rect2(p + Vector2(-0.8, -1.1) * u, Vector2(1.6, 2.2) * u), b); for i in 6: draw_rect(Rect2(p + Vector2(-0.45 + 0.55 * (i % 2), -0.8 + 0.6 * (i / 2)) * u, Vector2(0.34, 0.34) * u), c.darkened(0.22))
+		"sortie": draw_colored_polygon(PackedVector2Array([p + Vector2(-0.85, -0.35) * u, p + Vector2(0.85, -0.35) * u, p + Vector2(1.05, 1.05) * u, p + Vector2(-1.05, 1.05) * u]), b); draw_arc(p + Vector2(0, -0.35) * u, 0.5 * u, PI, TAU, 10, b, 0.24 * u)
+		_: draw_colored_polygon(PackedVector2Array([p + Vector2(-1.2, -0.1) * u, p + Vector2(0, -1.15) * u, p + Vector2(1.2, -0.1) * u]), b); draw_rect(Rect2(p + Vector2(-0.8, -0.1) * u, Vector2(1.6, 1.1) * u), b)
+
 func _draw() -> void:
-	var q: Quartier = jeu.quartier; var f := get_theme_default_font(); draw_rect(Rect2(Vector2.ZERO, size), Color("#23272e")); draw_texture_rect(jeu.hud._plan, Rect2(size / 2 - _pos * _zoom, q.etendue * _zoom), false)
+	var q: Quartier = jeu.quartier; var nuit: bool = jeu.heure == "Nuit"; var m: ShaderMaterial = _fond.material; m.set_shader_parameter("taille", size); m.set_shader_parameter("centre", _pos); m.set_shader_parameter("zoom", _zoom); m.set_shader_parameter("sombre", 1.0 if nuit else 0.0)
+	var enc := Color("#eef1f6") if nuit else Color("#2a2620"); var bord := Color(0.06, 0.07, 0.09, 0.9) if nuit else Color(1, 1, 1, 0.92); var gris := Color(enc, 0.72); var pris: Array[Rect2] = []; var ecran := Rect2(Vector2.ZERO, size)
 	if jeu.trajet.size() > 1:
-		var t := PackedVector2Array()
-		for p: Vector2 in jeu.trajet: t.append(_ecran(p))
-		draw_polyline(t, Color("#3fa0ff"), 6 * _k, true)
-	var pris: Array[Rect2] = []; var ordre := range(q.lieux.size()); ordre.sort_custom(func(a: int, b: int) -> bool: return q.lieux[a][4] > q.lieux[b][4] if a != _choisi and b != _choisi else a == _choisi)
+		var t := PackedVector2Array(); for p: Vector2 in jeu.trajet: t.append(_ecran(p))
+		draw_polyline(t, Color("#0d3a86"), 9 * _k, true); draw_polyline(t, Color("#3f97ff"), 6 * _k, true)
+	_groupes.clear(); var pts: Array = []; var ordre := []
+	for i in q.lieux.size(): if q.lieux[i][3] != "quartier" and (i == _choisi or _visible_(q.lieux[i])): ordre.append(i)
+	ordre.sort_custom(func(a: int, b: int) -> bool: return a == _choisi or b != _choisi and q.lieux[a][4] > q.lieux[b][4])
 	for i: int in ordre:
-		var l: Array = q.lieux[i]; if not _visible_(l): continue
-		var p := _ecran(Vector2(l[1], l[2])); if not Rect2(-60, -20, size.x + 120, size.y + 40).has_point(p): continue
-		var quart: bool = l[3] == "quartier"; var c: Color = _couleur.get(l[3], Color.WHITE); var r := (8.0 if i == _choisi else 5.5 if l[4] > 1 else 4.2) * _k
-		if not quart or i == _choisi: draw_circle(p, r + 1.6 * _k, Color(0.05, 0.06, 0.08, 0.85), true, -1, true); draw_circle(p, r, c, true, -1, true)
-		if i != _choisi and not quart and _genre == "" and _zoom < (0.85 if l[4] > 2 else 1.3 if l[4] > 1 else 1.9) * _k: continue
-		var z := int((19 if quart else 15) * _k); var w := f.get_string_size(l[0], 0, -1, z).x; var o := p + (Vector2(-w / 2, z * 0.35) if quart else Vector2(r + 5 * _k, z * 0.35)); var b := Rect2(o.x - 2, o.y - z, w + 4, z * 1.3)
-		if i != _choisi and pris.any(func(x: Rect2) -> bool: return x.intersects(b)): continue
-		pris.append(b); draw_string_outline(f, o, l[0], 0, -1, z, int(5 * _k), Color(0.05, 0.06, 0.08, 0.9)); draw_string(f, o, l[0], 0, -1, z, c if quart else Color(0.97, 0.96, 0.94))
-	var v: Voiture = jeu.voiture; var pv := _ecran(Vector2(v.global_position.x, v.global_position.z)); var a := -v.global_rotation.y; var fl := PackedVector2Array(); for x: Vector2 in [Vector2(0, -15), Vector2(10, 11), Vector2(0, 5), Vector2(-10, 11)]: fl.append(pv + x.rotated(a) * _k)
-	draw_circle(pv, 17 * _k, Color(0.05, 0.06, 0.08, 0.55), true, -1, true); draw_colored_polygon(fl, Color("#ff8a5c"))
-	draw_string_outline(f, Vector2(14 * _k, size.y - 12 * _k), "Données de rues © les contributeurs d'OpenStreetMap", 0, -1, int(12 * _k), 4, Color(0, 0, 0, 0.7)); draw_string(f, Vector2(14 * _k, size.y - 12 * _k), "Données de rues © les contributeurs d'OpenStreetMap", 0, -1, int(12 * _k), Color(1, 1, 1, 0.75))
+		var p := _ecran(Vector2(q.lieux[i][1], q.lieux[i][2])); if not ecran.grow(30).has_point(p): continue
+		var pres: Array = pts.filter(func(x: Array) -> bool: return (x[0] as Vector2).distance_to(p) < 27.0 * _k) if i != _choisi else []
+		if pres.size(): pres[0][1].append(i)
+		else: pts.append([p, [i]])
+	_groupes.append_array(pts)
+	for x: Array in pts: pris.append(Rect2(x[0] - Vector2.ONE * 13 * _k, Vector2.ONE * 26 * _k))
+	# les noms de quartiers se glissent entre les repères
+	var zq := int((21 if _zoom > 0.5 * _k else 17) * _k)
+	if _genre in ["", "quartier"]:
+		for i in q.lieux.size():
+			var l: Array = q.lieux[i]; if l[3] != "quartier": continue
+			var p := _ecran(Vector2(l[1], l[2])); if not ecran.grow(90).has_point(p): continue
+			var w := _large(l[0], zq); var place := false; var o := Vector2.ZERO; var b := Rect2()
+			for dy: float in [0.0, -26.0, 26.0]:
+				o = p + Vector2(-w / 2, zq * 0.35 + dy * _k); b = Rect2(o.x - 6, o.y - zq, w + 12, zq * 1.4); place = not pris.any(func(x: Rect2) -> bool: return x.intersects(b)); if place: break
+			if not place and i != _choisi: continue
+			pris.append(b); _groupes.append([b.get_center(), [i]]); _texte(o, l[0], zq, Color("#d9541e") if i == _choisi else Color("#ffd678") if nuit else Color("#7a4a12"), bord)
+	for x: Array in pts:
+		var i: int = x[1][0]; var l: Array = q.lieux[i]; var c: Color = _couleur.get(l[3], Color.GRAY); _repere(x[0], _famille.get(l[3], "autre"), c, 1.35 if i == _choisi else 1.0, 1 if i == _choisi else x[1].size())
+		if x[1].size() > 1 and i != _choisi: continue
+		var z := int(15 * _k); var w := _large(l[0], z); var o: Vector2 = x[0] + Vector2(17 * _k, z * 0.35); var b := Rect2(o.x, o.y - z, w + 4, z * 1.3)
+		if i != _choisi and pris.any(func(y: Rect2) -> bool: return y.intersects(b)): continue
+		pris.append(b); _texte(o, l[0], z, enc, bord)
+	var noms := {}
+	for t: Dictionary in q.troncons:
+		if t.n == "" or _zoom < (0.62 if t.t == 0 else 1.0 if t.t == 1 else 1.9) * _k: continue
+		var n: int = t.p.size(); var h: int = n / 2; var a := _ecran(t.p[maxi(h - 5, 0)]); var b2 := _ecran(t.p[mini(h + 5, n - 1)]); var c2 := _ecran(t.p[h]); if not ecran.has_point(c2): continue
+		var z := int((14 if t.t < 2 else 12) * _k); var w := _large(t.n, z); if a.distance_to(b2) * n / 11.0 < w * 0.9 or absf((c2 - a).angle_to(b2 - c2)) > 0.3: continue
+		if noms.get(t.n, []).any(func(v: Vector2) -> bool: return v.distance_to(c2) < 420 * _k): continue
+		var an := (b2 - a).angle(); if absf(an) > PI / 2: an = wrapf(an + PI, -PI, PI)
+		var d := Vector2(absf(cos(an)) * w + z, absf(sin(an)) * w + z); var r := Rect2(c2 - d / 2, d); if pris.any(func(y: Rect2) -> bool: return y.intersects(r)): continue
+		pris.append(r); if not noms.has(t.n): noms[t.n] = []
+		noms[t.n].append(c2); draw_set_transform(c2, an); _texte(Vector2(-w / 2, z * 0.35), t.n, z, gris, bord); draw_set_transform(Vector2.ZERO)
+	var v: Voiture = jeu.voiture; var pv := _ecran(Vector2(v.global_position.x, v.global_position.z)); var a := -v.global_rotation.y
+	draw_circle(pv, 21 * _k, Color(1.0, 0.45, 0.25, 0.25), true, -1, true)
+	for e: Array in [[1.35, Color.WHITE], [1.0, Color("#f2602a")]]:
+		var fl := PackedVector2Array(); for x: Vector2 in [Vector2(0, -15), Vector2(10, 11), Vector2(0, 5), Vector2(-10, 11)]: fl.append(pv + (x * e[0]).rotated(a) * _k)
+		draw_colored_polygon(fl, e[1]); draw_polyline(fl + PackedVector2Array([fl[0]]), e[1], 1.2, true)
+	_texte(Vector2(14 * _k, size.y - 12 * _k), "Rues © les contributeurs d'OpenStreetMap", int(12 * _k), gris, bord)
+

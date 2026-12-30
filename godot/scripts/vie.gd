@@ -46,21 +46,42 @@ func _ready() -> void:
 	for k in quartier.troncons.size(): var t: Dictionary = quartier.troncons[k]; _sortants[t.a].append([k, 1]); _sortants[t.b].append([k, -1])
 	for m: String in VEHICULES: _mm[m] = _paquet(Matieres.maille(m), 40)
 	var co := Corps.tous()
-	for m: String in co: _gm[m] = [_paquet(co[m][0], 40), _paquet(co[m][1], 60), co[m][2]]; _nb[m] = [0, 0]
+	for m: String in co: _gm[m] = [_paquet(co[m][0], 40), _paquet(co[m][1], 60, false), co[m][2]]; _nb[m] = [0, 0]
 	for f: Array in quartier.feux: _feux[int(f[0])] = Vector2(f[1], f[2])
 	var par := {}
 	for o: Array in quartier.objets: if not par.has(o[0]): par[o[0]] = []
 	for o: Array in quartier.objets: par[o[0]].append(o)
 	for m: String in par:
-		var mm := _paquet(Matieres.maille(m), par[m].size()); mm.visible_instance_count = -1; _obj[m] = mm
+		var mm := _paquet(Matieres.maille(m), par[m].size(), m.begins_with("parasol")); _obj[m] = mm
 		for i in par[m].size():
-			var o: Array = par[m][i]; var x := [m, i, Vector3(o[1], 0, o[2]), o[3], true]; _objets.append(x); var kc := Vector2i(int(floor(o[1] / 8.0)), int(floor(o[2] / 8.0))); 
+			var o: Array = par[m][i]; var x := [m, -1, Vector3(o[1], 0, o[2]), o[3], true]; _objets.append(x); var kg := Vector2i(int(floor(o[1] / 48.0)), int(floor(o[2] / 48.0))); if not _carres.has(kg): _carres[kg] = []
+			_carres[kg].append(x); var kc := Vector2i(int(floor(o[1] / 8.0)), int(floor(o[2] / 8.0))); 
 			if not _grille.has(kc): _grille[kc] = []
-			_grille[kc].append(x); mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, o[3]), Vector3(o[1], 0, o[2]))); mm.set_instance_custom_data(i, Color(1, 1, 1, 0.5))
+			_grille[kc].append(x); mm.set_instance_custom_data(i, Color(1, 1, 1, 0.5))
 
-func _paquet(maille: Mesh, n: int) -> MultiMesh:
+## Seuls les étals et objets à moins de 130 m sont dessinés.
+var _carres := {}
+var _carres_c := Vector2.INF
+func _poser_objets(p: Vector2) -> void:
+	if p.distance_to(_carres_c) < 20.0: return
+	_carres_c = p; var n := {}; for m: String in _obj: n[m] = 0
+	for x: Array in _poses: x[1] = -1
+	_poses.clear(); var k := Vector2i((p / 48.0).floor())
+	for ix in range(-3, 4):
+		for iy in range(-3, 4):
+			for x: Array in _carres.get(k + Vector2i(ix, iy), []):
+				if not x[4] or absf(x[2].x - p.x) > 130 or absf(x[2].z - p.y) > 130: continue
+				x[1] = n[x[0]]; n[x[0]] += 1; _poses.append(x); _obj[x[0]].set_instance_transform(x[1], Transform3D(Basis(Vector3.UP, x[3]), x[2]))
+	for m: String in _obj: _compter(_obj[m], n[m])
+var _poses: Array = []
+var _noeuds := {} # paquet -> son nœud, caché quand il est vide
+func _compter(mm: MultiMesh, n: int) -> void:
+	if mm.visible_instance_count != n: mm.visible_instance_count = n; _noeuds[mm].visible = n > 0
+
+func _paquet(maille: Mesh, n: int, ombre := true) -> MultiMesh:
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.use_custom_data = true; mm.mesh = maille; mm.instance_count = n; _blanchir(mm); mm.visible_instance_count = 0; mm.custom_aabb = AABB(Vector3(-3000, -5, -3000), Vector3(6000, 40, 6000))
-	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; mi.layers = 2; add_child(mi); return mm
+	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; mi.layers = 2; mi.visible = false; if not ombre: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_noeuds[mm] = mi; add_child(mi); return mm
 
 func _blanchir(mm: MultiMesh) -> void:
 	for i in mm.instance_count: mm.set_instance_color(i, Color.WHITE)
@@ -76,7 +97,7 @@ func _ranger() -> void: # numérote les exemplaires de chaque modèle
 	for v in _autos: v.rang = n.get(v.modele, 0); n[v.modele] = v.rang + 1
 	for m: String in VEHICULES:
 		if n.get(m, 0) > _mm[m].instance_count: _mm[m].instance_count = n[m] + 20; _blanchir(_mm[m])
-		_mm[m].visible_instance_count = n.get(m, 0)
+		_compter(_mm[m], n.get(m, 0))
 	for v in _autos: _mm[v.modele].set_instance_custom_data(v.rang, v.teinte)
 
 # ------------------------------------------------------------------ circulation (conduite à droite)
@@ -252,7 +273,7 @@ func _marcher(dt: float) -> void:
 		var niv := 0 if fc * fc + d2 * 0.3 < 420.0 else 1; var nb: Array = _nb[g.modele]; var mm: MultiMesh = _gm[g.modele][niv]; var rg: int = nb[niv]; if rg >= mm.instance_count: continue
 		nb[niv] = rg + 1; mm.set_instance_transform(rg, t); mm.set_instance_custom_data(rg, Color(l0 + ia, l0 + ib, g.graine, floorf(g.teint * 9.0) + (x - floorf(x)) * 0.97))
 	for m: String in _nb:
-		for i in 2: if _gm[m][i].visible_instance_count != _nb[m][i]: _gm[m][i].visible_instance_count = _nb[m][i]
+		for i in 2: _compter(_gm[m][i], _nb[m][i])
 
 ## La voiture percute un passant : il bascule, retombe plus loin, reste à terre un instant, puis se relève et proteste.
 func _projeter(g: Passant, p: Vector2, jv: Vector2, lx: float, lz: float, demi: float) -> void:
@@ -285,15 +306,16 @@ func _objets_(dt: float) -> void:
 		for x: Array in pr:
 			if not x[4]: continue
 			var l: Vector3 = inv * (x[2] as Vector3); if absf(l.x) > float(b[3]) + 0.35 or l.z < -float(b[4]) - 0.5 or l.z > -float(b[1]) + 0.5 or l.y < -1.2: continue
-			x[4] = false; var mm: MultiMesh = _obj[x[0]]; var t := mm.get_instance_transform(x[1]); mm.set_instance_transform(x[1], Transform3D(Basis().scaled(Vector3.ONE * 0.001), Vector3(0, -20, 0))); if _chutes.size() >= 26: _ranger_objet(_chutes.pop_front())
+			x[4] = false; var mm: MultiMesh = _obj[x[0]]; var t := Transform3D(Basis(Vector3.UP, x[3]), x[2]); if x[1] >= 0: mm.set_instance_transform(x[1], Transform3D(Basis().scaled(Vector3.ONE * 0.001), Vector3(0, -20, 0)))
+			if _chutes.size() >= 26: _ranger_objet(_chutes.pop_front())
 			var gros: bool = x[0].begins_with("parasol"); var c := RigidBody3D.new(); c.collision_layer = 8; c.collision_mask = 11; c.mass = 9.0 if gros else 4.0; var e: Array = quartier.fiches[x[0]]; var s := CollisionShape3D.new(); var f := BoxShape3D.new(); f.size = Vector3(e[2] - e[0], e[4], e[3] - e[1]) * (Vector3(0.7, 0.9, 0.7) if gros else Vector3.ONE * 0.9); s.shape = f; s.position.y = e[4] / 2.0; c.add_child(s); var mi := MeshInstance3D.new(); mi.mesh = mm.mesh; mi.layers = 2; c.add_child(mi); c.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM; c.center_of_mass = Vector3(0, e[4] * 0.45, 0); add_child(c); c.global_transform = t.translated(Vector3.UP * 0.05); c.reset_physics_interpolation()
 			var k := (0.55 if gros else 0.85); c.linear_velocity = v * k + Vector3(_rng.randf_range(-1.5, 1.5), minf(v.length() * 0.16, 4.5) + 0.8, _rng.randf_range(-1.5, 1.5)); c.angular_velocity = Vector3(_rng.randf_range(-6, 6), _rng.randf_range(-3, 3), _rng.randf_range(-6, 6)); _chutes.append([c, x, 0.0]); voiture.velocity *= 0.965 if gros else 0.988; voiture.touche(clampf(v.length() * 0.35, 1, 9), to_global(x[2]) + Vector3.UP * 0.5)
 	for q: Array in _chutes.duplicate():
 		q[2] += dt; if q[2] > 6 and (q[1][2] as Vector3).distance_to(o) > 140 or q[2] > 90: _chutes.erase(q); _ranger_objet(q)
 
-func _ranger_objet(q: Array) -> void: q[0].queue_free(); var x: Array = q[1]; x[4] = true; _obj[x[0]].set_instance_transform(x[1], Transform3D(Basis(Vector3.UP, x[3]), x[2]))
+func _ranger_objet(q: Array) -> void: q[0].queue_free(); var x: Array = q[1]; x[4] = true; if x[1] >= 0: _obj[x[0]].set_instance_transform(x[1], Transform3D(Basis(Vector3.UP, x[3]), x[2]))
 
-func _physics_process(dt: float) -> void: _objets_(dt)
+func _physics_process(dt: float) -> void: _poser_objets(Vector2(voiture.global_position.x, voiture.global_position.z)); _objets_(dt)
 func _process(dt: float) -> void:
 	dt = minf(dt, 0.05); _t += dt; Matieres.shader("bati").set_shader_parameter("feux", 0.0 if vert(0) else 1.0 if vert(1) else 2.0 if fmod(_t, CYCLE) < 8.6 else 3.0); var neuf := false
 	for _i in (12 if _t < 1.0 else 1): # la rue se remplit petit à petit

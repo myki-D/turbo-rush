@@ -10,6 +10,7 @@ static func shader(nom: String) -> ShaderMaterial:
 		if nom == "feuillage": s.set_shader_parameter("planche", load("res://textures/feuillage.png"))
 		elif nom != "peinture": s.set_shader_parameter("grain", load("res://textures/bruit.png"))
 		for t: String in TEXTURES.get(nom, []): s.set_shader_parameter(t, load("res://textures/%s.png" % t))
+		s.render_priority = {"sol": 2, "peinture": -2}.get(nom, 0) # le sol, le plus lourd, se dessine derrière tout le reste
 		m[nom] = s
 	return m[nom]
 

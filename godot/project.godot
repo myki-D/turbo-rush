@@ -2,7 +2,7 @@ config_version=5
 
 [application]
 config/name="Lomé Driving"
-config/version="0.5"
+config/version="0.6"
 run/main_scene="res://jeu.tscn"
 config/features=PackedStringArray("4.8")
 config/icon="res://icone.png"
@@ -32,6 +32,7 @@ common/physics_interpolation=true
 renderer/rendering_method="forward_plus"
 renderer/rendering_method.mobile="mobile"
 rendering_device/fallback_to_opengl3=true
+driver/depth_prepass/enable=false
 textures/vram_compression/import_etc2_astc=true
 lights_and_shadows/directional_shadow/size=4096
 lights_and_shadows/directional_shadow/size.mobile=2048

@@ -4,7 +4,16 @@ var jeu: Node3D
 var tactile := false
 var _doigts := {}   # doigt -> [rôle, départ, position]
 var _menu: PanelContainer
-var _plan: Texture2D
+var _mini := ColorRect.new()
+var _cadran := ColorRect.new()
+var _chiffres := Control.new()
+var _signe: Array = [] # ce qui est affiché : on ne redessine que quand ça change
+var _compte := Label.new()
+var _images := 0
+var _temps_im := 0.0
+var _libre := false # double clic : la vue suit le curseur jusqu'au clic suivant
+var _tourne := false
+var _bouge := 0.0
 var carte: Carte
 var _k := 1.0
 var _large := 190.0  # largeur de la capsule
@@ -14,12 +23,41 @@ var _defile: ScrollContainer
 var _reste := 0.0
 var _rue_n := "Lomé"
 var _rue_t := 0
-var _souris := Vector2.INF
 var _traits: Array = []
 const COULEURS := ["", "#f2f2f2", "#17181c", "#c8102e", "#1f4fa0", "#e86a10", "#3d5a45", "#c9b48a", "#8fa3ad"]
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; tactile = jeu.doigts(); _plan = load("res://textures/plan.png"); _faire_choix(); _faire_menu(); marquer(); carte = Carte.new(); carte.jeu = jeu; add_child(carte)
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; tactile = jeu.doigts(); _faire_cadrans(); _faire_choix(); _faire_menu(); marquer(); carte = Carte.new(); carte.jeu = jeu; add_child(carte)
+
+## Le plan et le compteur sont calculés par la carte graphique : seuls quelques nombres changent à chaque image.
+func _faire_cadrans() -> void:
+	var m := ShaderMaterial.new(); m.shader = load("res://shaders/carte.gdshader"); Carte.preparer(m, jeu.quartier); m.set_shader_parameter("rond", true); m.set_shader_parameter("sombre", 1.0); m.set_shader_parameter("voile", 0.94); _mini.material = m
+	var n := ShaderMaterial.new(); n.shader = load("res://shaders/cadran.gdshader"); _cadran.material = n
+	for c: Control in [_mini, _cadran, _chiffres, _compte]: c.mouse_filter = MOUSE_FILTER_IGNORE; add_child(c)
+	_chiffres.set_anchors_and_offsets_preset(PRESET_FULL_RECT); _chiffres.draw.connect(_dessiner_chiffres); _compte.add_theme_font_size_override("font_size", 15); _compte.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7)); _compte.add_theme_constant_override("outline_size", 5)
+	var fl := Control.new(); fl.name = "Fleche"; fl.mouse_filter = MOUSE_FILTER_IGNORE; fl.draw.connect(func() -> void: fl.draw_colored_polygon(PackedVector2Array([Vector2(0, -12), Vector2(8.5, 10), Vector2(0, 5), Vector2(-8.5, 10)]), Color.WHITE); fl.draw_colored_polygon(PackedVector2Array([Vector2(0, -8.5), Vector2(6, 7), Vector2(0, 3), Vector2(-6, 7)]), Color("#ff7a45"))); _mini.add_child(fl)
+
+func _dessiner_chiffres() -> void:
+	var f := get_theme_default_font(); var k := _k; var c := Vector2(size.x / 2, size.y - 62 * k); var kmh := str(int(jeu.voiture.vitesse_kmh())); var zg := int(39 * k); var wk := f.get_string_size(kmh, 0, -1, zg).x
+	for o in [Vector2(1.5, 1.5) * k, Vector2.ZERO]: var cl := Color(0, 0, 0, 0.45) if o != Vector2.ZERO else Color(0.96, 0.95, 0.94); _chiffres.draw_string(f, c + Vector2(-wk / 2, 12 * k) + o, kmh, 0, -1, zg, cl); _chiffres.draw_string(f, c + Vector2(-17 * k, 32 * k) + o, "km/h", 0, -1, int(14 * k), Color(cl, cl.a * 0.85))
+
+func _actualiser(dt: float) -> void:
+	var v: Voiture = jeu.voiture; var k := _k; var q: Quartier = jeu.quartier; var r := 76 * k; var pos := Vector2(v.global_position.x, v.global_position.z); var ca := v.global_rotation.y
+	var m: ShaderMaterial = _mini.material; var t := Vector2.ONE * r * 2
+	if _mini.size != t or _mini.position.x != size.x - r * 2 - 20 * k: _mini.size = t; _mini.position = Vector2(size.x - r * 2 - 20 * k, 18 * k); m.set_shader_parameter("taille", t); m.set_shader_parameter("zoom", 0.42 * k); m.set_shader_parameter("trait", 5.0 * k); var fl: Control = _mini.get_child(0); fl.position = t / 2; fl.scale = Vector2.ONE * k; _cadran.size = Vector2.ONE * 112 * k; _cadran.position = Vector2(size.x / 2 - 56 * k, size.y - 118 * k); (_cadran.material as ShaderMaterial).set_shader_parameter("taille", 112 * k)
+	m.set_shader_parameter("centre", pos - q.origine); m.set_shader_parameter("cap", ca); Carte.tracer(m, jeu.trajet, q.origine, pos, 260.0)
+	var rg := clampf((v.regime - 0.25) / 0.8, 0.01, 1); var c: ShaderMaterial = _cadran.material; c.set_shader_parameter("regime", rg); c.set_shader_parameter("teinte", Color("#ff8a73") if rg > 0.88 else Color("#e8784e") if rg > 0.62 else Color("#6faee6"))
+	var doigts := []; for d: Array in _doigts.values(): doigts.append([d[0], (d[2] as Vector2).round()])
+	var ar := v.arriere; var s := [size, k, tactile, jeu.fleches, _lieu(), int(v.distance / 100), int(v.nitro * 60), v.nitro_on, jeu.camera.recul, int(ar * 5) if ar < 6 else -1, jeu.but_nom, int(jeu.reste / 10), doigts]
+	if s != _signe: _signe = s; queue_redraw()
+	var vi := int(v.vitesse_kmh()); if vi != _vit_vue or size != _taille_vue: _vit_vue = vi; _taille_vue = size; _chiffres.queue_redraw()
+	_images += 1; _temps_im += dt
+	if _temps_im >= 0.5: # images par seconde et définition réelles
+		var lent: bool = jeu.logiciel() and v.distance < 800; _compte.visible = jeu.compteur or lent
+		if _compte.visible: _compte.text = "%d i/s · %s" % [roundi(_images / _temps_im), jeu.nom_image()] + ("\nLe navigateur n'utilise pas la carte graphique : activez l'accélération matérielle dans ses réglages." if lent else ""); _compte.position = Vector2(20, 70) * k; _compte.scale = Vector2.ONE * k
+		_images = 0; _temps_im = 0.0
+var _vit_vue := -1
+var _taille_vue := Vector2.ZERO
 
 func _faire_menu() -> void:
 	_menu = PanelContainer.new(); _menu.visible = false; _menu.set_anchors_and_offsets_preset(PRESET_CENTER); _menu.grow_horizontal = GROW_DIRECTION_BOTH; _menu.grow_vertical = GROW_DIRECTION_BOTH; _menu.process_mode = PROCESS_MODE_WHEN_PAUSED
@@ -31,6 +69,8 @@ func _faire_menu() -> void:
 	b.call(func() -> String: return "Reprendre", basculer_menu)
 	b.call(func() -> String: return "Carte de Lomé", func() -> void: basculer_menu(); carte.ouvrir())
 	b.call(func() -> String: return "Image : " + jeu.nom_qualite(), func() -> void: jeu.changer_qualite())
+	b.call(func() -> String: return "Définition : " + jeu.nom_definition(), func() -> void: jeu.changer_definition())
+	b.call(func() -> String: return "Compteur d'images : " + ("Oui" if jeu.compteur else "Non"), func() -> void: jeu.changer_compteur())
 	b.call(func() -> String: return "Heure : " + jeu.heure, func() -> void: jeu.changer_heure())
 	b.call(func() -> String: return "Conduite : " + jeu.conduite, func() -> void: jeu.changer_conduite())
 	b.call(func() -> String: return "Direction : " + ("Flèches" if jeu.fleches else "Volant"), func() -> void: jeu.changer_direction())
@@ -69,9 +109,12 @@ func ouvrir_choix(on: bool) -> void:
 func _cadrer() -> void:
 	_choix.scale = Vector2.ONE * _k; _choix.position = Vector2(20, 72) * _k; _choix.size = Vector2(minf((size.x - 220 * _k) / _k, 11 * 148 + 12), 0)
 
-func basculer_menu() -> void: _menu.pivot_offset = _menu.size / 2; _menu.scale = Vector2.ONE * minf(_k, size.y / 640.0); _menu.visible = not _menu.visible; get_tree().paused = _menu.visible; _doigts.clear()
+func basculer_menu() -> void: _menu.pivot_offset = _menu.size / 2; _menu.scale = Vector2.ONE * minf(_k, size.y / 640.0); _menu.visible = not _menu.visible; get_tree().paused = _menu.visible; _doigts.clear(); relacher()
+
+func relacher() -> void: _tourne = false; _libre = false; jeu.camera.tenu = false
 
 func _notification(n: int) -> void:
+	if n == NOTIFICATION_APPLICATION_FOCUS_OUT and _menu: relacher()
 	if n == NOTIFICATION_WM_GO_BACK_REQUEST and _menu: basculer_menu()
 
 func _boutons() -> Dictionary: # nom -> [centre, rayon]
@@ -95,7 +138,7 @@ func _input(e: InputEvent) -> void:
 			for k: String in _boutons():
 				var b: Array = _boutons()[k]
 				if p.distance_to(b[0]) < b[1] * 1.22: role = k
-			if role == "" and p.x < size.x * 0.5 and not jeu.fleches: role = "volant"
+			if role == "" and p.x < size.x * 0.36 and p.y > size.y * 0.42 and not jeu.fleches: role = "volant" # partout ailleurs, le doigt tourne autour de la voiture
 			match role:
 				"pause": basculer_menu(); return
 				"carte": carte.ouvrir(); return
@@ -111,17 +154,23 @@ func _input(e: InputEvent) -> void:
 		var d: Array = _doigts[e.index]; var p1 := (e as InputEventScreenDrag).position
 		if d[0] == "regard": jeu.camera.tourner((p1 - d[2]) / size.y * 3.4)
 		d[2] = p1
-	elif e is InputEventMouseMotion and e.device != InputEvent.DEVICE_ID_EMULATION and not tactile: # le curseur suffit, sans cliquer
-		if _souris.distance_to(e.position) < size.x * 0.25 and not (_choix.visible and _choix.get_global_rect().has_point(e.position)): jeu.camera.tourner((e.position - _souris) / size.x * TAU * 1.15)
-		_souris = e.position
+	elif e is InputEventMouseMotion and e.device != InputEvent.DEVICE_ID_EMULATION:
+		if _tourne or _libre: # le curseur seul ne fait rien : clic droit maintenu, ou double clic
+			_bouge += e.relative.length(); if e.relative.length() < size.x * 0.25: jeu.camera.tourner(e.relative / size.x * TAU * 1.15)
 	elif e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]: jeu.camera.zoomer(0.93 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.075)
-	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed: jeu.camera.tenu = false
-	elif e is InputEventMouseButton and e.pressed and e.device != InputEvent.DEVICE_ID_EMULATION:
-		var bs := _boutons()
-		if e.position.distance_to(bs.pause[0]) < bs.pause[1] * 1.2: basculer_menu()
-		elif e.position.distance_to(bs.carte[0]) < bs.carte[1]: carte.ouvrir()
-		elif e.position.distance_to(bs.auto[0]) < bs.auto[1] * 1.2: ouvrir_choix(not _choix.visible)
-		elif e.button_index == MOUSE_BUTTON_LEFT: jeu.camera.tenu = true
+	elif e is InputEventMouseButton and e.device != InputEvent.DEVICE_ID_EMULATION and e.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+		if not e.pressed:
+			_tourne = false; _libre = _libre and _bouge <= 6.0 # double clic maintenu puis relâché : terminé
+		else:
+			var bs := _boutons(); _libre = false
+			if e.button_index == MOUSE_BUTTON_LEFT:
+				if e.position.distance_to(bs.pause[0]) < bs.pause[1] * 1.2: basculer_menu(); return
+				if e.position.distance_to(bs.carte[0]) < bs.carte[1]: carte.ouvrir(); return
+				if e.position.distance_to(bs.auto[0]) < bs.auto[1] * 1.2: ouvrir_choix(not _choix.visible); return
+				if not e.double_click or _choix.visible and _choix.get_global_rect().has_point(e.position): jeu.camera.tenu = false; return
+				_libre = true
+			_tourne = true; _bouge = 0.0
+		jeu.camera.tenu = _tourne or _libre
 
 func commandes() -> Dictionary:
 	var c := {volant = 0.0, gaz = 0.0, frein = false, main = false, nitro = false}
@@ -137,7 +186,7 @@ func commandes() -> Dictionary:
 	return c
 
 func _process(dt: float) -> void:
-	_k = clampf(minf(size.x, size.y) / 720.0, 0.7, 1.6); queue_redraw()
+	_k = clampf(minf(size.x, size.y) / 720.0, 0.7, 1.6); _actualiser(dt)
 	if _choix.visible:
 		_reste -= dt; _cadrer()
 		if _reste <= 0: _choix.visible = false
@@ -157,16 +206,6 @@ func _lieu() -> String: # le lieu tout proche, sinon le grand carrefour, sinon l
 		_rue_n = nom
 	return _rue_n
 
-## Sur le petit plan : itinéraire et lieux proches.
-func _reperes(cp: Vector2, rp: float, ex: float, pos: Vector2, cap: float, k: float) -> void:
-	var a := func(p: Vector2) -> Vector2: return ((p - pos) * ex).rotated(cap)
-	for i in range(0, jeu.trajet.size() - 1):
-		var u: Vector2 = a.call(jeu.trajet[i]); var w: Vector2 = a.call(jeu.trajet[i + 1]); if u.length() < rp and w.length() < rp: draw_line(cp + u, cp + w, Color("#3fa0ff"), 4.5 * k, true)
-	for l: Array in jeu.quartier.lieux: if l[3] != "quartier" and absf(l[1] - pos.x) < 230 and absf(l[2] - pos.y) < 230: var u: Vector2 = a.call(Vector2(l[1], l[2])); if u.length() < rp: draw_circle(cp + u, 3.2 * k, carte._couleur.get(l[3], Color.WHITE), true, -1, true)
-	if jeu.but_nom != "":
-		var u: Vector2 = a.call(jeu.but); draw_circle(cp + u.limit_length(rp), 5.5 * k, Color("#3fa0ff"), true, -1, true); draw_circle(cp + u.limit_length(rp), 2.4 * k, Color.WHITE, true, -1, true)
-		var f := get_theme_default_font(); var z := int(15 * k); var t := "%s · %s" % [jeu.but_nom, ("%d m" % (int(jeu.reste / 10) * 10)) if jeu.reste < 1000 else ("%.1f km" % (jeu.reste / 1000)).replace(".", ",")]; var wt := f.get_string_size(t, 0, -1, z).x; var r := Rect2(size.x - 20 * k - wt - 24 * k, 180 * k, wt + 24 * k, 28 * k); _pilule(r, 0.55); draw_string(f, r.position + Vector2(12, 19.5) * k, t, 0, -1, z, Color("#9fd0ff"))
-
 func _pilule(r: Rect2, a: float) -> void:
 	var s := StyleBoxFlat.new(); s.bg_color = Color(0.047, 0.059, 0.078, a); s.set_corner_radius_all(int(r.size.y / 2)); s.border_color = Color(1, 1, 1, 0.13); s.set_border_width_all(1); s.anti_aliasing_size = 0.7; draw_style_box(s, r)
 
@@ -176,18 +215,13 @@ func _draw() -> void:
 	var t1: String = _lieu(); var t2 := ("%.1f km" % (v.distance / 1000)).replace(".", ","); var z := int(19 * k); var w1 := f.get_string_size(t1, 0, -1, z).x; var w2 := f.get_string_size(t2, 0, -1, z).x; var x := 20 * k; var y := 18 * k; var h := 38 * k; var w := w1 + w2 + 62 * k; _large = w
 	_pilule(Rect2(x, y, w, h), 0.5); draw_string(f, Vector2(x + 18 * k, y + h * 0.68), t1, 0, -1, z, blanc); draw_rect(Rect2(x + 31 * k + w1, y + h * 0.28, 1, h * 0.44), Color(1, 1, 1, 0.25)); draw_string(f, Vector2(x + 44 * k + w1, y + h * 0.68), t2, 0, -1, z, Color(blanc, 0.8))
 	var n := Rect2(x + 18 * k, y + h + 7 * k, w - 36 * k, 4.5 * k); draw_rect(n, Color(0.05, 0.06, 0.08, 0.45)); draw_rect(Rect2(n.position, Vector2(n.size.x * v.nitro, n.size.y)), Color("#cfe9ff") if v.nitro_on and v.nitro > 0 else Color("#4f9bea"))
-	# vitesse
-	var c := Vector2(size.x / 2, size.y - 62 * k); var kmh := str(int(v.vitesse_kmh())); var zg := int(54 * k); draw_arc(c, 50 * k, deg_to_rad(140), deg_to_rad(400), 48, Color(0, 0, 0, 0.35), 6 * k, true); var rg := clampf((v.regime - 0.25) / 0.8, 0.01, 1); draw_arc(c, 50 * k, deg_to_rad(140), deg_to_rad(140 + 260 * rg), 48, Color("#ff8a73") if rg > 0.88 else Color("#e8784e") if rg > 0.62 else Color("#6faee6"), 6 * k, true)
-	var wk := f.get_string_size(kmh, 0, -1, int(zg * 0.72)).x
-	for o in [Vector2(1.5, 1.5) * k, Vector2.ZERO]: var cl := Color(0, 0, 0, 0.45) if o != Vector2.ZERO else blanc; draw_string(f, c + Vector2(-wk / 2, 12 * k) + o, kmh, 0, -1, int(zg * 0.72), cl); draw_string(f, c + Vector2(-17 * k, 32 * k) + o, "km/h", 0, -1, int(14 * k), Color(cl, cl.a * 0.85))
+	var c := Vector2(size.x / 2, size.y - 62 * k)
 	if jeu.voiture.arriere < 6.0: # radar de recul : trois arcs et la distance
 		var dr: float = maxf(0.0, jeu.voiture.arriere); var cr := Color("#ff4d3a") if dr < 1.2 else Color("#ffb02e") if dr < 2.8 else Color("#5fe08a")
 		for i in 3: draw_arc(c + Vector2(0, -78 * k), (14 + i * 9) * k, PI * 0.2, PI * 0.8, 16, Color(cr, 1.0 if dr < 1.2 + i * 1.8 or i == 2 else 0.22), 4 * k, true)
 		var td := ("%.1f m" % dr).replace(".", ","); draw_string_outline(f, c + Vector2(-22 * k, -84 * k), td, 0, -1, int(17 * k), 4, Color(0, 0, 0, 0.6)); draw_string(f, c + Vector2(-22 * k, -84 * k), td, 0, -1, int(17 * k), cr)
-	# plan tourné dans le sens de la route
-	var rp := 76 * k; var cp := Vector2(size.x - rp - 20 * k, rp + 18 * k); draw_circle(cp, rp, Color(0.047, 0.059, 0.078, 0.5), true, -1, true); var q: Quartier = jeu.quartier; var ex := 0.36 * k; var pts := PackedVector2Array(); var uvs := PackedVector2Array(); var tm := q.etendue; var pos := Vector2(v.global_position.x, v.global_position.z) - q.origine; var cap := v.global_rotation.y
-	for i in 40: var a := TAU * i / 40.0; var d := Vector2(cos(a), sin(a)) * (rp - 3 * k); pts.append(cp + d); uvs.append((pos + d.rotated(-cap) / ex) / tm)
-	draw_colored_polygon(pts, Color.WHITE, uvs, _plan); _reperes(cp, rp - 5 * k, ex, pos + q.origine, cap, k); draw_arc(cp, rp - 1, 0, TAU, 56, Color(1, 1, 1, 0.16), 1.5, true); draw_colored_polygon(PackedVector2Array([cp + Vector2(0, -10) * k, cp + Vector2(7, 8) * k, cp + Vector2(0, 4) * k, cp + Vector2(-7, 8) * k]), Color("#e8784e"))
+	if jeu.but_nom != "": # destination sous le petit plan
+		var zb := int(15 * k); var t := "%s · %s" % [jeu.but_nom, ("%d m" % (int(jeu.reste / 10) * 10)) if jeu.reste < 1000 else ("%.1f km" % (jeu.reste / 1000)).replace(".", ",")]; var wt := f.get_string_size(t, 0, -1, zb).x; var r := Rect2(size.x - 20 * k - wt - 24 * k, 180 * k, wt + 24 * k, 28 * k); _pilule(r, 0.55); draw_string(f, r.position + Vector2(12, 19.5) * k, t, 0, -1, zb, Color("#9fd0ff"))
 	if jeu.camera.recul: # rappel discret : on regarde vers l'arrière
 		var tr := "MARCHE ARRIÈRE"; var zr := int(16 * k); var wr := f.get_string_size(tr, 0, -1, zr).x; _pilule(Rect2(size.x / 2 - wr / 2 - 16 * k, 66 * k, wr + 32 * k, 32 * k), 0.55); draw_string(f, Vector2(size.x / 2 - wr / 2, 88 * k), tr, 0, -1, zr, Color("#ffb39c"))
 	# touches

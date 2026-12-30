@@ -8,14 +8,15 @@ const HEURES := {
 const QUALITES := ["Auto", "Léger", "Beau", "Ultra"]
 ## Du plus rapide au plus beau. haut : lignes d'image 3D ; ombre : portée ; coupes : cascades ; r : rayon des vrais modèles.
 const NIVEAUX := [
-	{haut = 432, msaa = 0, ombre = 38.0, coupes = 1, atlas = 1024, r = 85.0, lueur = false, autos = 12, gens = 20, riche = false},
-	{haut = 540, msaa = 0, ombre = 50.0, coupes = 1, atlas = 2048, r = 110.0, lueur = false, autos = 16, gens = 30, riche = false},
-	{haut = 648, msaa = 1, ombre = 60.0, coupes = 1, atlas = 2048, r = 135.0, lueur = false, autos = 20, gens = 40, riche = false},
-	{haut = 720, msaa = 1, ombre = 75.0, coupes = 1, atlas = 2048, r = 165.0, lueur = true, autos = 24, gens = 52, riche = false},
-	{haut = 900, msaa = 1, ombre = 120.0, coupes = 2, atlas = 4096, r = 200.0, lueur = true, autos = 28, gens = 66, riche = true},
-	{haut = 1080, msaa = 1, ombre = 160.0, coupes = 2, atlas = 4096, r = 250.0, lueur = true, autos = 32, gens = 84, riche = true},
-	{haut = 1600, msaa = 2, ombre = 300.0, coupes = 4, atlas = 4096, r = 330.0, lueur = true, autos = 38, gens = 120, riche = true},
+	{haut = 540, msaa = 0, ombre = 38.0, coupes = 1, atlas = 1024, r = 85.0, lueur = false, autos = 12, gens = 20, riche = false},
+	{haut = 640, msaa = 0, ombre = 50.0, coupes = 1, atlas = 2048, r = 110.0, lueur = false, autos = 16, gens = 30, riche = false},
+	{haut = 800, msaa = 1, ombre = 60.0, coupes = 1, atlas = 2048, r = 135.0, lueur = false, autos = 20, gens = 40, riche = false},
+	{haut = 960, msaa = 1, ombre = 75.0, coupes = 1, atlas = 2048, r = 165.0, lueur = true, autos = 24, gens = 52, riche = false},
+	{haut = 1080, msaa = 1, ombre = 95.0, coupes = 1, atlas = 4096, r = 200.0, lueur = true, autos = 28, gens = 66, riche = true},
+	{haut = 1440, msaa = 1, ombre = 160.0, coupes = 2, atlas = 4096, r = 250.0, lueur = true, autos = 32, gens = 84, riche = true},
+	{haut = 2160, msaa = 2, ombre = 300.0, coupes = 4, atlas = 4096, r = 330.0, lueur = true, autos = 38, gens = 120, riche = true},
 ]
+const DEFINITIONS := [0, 720, 1080, 1440, 2160] # lignes d'image ; 0 : selon la machine
 const REGLAGES := "user://reglages.cfg"
 
 var voiture: Voiture
@@ -27,12 +28,16 @@ var sonde := ReflectionProbe.new()
 var ciel: ShaderMaterial
 var heure := "Jour"
 var qualite := 0 # 0 : automatique, puis Léger, Beau, Ultra
-var niveau := 3
+var niveau := 4
+var definition := 0
+var compteur := false
+var puce := "" # carte graphique vue par le navigateur
+var _lent := 0
 var _plafond := 6
 var _temps := PackedFloat32Array()
 var _dernier := 0
 var _stable := 0.0
-var _pause := 1.5
+var _pause := 5.0 # les premières secondes préparent les matières
 var _debut := 0.0
 var _fige := false
 var _cle := "t2"
@@ -48,9 +53,9 @@ var _plouf := 0.0
 @onready var quartier: Quartier = $Quartier
 
 func _ready() -> void:
-	niveau = 1 if doigts() else 3
+	niveau = 1 if doigts() else 4
 	var f := ConfigFile.new()
-	if f.load(REGLAGES) == OK: qualite = clampi(f.get_value("image", "mode", 0), 0, 3); niveau = clampi(f.get_value("image", "niveau", niveau), 0, 5); heure = f.get_value("image", "heure", heure); _cle = f.get_value("voiture", "cle", _cle); _couleur = f.get_value("voiture", "couleur", _couleur); conduite = f.get_value("jeu", "conduite", conduite); fleches = f.get_value("jeu", "fleches", fleches); son = f.get_value("jeu", "son", son)
+	if f.load(REGLAGES) == OK: definition = clampi(f.get_value("image", "definition", 0), 0, 4); compteur = f.get_value("image", "compteur", false); qualite = clampi(f.get_value("image", "mode", 0), 0, 3); niveau = clampi(f.get_value("image", "niveau06", niveau), 0, 5); heure = f.get_value("image", "heure", heure); _cle = f.get_value("voiture", "cle", _cle); _couleur = f.get_value("voiture", "couleur", _couleur); conduite = f.get_value("jeu", "conduite", conduite); fleches = f.get_value("jeu", "fleches", fleches); son = f.get_value("jeu", "son", son)
 	if not HEURES.has(heure): heure = "Jour"
 	var w := WorldEnvironment.new(); w.environment = env; add_child(w); add_child(soleil)
 	ciel = ShaderMaterial.new(); ciel.shader = load("res://shaders/ciel.gdshader"); ciel.set_shader_parameter("grain", load("res://textures/bruit.png"))
@@ -64,6 +69,7 @@ func _ready() -> void:
 	AudioServer.set_bus_mute(0, not son)
 	for i in 6: var l := OmniLight3D.new(); l.omni_range = 19; l.light_color = Color("#ffc98a"); l.light_energy = 16; l.omni_attenuation = 1.3; l.visible = false; add_child(l); _lampes.append(l)
 	_ambiance()
+	if web: puce = str(JavaScriptBridge.eval("(()=>{try{const g=document.createElement('canvas').getContext('webgl2'),e=g.getExtension('WEBGL_debug_renderer_info'),n=e?String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)):'';g.getExtension('WEBGL_lose_context')?.loseContext();const m=n.match(/ANGLE \\([^,]*, *(.*?)(?: Direct3D| \\(0x|, |$)/);return (m?m[1]:n).slice(0,48)}catch(e){return ''}})()", true))
 	hud = Hud.new(); hud.jeu = self; var c := CanvasLayer.new(); c.add_child(hud); add_child(c)
 	appliquer(); quartier.suivre(voiture.global_position, true)
 	if "essai" in OS.get_cmdline_user_args() and ResourceLoader.exists("res://essais/essai.gd"): var e: Node = load("res://essais/essai.gd").new(); e.jeu = self; add_child(e)
@@ -94,12 +100,23 @@ func appliquer() -> void:
 ## Tout ce qui pèse sur la fluidité, d'un seul coup.
 func reglage() -> void:
 	var n: Dictionary = NIVEAUX[niveau]; var plein := RenderingServer.get_current_rendering_method() == "forward_plus"; var v := get_viewport()
-	v.scaling_3d_scale = clampf(float(n.haut) / maxf(1.0, get_window().size.y), 0.4, 1.0); v.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][n.msaa]
+	v.scaling_3d_scale = _echelle(); v.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][n.msaa]
 	soleil.shadow_enabled = true; soleil.directional_shadow_mode = {1: DirectionalLight3D.SHADOW_ORTHOGONAL, 2: DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, 4: DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS}[n.coupes]
 	soleil.directional_shadow_max_distance = n.ombre; soleil.directional_shadow_split_1 = 0.22 if n.coupes == 2 else 0.07; soleil.directional_shadow_split_2 = 0.2; soleil.directional_shadow_split_3 = 0.48; soleil.directional_shadow_blend_splits = n.coupes > 1; soleil.directional_shadow_fade_start = 0.75; soleil.shadow_bias = 0.04; soleil.shadow_normal_bias = 1.4
 	RenderingServer.directional_shadow_atlas_set_size(n.atlas, true); RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW if niveau < 4 else RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)
-	env.glow_enabled = n.lueur; quartier.portee(n.r); vie.nombre(n.autos, n.gens)
+	env.glow_enabled = n.lueur; quartier.portee_ombre = n.ombre; quartier.portee(n.r); vie.nombre(n.autos, n.gens)
 	Matieres.richesse(n.riche); Matieres.shader("sol").set_shader_parameter("pas", 0 if web or doigts() or niveau < 4 else 16 if niveau < 6 else 32)
+
+## Une définition choisie est respectée, même au-delà de l'écran (l'image est alors calculée plus fine puis réduite).
+func _echelle() -> float: var h := maxf(1.0, get_window().size.y); return clampf(DEFINITIONS[definition] / h, 0.3, 2.0) if definition else clampf(NIVEAUX[niveau].haut / h, 0.4, 1.0)
+func nom_definition() -> String: return ["Auto", "720p", "1080p", "1440p", "4K"][definition]
+func changer_definition() -> void: definition = (definition + 1) % DEFINITIONS.size(); _reprendre(); appliquer()
+func changer_compteur() -> void: compteur = not compteur; sauver()
+func _reprendre() -> void: _plafond = 6; _fige = false; _debut = 0.0; _pause = 2.0; _lent = 0; _temps.clear()
+func nom_image() -> String:
+	var s := get_window().size; var e := _echelle(); return "%d × %d · %s%s" % [roundi(s.x * e), roundi(s.y * e), nom_qualite() if qualite else "Auto %d/6" % (niveau + 1), " · " + puce if puce else ""]
+## Sans carte graphique, le navigateur dessine au processeur : aucun réglage ne peut alors atteindre 60 images par seconde.
+func logiciel() -> bool: return puce.to_lower().contains("swiftshader") or puce.to_lower().contains("llvmpipe") or puce.to_lower().contains("basic render")
 
 func nom_qualite() -> String: return QUALITES[qualite]
 
@@ -110,19 +127,23 @@ func _surveiller() -> void:
 	if _pause > 0: _pause -= ms / 1000.0; return
 	_temps.append(ms); if _temps.size() < 40: return
 	var l := _temps.duplicate(); l.sort(); var med: float = l[l.size() / 2]; var haut: float = l[int(l.size() * 0.85)]; _temps.clear()
-	if med > 18.6 or haut > 27.0:
+	if med > 18.6 or haut > 30.0:
+		_lent += 1; if _lent < (2 if med < 26 else 1): return # un à-coup isolé ne compte pas
+		_lent = 0
 		if _debut == 0.0: _debut = med
 		_stable = 0.0
 		if niveau > 0: _plafond = niveau - 1; _niveau(niveau - (2 if med > 30 and niveau > 1 else 1))
 		elif med > _debut * 0.9 and _debut > 0: _fige = true; _niveau(1) # l'écran ou la machine bloque ailleurs : inutile d'enlaidir
 		else: _fige = true
 	else:
-		_stable += 40.0 * med / 1000.0
+		_lent = 0; _stable += 40.0 * med / 1000.0; _calme += 40.0 * med / 1000.0
+		if _calme > 45.0: _calme = 0.0; _plafond = mini(_plafond + 1, 5) # on réessaie plus beau de temps en temps
 		if _stable > 7.0 and niveau < mini(_plafond, 5): _stable = 0.0; _niveau(niveau + 1)
-func _niveau(n: int) -> void: niveau = n; _pause = 1.2; appliquer()
+var _calme := 0.0
+func _niveau(n: int) -> void: _calme = 0.0; niveau = n; _pause = 1.2; appliquer()
 
 func sauver() -> void:
-	var f := ConfigFile.new(); f.set_value("image", "mode", qualite); f.set_value("image", "niveau", niveau); f.set_value("image", "heure", heure); f.set_value("jeu", "conduite", conduite); f.set_value("jeu", "fleches", fleches); f.set_value("jeu", "son", son); f.set_value("voiture", "cle", _cle); f.set_value("voiture", "couleur", _couleur); f.save(REGLAGES)
+	var f := ConfigFile.new(); f.set_value("image", "mode", qualite); f.set_value("image", "niveau06", niveau); f.set_value("image", "definition", definition); f.set_value("image", "compteur", compteur); f.set_value("image", "heure", heure); f.set_value("jeu", "conduite", conduite); f.set_value("jeu", "fleches", fleches); f.set_value("jeu", "son", son); f.set_value("voiture", "cle", _cle); f.set_value("voiture", "couleur", _couleur); f.save(REGLAGES)
 
 func choisir(cle: String, couleur := "") -> void: _cle = cle; _couleur = couleur; voiture.changer(cle, couleur); hud.marquer(); sauver(); _telecharger(cle)
 func voisine(pas: int) -> void:
@@ -151,7 +172,7 @@ func _ambiance() -> void:
 	var a := AudioStreamPlayer.new(); var w: AudioStreamWAV = load("res://sons/ville.wav").duplicate(); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_end = int(w.get_length() * w.mix_rate); a.stream = w; a.volume_db = -20; add_child(a); a.play()
 
 func _process(_dt: float) -> void:
-	_suivre_trajet(_dt); var p := voiture.global_position; quartier.suivre(p); _surveiller(); var but := (p / 12.0).round() * 12.0 if niveau < 6 else p
+	_suivre_trajet(_dt); var p := voiture.global_position; quartier.suivre(p); quartier.regarder(camera); _surveiller(); var but := (p / 12.0).round() * 12.0 if niveau < 6 else p
 	but.y = 0
 	if sonde.position.distance_to(but) > 0.01: sonde.position = but
 	if _lampes[0].visible and Engine.get_process_frames() % 12 == 0: # les six lampadaires les plus proches éclairent vraiment
@@ -176,13 +197,15 @@ func _axe(a: JoyAxis) -> float: var v := Input.get_joy_axis(0, a); return v if a
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode == KEY_M: hud.carte.ouvrir(); return # la touche marquée M, sur tous les claviers
 		match e.physical_keycode:
 			KEY_C: camera.suivante()
 			KEY_R: remettre()
 			KEY_N: changer_heure()
 			KEY_G: changer_qualite()
 			KEY_K: klaxonner()
-			KEY_M: changer_son()
+			KEY_B: changer_son()
+			KEY_F: changer_compteur()
 			KEY_TAB, KEY_P: hud.carte.ouvrir()
 			KEY_V: hud.ouvrir_choix(not hud.choix_ouvert())
 			KEY_PAGEDOWN: voisine(1)
@@ -219,5 +242,5 @@ func changer_direction() -> void: fleches = not fleches; sauver()
 func changer_son() -> void: son = not son; AudioServer.set_bus_mute(0, not son); sauver()
 func changer_heure() -> void: var k := HEURES.keys(); heure = k[(k.find(heure) + 1) % k.size()]; appliquer()
 func changer_qualite() -> void:
-	qualite = (qualite + 1) % 4; if qualite == 0: niveau = 1 if doigts() else 3; _plafond = 6; _fige = false; _debut = 0.0
+	qualite = (qualite + 1) % 4; _reprendre(); if qualite == 0: niveau = 1 if doigts() else 4
 	appliquer()

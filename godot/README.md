@@ -11,7 +11,9 @@ Les 11 voitures dans Lomé (3,5 × 2,8 km, rues et 327 lieux réels, échelle r�
 | Vue / remise en route | C / R | Y / X |
 | Menu des voitures / voiture suivante | V / Page bas | Back / croix |
 | Heure / image | N / G | menu |
-| Grande carte | P ou Tab | menu |
+| Grande carte | M (ou P, Tab) | menu |
+| Tourner autour de la voiture | clic droit maintenu, ou double clic | — |
+| Images par seconde / son | F / B | menu |
 | Menu | Échap | Start |
 
 **Modifier la ville**

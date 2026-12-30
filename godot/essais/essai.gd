@@ -47,6 +47,42 @@ func _go() -> void:
 			var c := a[6].split_floats(","); v.placer(jeu.quartier.retour(Vector3(c[0], 0, c[1]), Vector3(-sin(deg_to_rad(float(a[7]))), 0, -cos(deg_to_rad(float(a[7])))))); if a.size() > 8: jeu.choisir(a[8])
 			jeu.camera._pret = false; await attendre(26); await photo(a[5])
 		"vie": await _vie()
+		"remplir": # remplir <n> : coût du dessin seul (scène figée), image complète puis sans certaines parties
+			var q: Quartier = jeu.quartier; var n := int(a[5])
+			for lieu in [Vector2(-576, -985), Vector2(-517, -1784), Vector2(-300, -300)]:
+				jeu.aller(lieu); await attendre(40); jeu.vie.set_process(false); jeu.set_process(false); jeu.hud.set_process(false); RenderingServer.render_loop_enabled = true; for i in 3: await get_tree().process_frame
+				var t0 := Time.get_ticks_usec(); for i in n: await get_tree().process_frame
+				print("remplir %s : %.0f ms par image" % [lieu, (Time.get_ticks_usec() - t0) / 1000.0 / n]); jeu.vie.set_process(true); jeu.set_process(true); jeu.hud.set_process(true)
+		"poids_image": # ce que coûte chaque partie du dessin, au même endroit
+			var q: Quartier = jeu.quartier; jeu.aller(Vector2(-576, -985)); await attendre(40); jeu.vie.set_process(false); jeu.set_process(false); jeu.hud.set_process(false); RenderingServer.render_loop_enabled = true
+			var sol: Node3D = q.get_node("Sol"); var vp := get_viewport(); var pr: Array = q._noeuds_mm.values().filter(func(n: Node3D) -> bool: return n.visible)
+			var l := {"tout": func(_o: bool) -> void: pass, "sans sol": func(o: bool) -> void: sol.visible = not o, "sol léger": func(o: bool) -> void: Matieres.richesse(not o), "sans modèles proches": func(o: bool) -> void: for n: Node3D in pr: n.visible = not o, "sans MSAA": func(o: bool) -> void: vp.msaa_3d = Viewport.MSAA_DISABLED if o else Viewport.MSAA_2X, "sans ombres": func(o: bool) -> void: jeu.soleil.shadow_enabled = not o, "sans lueur": func(o: bool) -> void: jeu.env.glow_enabled = not o, "sans vie": func(o: bool) -> void: jeu.vie.visible = not o, "sans voiture": func(o: bool) -> void: v.visible = not o, "ciel seul": func(o: bool) -> void: q.visible = not o; jeu.vie.visible = not o; v.visible = not o}
+			for k: String in l:
+				l[k].call(true); for i in 3: await get_tree().process_frame
+				var t0 := Time.get_ticks_usec(); for i in 5: await get_tree().process_frame
+				print("poids %s : %.0f ms" % [k, (Time.get_ticks_usec() - t0) / 5000.0]); l[k].call(false)
+		"calcul": # temps de calcul par image, sans dessin, en roulant : tout, puis chaque partie arrêtée
+			var q: Quartier = jeu.quartier; jeu.aller(Vector2(-576, -985)); v.gaz = 1.0; for i in 200: await get_tree().process_frame
+			var l := {"tout": func(_o: bool) -> void: pass, "sans vie": func(o: bool) -> void: jeu.vie.set_process(not o); jeu.vie.set_physics_process(not o), "sans passants": func(o: bool) -> void: jeu.vie.nombre(28, 0 if o else 66), "sans affichage": func(o: bool) -> void: jeu.hud.set_process(not o), "sans voiture": func(o: bool) -> void: v.set_physics_process(not o), "sans caméra": func(o: bool) -> void: jeu.camera.set_process(not o), "sans jeu": func(o: bool) -> void: jeu.set_process(not o)}
+			for tour in 2:
+				for k: String in l:
+					l[k].call(true); for i in 5: await get_tree().process_frame
+					var t0 := Time.get_ticks_usec(); var pire := 0; var t1 := t0
+					for i in 240: await get_tree().process_frame; var t2 := Time.get_ticks_usec(); pire = maxi(pire, t2 - t1); t1 = t2
+					print("calcul %s : %.2f ms par image, pire %.1f" % [k, (Time.get_ticks_usec() - t0) / 240000.0, pire / 1000.0]); l[k].call(false); for i in 60: await get_tree().process_frame
+		"postes": # postes : ce que coûte chaque partie, en dessins et en triangles, à trois endroits
+			var q: Quartier = jeu.quartier; var g := {"voiture": [v], "hud": [jeu.hud], "près": q._noeuds_mm.values(), "repères et lointain": q.get_children().filter(func(n: Node) -> bool: return n is GeometryInstance3D and n.name != "Sol" and not q._noeuds_mm.values().has(n)), "vie": [jeu.vie], "sol": [q.get_node("Sol")]}
+			var lire := func() -> Array: return [RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000]
+			for lieu in [Vector2(-576, -985), Vector2(200, 350), Vector2(-517, -1784)]:
+				jeu.aller(lieu); await attendre(50); jeu.vie.set_process(false); jeu.set_process(false); await attendre(3); var t: Array = lire.call(); var m := "%s total %d dessins %d k" % [lieu, t[0], t[1]]
+				for k: String in g:
+					var vus: Array = g[k].filter(func(n: Node) -> bool: return n.visible)
+					for n: Node in vus: n.visible = false
+					await attendre(3); var u: Array = lire.call(); m += " | %s %d, %d k" % [k, t[0] - u[0], t[1] - u[1]]
+					for n: Node in vus: n.visible = true
+				jeu.soleil.shadow_enabled = false; await attendre(3); var u: Array = lire.call(); m += " | ombres %d, %d k" % [t[0] - u[0], t[1] - u[1]]; jeu.soleil.shadow_enabled = true; print(m); jeu.vie.set_process(true); jeu.set_process(true)
+			var l := []; for n in v.find_children("*", "MeshInstance3D", true, false): if n.is_visible_in_tree(): l.append([n.name, n.mesh.get_surface_count()])
+			print("pièces de la voiture ", l)
 		"lieux": # « Y aller » et « Me guider » pour chaque lieu : sur la route, sans tomber, itinéraire trouvé
 			var q: Quartier = jeu.quartier; var rate := []; var o := Vector2(q.depart.x, q.depart.z); var loin := 0.0; var t0 := Time.get_ticks_usec(); var trop := 0
 			for l: Array in q.lieux:
@@ -115,6 +151,8 @@ func _physique() -> void:
 	print("\n".join(res))
 func _doigt(i: int, p: Vector2, on: bool) -> void: var e := InputEventScreenTouch.new(); e.index = i; e.position = get_viewport().get_final_transform() * p; e.pressed = on; Input.parse_input_event(e); Input.flush_buffered_events()
 func _touche(k: Key, on: bool) -> void: var e := InputEventKey.new(); e.keycode = k; e.physical_keycode = k; e.pressed = on; Input.parse_input_event(e); Input.flush_buffered_events()
+func _clic(b: MouseButton, p: Vector2, on: bool, double := false) -> void: var e := InputEventMouseButton.new(); e.button_index = b; e.position = get_viewport().get_final_transform() * p; e.pressed = on; e.double_click = double; Input.parse_input_event(e); Input.flush_buffered_events()
+func _glisse(p: Vector2, d: Vector2) -> void: var e := InputEventMouseMotion.new(); e.position = get_viewport().get_final_transform() * p; e.relative = get_viewport().get_final_transform().basis_xform(d); Input.parse_input_event(e); Input.flush_buffered_events()
 func _entrees() -> void:
 	var v: Voiture = jeu.voiture; var h: Hud = jeu.hud; var tick := get_tree().physics_frame; var ok := []
 	h.tactile = true; await attendre(2); var b := h._boutons(); var f := func(n: String) -> Vector2: return b[n][0]
@@ -136,6 +174,18 @@ func _entrees() -> void:
 	var carte: Control = h._cartes["x90plus"]; h._defile.scroll_horizontal = int(carte.position.x) - 100; await attendre(3); var pc := carte.get_global_rect().get_center(); _doigt(9, pc, true); await attendre(2); _doigt(9, pc, false); await attendre(3)
 	ok.append(["carte touchée", v.fiche.cle == "x90plus"]); ok.append(["volant ignoré sur la bande", h._doigts.is_empty()]); pc = (h._cartes["c#c8102e"] as Control).get_global_rect().get_center(); _doigt(9, pc, true); await attendre(2); _doigt(9, pc, false); await attendre(3); ok.append(["couleur touchée", v.teinte.is_equal_approx(Color("#c8102e"))])
 	_touche(KEY_PAGEDOWN, true); _touche(KEY_PAGEDOWN, false); await attendre(2); ok.append(["page suivante", v.fiche.cle == "dashing"]); ok.append(["4 roues, 1 caisse", v._roues.size() == 4 and v._caisse.get_child_count() == 2]); await attendre(400); ok.append(["bande refermée seule", not h.choix_ouvert()])
+	# vue : le curseur seul ne tourne rien ; clic droit maintenu, double clic et doigt tournent
+	h.tactile = false; var cam: Node3D = jeu.camera; var c := Vector2(700, 300); cam.recentrer(); _glisse(c, Vector2(90, 0)); ok.append(["curseur seul : la vue ne bouge pas", cam._lacet == 0.0])
+	_clic(MOUSE_BUTTON_LEFT, c, true); _glisse(c, Vector2(90, 0)); _clic(MOUSE_BUTTON_LEFT, c, false); ok.append(["clic simple : la vue ne bouge pas", cam._lacet == 0.0])
+	_clic(MOUSE_BUTTON_RIGHT, c, true); var tot := 0.0; var av: float = cam._lacet; for i in 20: _glisse(c, Vector2(60, 0)); tot += absf(wrapf(cam._lacet - av, -PI, PI)); av = cam._lacet
+	ok.append(["clic droit maintenu : tour complet", tot > TAU and cam.tenu]); _clic(MOUSE_BUTTON_RIGHT, c, false); av = cam._lacet; _glisse(c, Vector2(90, 0)); ok.append(["clic droit relâché", cam._lacet == av and not cam.tenu])
+	_clic(MOUSE_BUTTON_LEFT, c, true, true); _clic(MOUSE_BUTTON_LEFT, c, false); _glisse(c, Vector2(90, 0)); ok.append(["double clic : vue libre", cam._lacet != av and cam.tenu]); _clic(MOUSE_BUTTON_LEFT, c, true); _clic(MOUSE_BUTTON_LEFT, c, false); av = cam._lacet; _glisse(c, Vector2(90, 0)); ok.append(["clic suivant : fin de la vue libre", cam._lacet == av])
+	_clic(MOUSE_BUTTON_LEFT, c, true, true); _glisse(c, Vector2(90, 0)); _clic(MOUSE_BUTTON_LEFT, c, false); ok.append(["double clic maintenu puis relâché", cam._lacet != av and not cam.tenu])
+	h.tactile = true; _doigt(3, Vector2(700, 250), true); av = cam._lacet; var g2 := InputEventScreenDrag.new(); g2.index = 3; g2.position = get_viewport().get_final_transform() * Vector2(850, 250); g2.relative = Vector2(150, 0); Input.parse_input_event(g2); Input.flush_buffered_events(); ok.append(["doigt : tourne autour de la voiture", cam._lacet != av]); _doigt(3, Vector2(850, 250), false); ok.append(["doigt levé", not cam.tenu])
+	_touche(KEY_M, true); _touche(KEY_M, false); await attendre(2); ok.append(["M ouvre la carte", h.carte.visible and get_viewport().disable_3d])
+	var pts: int = h.carte._groupes.size(); h.carte._zoom = 0.01; h.carte._cadrer(); h.carte.queue_redraw(); await attendre(3); ok.append(["points filtrés : %d repères au départ, %d de loin, sur %d lieux" % [pts, h.carte._groupes.size(), jeu.quartier.lieux.size()], pts < 60 and h.carte._groupes.size() < 90])
+	_touche(KEY_M, true); _touche(KEY_M, false); await attendre(2); ok.append(["M ferme la carte", not h.carte.visible and not get_viewport().disable_3d and not get_tree().paused])
+	for i in 5: jeu.changer_definition(); await attendre(1); print("définition ", jeu.nom_definition(), " : ", jeu.nom_image())
 	print("fenêtre ", get_window().size, " affichage ", h.size)
 	for x in ok: print("ok  " if x[1] else "RATÉ ", x[0])
 func _voitures() -> void:

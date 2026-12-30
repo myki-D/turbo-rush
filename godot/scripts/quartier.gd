@@ -34,6 +34,11 @@ var _choix: Array = []
 var _mat_loin: ShaderMaterial
 var _formes := {}
 var _pas_zone := 2.5
+var _masques := {} # modèle -> cases proches où il se trouve, un bit par case
+var _boites := {} # case -> lignes des boîtes qui portent l'ombre des bâtiments
+var _mm_ombre: MultiMesh
+var portee_ombre := 75.0
+const OMBRE_VRAIE := ["manguier", "flamboyant", "cocotier", "palmier", "lampe", "poteau", "feu", "moto", "v", "passerelle", "conteneurs", "panneau"] # le reste passe par les boîtes
 
 func _ready() -> void:
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://donnees/lome.json")); fiches = JSON.parse_string(FileAccess.get_file_as_string("res://donnees/lieux.json"))
@@ -70,12 +75,18 @@ func _decor(d: Dictionary) -> void:
 		for i in range(1, l.size(), 3): cs[Vector2i(int(l[i]), int(l[i + 1]))] = Vector2i(o, int(l[i + 2])); o += int(l[i + 2])
 		_cases[modele] = cs; var mm := _paquet(Matieres.maille(modele)); mm.visible_instance_count = 0; mm.custom_aabb = AABB(Vector3(origine.x, -5, origine.y), Vector3(etendue.x, 60, etendue.y)); _paquets[modele] = mm
 		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.visible = false; mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(mi); _noeuds_mm[modele] = mi
-		if modele == "herbe": mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if not OMBRE_VRAIE.has(modele.get_slice("_", 0)): mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for b: Array in d.reperes: # grands repères : toujours les vrais
 		var tr := Transform3D(Basis(Vector3.UP, b[3]), Vector3(b[1], 0, b[2])); var mi := MeshInstance3D.new(); mi.mesh = Matieres.maille(b[0]); mi.transform = tr; mi.visibility_range_end = 1700 if fiches[b[0]][4] > 25 else 900; add_child(mi); var f: Variant = _forme(b[0])
 		if f: var c := StaticBody3D.new(); c.collision_layer = 2; c.collision_mask = 0; c.transform = tr; var cs := CollisionShape3D.new(); cs.shape = f[0]; cs.position = f[1]; c.add_child(cs); add_child(c)
 	_mat_loin = ShaderMaterial.new(); _mat_loin.shader = load("res://shaders/loin.gdshader"); _mat_loin.set_shader_parameter("origine", origine); _mat_loin.set_shader_parameter("carre", CASE)
+	_mm_ombre = _paquet(_maison_loin()); var mo := ShaderMaterial.new(); mo.shader = load("res://shaders/ombre_boite.gdshader"); _mm_ombre.mesh.surface_set_material(0, mo); _mm_ombre.custom_aabb = AABB(Vector3(origine.x, -5, origine.y), Vector3(etendue.x, 60, etendue.y)); var io := MultiMeshInstance3D.new(); io.multimesh = _mm_ombre; io.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; io.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(io)
 	var formes := [_maison_loin(), _arbre_loin(), _palmier_loin()]; for m: Mesh in formes: m.surface_set_material(0, _mat_loin)
+	for q: Array in d.loin:
+		if q[0] != 0: continue
+		for i in range(int(q[3]), int(q[3] + q[4])):
+			var c := Vector2i(int(_lignes[i * 20 + 16]), int(_lignes[i * 20 + 17])); if not _boites.has(c): _boites[c] = []
+			_boites[c].append(i)
 	for q: Array in d.loin: # genre, carré x, carré z, première ligne, nombre : les grands carrés derrière la caméra ou trop loin ne sont pas dessinés
 		var mm := _paquet(formes[int(q[0])]); mm.instance_count = int(q[4]); mm.buffer = _lignes.slice(int(q[3]) * 20, int(q[3] + q[4]) * 20); var o := Vector3(origine.x + q[1] * LOIN - 8, -60, origine.y + q[2] * LOIN - 8); mm.custom_aabb = AABB(o, Vector3(LOIN + 16, 90, LOIN + 16))
 		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; mi.visibility_range_end = 1750.0 if q[0] == 0 else 1250.0; add_child(mi)
@@ -157,15 +168,39 @@ func suivre(p: Vector3, tout := false) -> void:
 		_centre = c; _file = _paquets.keys(); _choix.clear(); var r := int(ceil(rayon / CASE)) + 1; var k := Vector2i(((c - origine) / CASE).floor())
 		for x in range(k.x - r, k.x + r + 1):
 			for y in range(k.y - r, k.y + r + 1): var d := ((Vector2(x, y) + Vector2(0.5, 0.5)) * CASE + origine).distance_to(c); if d < rayon: _choix.append([Vector2i(x, y), d])
+		_choix.sort_custom(func(a: Array, b: Array) -> bool: return a[1] < b[1]) # du plus proche au plus loin : ce qui est caché ne coûte presque rien
+		var bo := PackedFloat32Array(); for q: Array in _choix: if q[1] < portee_ombre + 60.0 and _boites.has(q[0]): for i: int in _boites[q[0]]: bo.append_array(_lignes.slice(i * 20, i * 20 + 20))
+		if bo.size(): _mm_ombre.visible_instance_count = -1; _mm_ombre.instance_count = bo.size() / 20; _mm_ombre.buffer = bo
+		else: _mm_ombre.visible_instance_count = 0
+		_vues.clear(); for i in _choix.size(): _vues.append((Vector2(_choix[i][0]) + Vector2(0.5, 0.5)) * CASE + origine)
+		_neufs.clear()
 	for i in (_file.size() if tout else 5):
 		if _file.is_empty(): break
-		var modele: String = _file.pop_back(); var cs: Dictionary = _cases[modele]; var b := PackedFloat32Array(); var lim := minf(rayon, 95.0) if modele == "herbe" else rayon
-		for q: Array in _choix: if q[1] < lim and cs.has(q[0]): var z: Vector2i = cs[q[0]]; b.append_array(_lignes.slice(z.x * 20, (z.x + z.y) * 20))
+		var modele: String = _file.pop_back(); var cs: Dictionary = _cases[modele]; var b := PackedFloat32Array(); var lim := minf(rayon, LIMITES.get(modele.get_slice("_", 0), 999.0)); var ma := 0
+		for i_ in _choix.size(): var q: Array = _choix[i_]; if q[1] < lim and cs.has(q[0]): var z: Vector2i = cs[q[0]]; ma |= 1 << (i_ % 63); b.append_array(_lignes.slice(z.x * 20, (z.x + z.y) * 20))
+		_neufs[modele] = ma
 		var n := b.size() / 20; var mm: MultiMesh = _paquets[modele]
 		if n > mm.instance_count or mm.instance_count > n * 3 + 24: mm.instance_count = n + n / 3 + 4
-		_noeuds_mm[modele].visible = n > 0; if n: b.resize(mm.instance_count * 20); mm.buffer = b
+		if n == 0: _noeuds_mm[modele].visible = false
+		if n: b.resize(mm.instance_count * 20); mm.buffer = b
 		mm.visible_instance_count = n
-	if _file.is_empty(): _mat_loin.set_shader_parameter("centre", _centre); _mat_loin.set_shader_parameter("rayon", rayon)
+	if _file.is_empty(): _mat_loin.set_shader_parameter("centre", _centre); _mat_loin.set_shader_parameter("rayon", rayon); _masques = _neufs.duplicate(); _cases_vues = _vues.duplicate(); _mien = -1
+
+## Chaque image : seuls les modèles présents dans le champ de la caméra (ou tout près, pour leur ombre) sont dessinés.
+var _vues := PackedVector2Array()
+var _cases_vues := PackedVector2Array()
+var _neufs := {}
+var _mien := -1
+const LIMITES := {"herbe": 95.0, "haie": 120.0, "moto": 110.0, "panneau": 150.0}
+func regarder(c: Camera3D) -> void:
+	if not _file.is_empty(): # pendant une recomposition, tout reste affiché
+		if _mien != -2: _mien = -2; for m: String in _paquets: _noeuds_mm[m].visible = _paquets[m].visible_instance_count > 0
+		return
+	var o := Vector2(c.global_position.x, c.global_position.z); var av := Vector2(-c.global_basis.z.x, -c.global_basis.z.z).normalized(); var dr := Vector2(-av.y, av.x); var s := get_viewport().get_visible_rect().size; var t := tan(deg_to_rad(c.fov * 0.5)) * s.x / s.y; var mar := 36.0 * sqrt(1.0 + t * t); var ma := 0
+	for i in _cases_vues.size():
+		var r := _cases_vues[i] - o; var f := r.dot(av); if r.length_squared() < 4900.0 or f > -36.0 and absf(r.dot(dr)) < f * t + mar: ma |= 1 << (i % 63)
+	if ma == _mien: return
+	_mien = ma; for m: String in _masques: _noeuds_mm[m].visible = _masques[m] & ma != 0
 
 func _forme(modele: String) -> Variant:
 	var e: Array = fiches[modele]; var f := modele.get_slice("_", 0); var r := 0.0
