@@ -28,6 +28,22 @@ func _go() -> void:
 				var we := WorldEnvironment.new(); we.environment = e; sv.add_child(we); var l := DirectionalLight3D.new(); l.rotation_degrees = Vector3(-42, -150, 0); l.light_energy = 1.3; sv.add_child(l)
 				var o := Voiture.new(); o.set_physics_process(false); sv.add_child(o); add_child(sv); o.set_physics_process(false); o.changer(f.cle); o._peinture.set_shader_parameter("paillettes", 0.0); var c := Camera3D.new(); c.fov = 11.5; c.position = Vector3(-7.6, 2.5, -10.2); sv.add_child(c); c.look_at_from_position(c.position * maxf(1.0, float(f.boite[4]) * 0.42), Vector3(0, float(f.boite[5]) * (0.43 if not f.has("penche") else 0.72), 0)); await attendre(6); await RenderingServer.frame_post_draw
 				sv.get_texture().get_image().save_png(a[1] + "/" + f.cle + ".png"); print("vignette ", f.cle); sv.queue_free()
+			for i in Jantes.STYLES.size():
+				if FileAccess.file_exists(a[1] + "/jante_%d.png" % i): continue
+				var sv := SubViewport.new(); sv.size = Vector2i(192, 192); sv.own_world_3d = true; sv.transparent_bg = true; sv.msaa_3d = Viewport.MSAA_4X; sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS; var e := Environment.new(); e.sky = Sky.new(); var ps := ProceduralSkyMaterial.new(); ps.sky_top_color = Color("#dfe6ee"); ps.sky_horizon_color = Color("#ffffff"); ps.ground_bottom_color = Color("#55585e"); ps.ground_horizon_color = Color("#9a9ea6"); e.sky.sky_material = ps; e.background_mode = Environment.BG_COLOR; e.background_color = Color(0, 0, 0, 0); e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY; e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+				var we := WorldEnvironment.new(); we.environment = e; sv.add_child(we); var l := DirectionalLight3D.new(); l.rotation_degrees = Vector3(-38, 60, 0); l.light_energy = 1.3; sv.add_child(l); v.jante = i; v.finition = 0; v._chausser()
+				for k: String in ["disque", "corps", "rotor"]: if v._jantes.has(k): var mi := MeshInstance3D.new(); mi.mesh = v._jantes[k].multimesh.mesh; mi.material_override = v._jantes[k].material_override.duplicate(); mi.material_override.set_shader_parameter("flou", 0.0); sv.add_child(mi)
+				var pn := Jantes.new(); pn.encre("#17181a", 0.0, 0.0, 0.85); pn.tour([Vector2(0.262, 0.115), Vector2(0.30, 0.13), Vector2(0.37, 0.12), Vector2(0.392, 0.09), Vector2(0.392, -0.1)], 64); var mp := MeshInstance3D.new(); mp.mesh = pn.maille(); mp.material_override = Matieres.shader("jante").duplicate(); sv.add_child(mp)
+				var c := Camera3D.new(); c.fov = 17; sv.add_child(c); add_child(sv); c.look_at_from_position(Vector3(2.45, 0.35, 0.95), Vector3.ZERO); await attendre(5); await RenderingServer.frame_post_draw; sv.get_texture().get_image().save_png(a[1] + "/jante_%d.png" % i); print("jante ", i); sv.queue_free()
+		"jantes": # jantes <nom> <vitesse km/h> <finition> [heure] : toutes les jantes, vues de près
+			var im: Image; v.placer(jeu.quartier.retour(Vector3(60, 0, 150), Vector3(0, 0, -1))); jeu.camera.set_process(false); jeu.hud.visible = false; await attendre(20); v.set_physics_process(false); jeu.vie.set_process(false)
+			for i in Jantes.STYLES.size():
+				v.chausser(i, int(a[7])); v._elan = 0.0; var vf := float(a[6]) / 3.6; v._chaleur = 0.9 if i % 2 and vf > 0 else 0.0; v._tour_rotor = -vf / v.rayon if vf else 6.0
+				for k in 3: v._rot += 0.7; v._animer_jantes(0.016, vf); v._poser_roues()
+				var o: Vector3 = v.to_global(v._roues[0].position); jeu.camera.fov = 34; jeu.camera.look_at_from_position(o + v.global_basis * Vector3(-1.75, 0.22, -0.55), o); await attendre(3); RenderingServer.render_loop_enabled = true; await RenderingServer.frame_post_draw; await RenderingServer.frame_post_draw; var t := get_viewport().get_texture().get_image(); t.convert(Image.FORMAT_RGB8); t.resize(480, 270)
+				if im == null: im = Image.create(480 * 4, 540, false, Image.FORMAT_RGB8)
+				im.blit_rect(t, Rect2i(0, 0, 480, 270), Vector2i(i % 4 * 480, i / 4 * 270))
+			im.save_png(a[1] + "/" + a[5] + ".png")
 		"modeles": # modeles <nom> <colonnes> <modèle,modèle…> [lacet] : planche de modèles du kit
 			var l := a[7].split(","); var nc := int(a[6]); var im: Image; var tw := 400; var th := 270
 			for i in l.size():
@@ -41,6 +57,27 @@ func _go() -> void:
 			im.save_png(a[1] + "/" + a[5] + ".png")
 		"voitures": await _voitures()
 		"menu": jeu.choisir(a[6], a[7] if a.size() > 7 else ""); jeu.hud.tactile = true; jeu.hud.ouvrir_choix(true); await attendre(8); await photo(a[5])
+		"menujantes": # menujantes <nom> <voiture> <jante> <finition> <tactile 0/1>
+			v.placer(jeu.quartier.retour(Vector3(60, 0, 150), Vector3(0, 0, -1))); jeu.choisir(a[6]); jeu.hud.tactile = a[9] == "1"; jeu.hud.ouvrir_choix(true, true); jeu.chausser(int(a[7]), int(a[8])); await attendre(70); await photo(a[5])
+		"essaijantes":
+			var ok := []; var q0 := [jeu._jante, jeu._finition, jeu._cle, jeu._couleur]
+			for cle: String in ["t2", "x50", "taxi", "bus", "camion"]:
+				jeu.choisir(cle); var bien := true
+				for i in Jantes.STYLES.size(): jeu.chausser(i, (i + 1) % 8); await attendre(1); bien = bien and v._jantes.has("corps") and v._jantes.has("flou") and v._jantes.has("rotor") == (i == 6) and v._jantes.corps.multimesh.instance_count == (6 if cle == "camion" else 4)
+				ok.append(["%s : toutes les jantes" % cle, bien and v._roues.size() == 4])
+			jeu.choisir("moto"); jeu.chausser(3); await attendre(2); ok.append(["moto : ses roues à elle", v._jantes.is_empty() and v._roues.size() == 4])
+			jeu.choisir("t2"); jeu.chausser(6, 4); jeu.set_physics_process(false); v.placer(jeu.quartier.retour(Vector3(60, 0, 150), Vector3(0, 0, -1))); await attendre(20); ok.append(["à l'arrêt : pas de flou", not v._jantes.flou.visible])
+			var o: Transform3D = v._jantes.corps.multimesh.get_instance_transform(0); var g: Transform3D = v._jantes.disque.multimesh.get_instance_transform(0)
+			v.gaz = 1.0; await attendre(200); ok.append(["lancée à %d km/h : flou" % (v.velocity.length() * 3.6), v._jantes.flou.visible and v._jantes.flou_rotor.visible]); ok.append(["la jante tourne, pas le disque", not o.basis.is_equal_approx(v._jantes.corps.multimesh.get_instance_transform(0).basis) and g.basis.get_rotation_quaternion().angle_to(v._jantes.disque.multimesh.get_instance_transform(0).basis.get_rotation_quaternion()) < 0.3])
+			ok.append(["le spinner suit la roue", signf(v._tour_rotor) == signf(v._tour) and absf(v._tour_rotor) > 10]); v.gaz = 0.0; v.frein = true; var chaud := 0.0
+			for i in 200:
+				await attendre(1); chaud = maxf(chaud, v._chaleur)
+				if v.velocity.length() < 0.6: break
+			v.frein = false; v.frein_main = true; ok.append(["le frein chauffe (%.2f)" % chaud, chaud > 0.15]); await attendre(30); ok.append(["arrêt : la roue s'arrête, le spinner continue (%.1f rad/s)" % absf(v._tour_rotor), absf(v._tour) < 1.5 and absf(v._tour_rotor) > 5]); v.frein_main = false
+			jeu.set_physics_process(true); jeu.hud.ouvrir_choix(true, true); ok.append(["onglet jantes", jeu.hud._pages[1].visible and not jeu.hud._pages[0].visible and jeu.camera.vitrine]); jeu.hud._cartes["j2"].pressed.emit(); jeu.hud._cartes["f5"].pressed.emit(); ok.append(["boutons jante et finition", v.jante == 2 and v.finition == 5]); jeu.hud.ouvrir_choix(true); ok.append(["retour aux véhicules", jeu.hud._pages[0].visible and not jeu.camera.vitrine])
+			_touche(KEY_U, true); _touche(KEY_U, false); await attendre(2); ok.append(["touche U : jante suivante", v.jante == 3]); var f := ConfigFile.new(); f.load(jeu.REGLAGES); ok.append(["choix enregistré", f.get_value("voiture", "jante") == 3 and f.get_value("voiture", "finition") == 5]); jeu.choisir("x70"); ok.append(["gardée en changeant de voiture", v.jante == 3 and v._jantes.has("corps")])
+			jeu.choisir(q0[2], q0[3]); jeu.chausser(q0[0], q0[1])
+			for x in ok: print("ok  " if x[1] else "RATÉ ", x[0])
 		"entrees": await _entrees()
 		"lieu": # lieu <nom> <caméra x,y,z> <cible x,y,z> [images] : une photo n'importe où ; « joueur » pose la voiture sous la cible
 			var c := a[6].split_floats(","); var q := a[7].split_floats(","); v.placer(jeu.quartier.retour(Vector3(q[0], 0, q[2]), Vector3(q[0] - c[0], 0, q[2] - c[2]))); jeu.camera.set_process(false); jeu.camera.fov = 58; jeu.camera.global_position = Vector3(c[0], c[1], c[2]); jeu.camera.look_at(Vector3(q[0], q[1], q[2])); await attendre(int(a[8]) if a.size() > 8 else 20); await photo(a[5])

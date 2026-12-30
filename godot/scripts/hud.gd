@@ -25,6 +25,9 @@ var _avis_t := 0.0
 var _cartes := {}
 var _defile: ScrollContainer
 var _reste := 0.0
+var _onglet := 0 # 0 : véhicules et couleurs, 1 : jantes et finitions
+var _pages := []
+var _onglets := []
 var _rue_n := "Lomé"
 var _rue_t := 0
 var _traits: Array = []
@@ -143,7 +146,10 @@ func _court(s: String) -> String: return s if s.length() < 24 else s.left(22) + 
 
 func _faire_choix() -> void: # bande discrète : les véhicules et leurs couleurs
 	_choix = PanelContainer.new(); _choix.visible = false; var st := StyleBoxFlat.new(); st.bg_color = Color(0.047, 0.059, 0.078, 0.62); st.set_corner_radius_all(18); st.set_content_margin_all(8); st.border_color = Color(1, 1, 1, 0.13); st.set_border_width_all(1); _choix.add_theme_stylebox_override("panel", st); add_child(_choix)
-	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 6); _choix.add_child(v); _defile = ScrollContainer.new(); _defile.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; _defile.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER; _defile.custom_minimum_size.y = 104; _defile.scroll_deadzone = 12; v.add_child(_defile)
+	var tout := VBoxContainer.new(); tout.add_theme_constant_override("separation", 6); _choix.add_child(tout); var ong := HBoxContainer.new(); ong.alignment = BoxContainer.ALIGNMENT_CENTER; ong.add_theme_constant_override("separation", 6); tout.add_child(ong)
+	for i in 2:
+		var b := Button.new(); b.text = ["Véhicules", "Jantes"][i]; b.focus_mode = FOCUS_NONE; b.custom_minimum_size = Vector2(132, 34); b.add_theme_font_size_override("font_size", 14); b.pressed.connect(func() -> void: ouvrir_choix(true, i == 1)); ong.add_child(b); _onglets.append(b)
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 6); tout.add_child(v); _pages.append(v); _defile = ScrollContainer.new(); _defile.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; _defile.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER; _defile.custom_minimum_size.y = 104; _defile.scroll_deadzone = 12; v.add_child(_defile)
 	_defile.get_h_scroll_bar().value_changed.connect(func(_x: float) -> void: _reste = 6.0)
 	var l := HBoxContainer.new(); l.add_theme_constant_override("separation", 6); _defile.add_child(l)
 	for f: Dictionary in Voiture.fiches():
@@ -154,20 +160,33 @@ func _faire_choix() -> void: # bande discrète : les véhicules et leurs couleur
 	for h: String in COULEURS:
 		var b := Button.new(); b.focus_mode = FOCUS_NONE; b.custom_minimum_size = Vector2(34, 34); b.set_meta("couleur", h); c.add_child(b); _cartes["c" + h] = b
 		b.pressed.connect(func() -> void: _reste = 6.0; jeu.choisir(jeu.voiture.fiche.cle, h))
+	var j := VBoxContainer.new(); j.add_theme_constant_override("separation", 6); j.visible = false; tout.add_child(j); _pages.append(j); var dj := ScrollContainer.new(); dj.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; dj.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER; dj.custom_minimum_size.y = 104; dj.scroll_deadzone = 12; j.add_child(dj)
+	dj.get_h_scroll_bar().value_changed.connect(func(_x: float) -> void: _reste = 6.0); var lj := HBoxContainer.new(); lj.add_theme_constant_override("separation", 6); lj.alignment = BoxContainer.ALIGNMENT_CENTER; lj.size_flags_horizontal = SIZE_EXPAND_FILL; dj.add_child(lj)
+	for i in Jantes.STYLES.size():
+		var b := Button.new(); b.focus_mode = FOCUS_NONE; b.custom_minimum_size = Vector2(112, 104); b.text = Jantes.STYLES[i]; b.add_theme_font_size_override("font_size", 14); b.mouse_filter = MOUSE_FILTER_PASS; b.set_meta("jante", i)
+		b.icon = load("res://vignettes/jante_%d.png" % i) if ResourceLoader.exists("res://vignettes/jante_%d.png" % i) else null; b.expand_icon = true; b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER; b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP; b.pressed.connect(func() -> void: _reste = 9.0; jeu.chausser(i)); lj.add_child(b); _cartes["j%d" % i] = b
+	var cj := HBoxContainer.new(); cj.add_theme_constant_override("separation", 10); cj.alignment = BoxContainer.ALIGNMENT_CENTER; j.add_child(cj)
+	for i in Jantes.FINITIONS.size():
+		var b := Button.new(); b.focus_mode = FOCUS_NONE; b.custom_minimum_size = Vector2(34, 34); b.set_meta("finition", i); b.tooltip_text = ["D'origine", "Argent", "Noir", "Bronze", "Or", "Rouge", "Blanc", "Couleur de la voiture"][i]; cj.add_child(b); _cartes["f%d" % i] = b; b.pressed.connect(func() -> void: _reste = 9.0; jeu.chausser(jeu._jante, i))
 
 func marquer() -> void: # la voiture et la couleur en cours sont entourées
 	for n: String in _cartes:
-		var b: Button = _cartes[n]; var rond: bool = b.has_meta("couleur"); var on: bool = b.get_meta("couleur") == jeu._couleur if rond else n == jeu.voiture.fiche.cle
+		var b: Button = _cartes[n]; var rond: bool = b.has_meta("couleur") or b.has_meta("finition"); var on: bool = b.get_meta("couleur") == jeu._couleur if b.has_meta("couleur") else b.get_meta("finition") == jeu._finition if rond else b.get_meta("jante") == jeu._jante if b.has_meta("jante") else n == jeu.voiture.fiche.cle; var fo := Color.WHITE
+		if b.has_meta("couleur"): fo = Color(b.get_meta("couleur") if b.get_meta("couleur") else jeu.voiture.fiche.couleur)
+		elif rond: var f: String = Jantes.FINITIONS[b.get_meta("finition")]; fo = Color("#5b6068") if f == "" else jeu.voiture.teinte if f == "auto" else Color(f)
 		for etat in ["normal", "hover", "pressed"]:
 			var s := StyleBoxFlat.new(); s.set_corner_radius_all(17 if rond else 13); s.set_content_margin_all(0 if rond else 6); s.set_border_width_all((3 if rond else 2) if on else 1); s.border_color = (Color.WHITE if rond else Color("#e8784e")) if on else Color(1, 1, 1, 0.22 if rond else 0.0)
-			s.bg_color = Color(b.get_meta("couleur") if b.get_meta("couleur") else jeu.voiture.fiche.couleur) if rond else Color(1, 1, 1, 0.16 if on else 0.05 if etat == "normal" else 0.11); b.add_theme_stylebox_override(etat, s)
+			s.bg_color = fo if rond else Color(1, 1, 1, 0.16 if on else 0.05 if etat == "normal" else 0.11); b.add_theme_stylebox_override(etat, s)
 
 func choix_ouvert() -> bool: return _choix.visible
-func ouvrir_choix(on: bool) -> void:
+func ouvrir_choix(on: bool, jantes := false) -> void:
+	_onglet = int(jantes)
+	for i in 2: _pages[i].visible = i == _onglet; _onglets[i].modulate.a = 1.0 if i == _onglet else 0.55
 	if on: _bureau.visible = false
-	var avant := _choix.visible; _choix.visible = on; _reste = 6.0; _cadrer()
+	var avant := _choix.visible and _onglet == 0; _choix.visible = on; _reste = 9.0 if jantes else 6.0; jeu.camera.vitrine = on and jantes; _cadrer()
 	if on:
 		if not avant: await get_tree().process_frame
+		if _onglet: return
 		var b: Control = _cartes[jeu.voiture.fiche.cle]; _defile.scroll_horizontal = int(b.position.x + b.size.x / 2 - _defile.size.x / 2)
 
 func _cadrer() -> void:
@@ -279,6 +298,7 @@ func _process(dt: float) -> void:
 	if _choix.visible:
 		_reste -= dt; _cadrer()
 		if _reste <= 0: _choix.visible = false
+	elif jeu.camera.vitrine: jeu.camera.vitrine = false
 	if _bureau.visible: _bureau.scale = Vector2.ONE * _k; _bureau.size = Vector2.ZERO; _bureau.position = Vector2(20, 72) * _k
 	if _avis_t > 0: _avis_t -= dt; _avis.modulate.a = clampf(_avis_t * 1.6, 0, 1); _avis.scale = Vector2.ONE * _k; _avis.size = Vector2(size.x / _k, 0); _avis.position = Vector2(0, size.y * 0.21); _avis.visible = _avis_t > 0
 

@@ -46,6 +46,8 @@ var _debut := 0.0
 var _fige := false
 var _cle := "t2"
 var _couleur := ""
+var _jante := 0
+var _finition := 0
 var _lampes: Array[OmniLight3D] = []
 var vie: Vie
 var pieton := Pieton.new()
@@ -61,7 +63,7 @@ var _plouf := 0.0
 func _ready() -> void:
 	niveau = 1 if doigts() else 3
 	var f := ConfigFile.new()
-	if f.load(REGLAGES) == OK: definition = clampi(f.get_value("image", "definition", 0), 0, 4); compteur = f.get_value("image", "compteur", false); qualite = clampi(f.get_value("image", "mode", 0), 0, 3); niveau = clampi(f.get_value("image", "niveau10", niveau), 0, 4); heure = f.get_value("image", "heure", heure); _cle = f.get_value("voiture", "cle", _cle); _couleur = f.get_value("voiture", "couleur", _couleur); conduite = f.get_value("jeu", "conduite", conduite); fleches = f.get_value("jeu", "fleches", fleches); gaz_auto = f.get_value("jeu", "gaz_auto", false); grands = f.get_value("jeu", "grands", false); favoris = Array(f.get_value("carte", "favoris", [])); son = f.get_value("jeu", "son", son)
+	if f.load(REGLAGES) == OK: definition = clampi(f.get_value("image", "definition", 0), 0, 4); compteur = f.get_value("image", "compteur", false); qualite = clampi(f.get_value("image", "mode", 0), 0, 3); niveau = clampi(f.get_value("image", "niveau10", niveau), 0, 4); heure = f.get_value("image", "heure", heure); _cle = f.get_value("voiture", "cle", _cle); _couleur = f.get_value("voiture", "couleur", _couleur); _jante = f.get_value("voiture", "jante", 0); _finition = f.get_value("voiture", "finition", 0); conduite = f.get_value("jeu", "conduite", conduite); fleches = f.get_value("jeu", "fleches", fleches); gaz_auto = f.get_value("jeu", "gaz_auto", false); grands = f.get_value("jeu", "grands", false); favoris = Array(f.get_value("carte", "favoris", [])); son = f.get_value("jeu", "son", son)
 	if not f.has_section_key("image", "niveau10"): definition = 0; qualite = 0 # nouvelle échelle : on repart du réglage automatique
 	if not HEURES.has(heure) and heure != "Cycle": heure = "Jour"
 	meteo.mode = f.get_value("jeu", "meteo", meteo.mode); if meteo.mode not in Meteo.MODES: meteo.mode = "Averses"
@@ -72,7 +74,7 @@ func _ready() -> void:
 	env.background_mode = Environment.BG_SKY; env.sky = sk; env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.adjustment_enabled = true; env.adjustment_contrast = 1.08; env.adjustment_saturation = 1.12
 	sonde.size = Vector3(260, 90, 260); sonde.origin_offset = Vector3(0, 1.4, 0); sonde.max_distance = 420; sonde.cull_mask = 1; sonde.enable_shadows = false; sonde.update_mode = ReflectionProbe.UPDATE_ONCE; sonde.blend_distance = 20; add_child(sonde)
-	voiture = Voiture.new(); voiture.quartier = quartier; voiture.conduite = conduite; add_child(voiture); voiture.changer(_cle, _couleur); _telecharger(_cle); voiture.placer(Transform3D(Basis(Vector3.UP, quartier.angle_depart), quartier.depart + Vector3.UP * 0.05))
+	voiture = Voiture.new(); voiture.quartier = quartier; voiture.conduite = conduite; add_child(voiture); voiture.jante = _jante; voiture.finition = _finition; voiture.changer(_cle, _couleur); _telecharger(_cle); voiture.placer(Transform3D(Basis(Vector3.UP, quartier.angle_depart), quartier.depart + Vector3.UP * 0.05))
 	camera = CameraSuiveuse.new(); camera.voiture = voiture; add_child(camera); camera.make_current(); voiture.choc.connect(func(x: float) -> void: camera.secouer(x); if x > 4.0 and hud.tactile: Input.vibrate_handheld(int(clampf(x * 6.0, 20, 120))))
 	vie = Vie.new(); vie.voiture = voiture; vie.quartier = quartier; add_child(vie); voiture.contact.connect(vie.heurter); vie.klaxon.connect(_klaxon_rue); vie.cri.connect(_voix_rue)
 	pieton.jeu = self; add_child(pieton); vie.joueur = pieton; camera.pieton = pieton; vie.portiere.connect(_arracher); vie.bagarre = bagarre; voiture.eclat.connect(effets.exploser)
@@ -182,9 +184,11 @@ var _attente := 45.0
 func _niveau(n: int) -> void: _calme = 0.0; niveau = n; _pause = 1.2; appliquer()
 
 func sauver() -> void:
-	var f := ConfigFile.new(); f.set_value("image", "mode", qualite); f.set_value("image", "niveau10", niveau); f.set_value("image", "definition", definition); f.set_value("image", "compteur", compteur); f.set_value("image", "heure", heure); f.set_value("jeu", "conduite", conduite); f.set_value("jeu", "fleches", fleches); f.set_value("jeu", "son", son); f.set_value("jeu", "gaz_auto", gaz_auto); f.set_value("jeu", "grands", grands); f.set_value("carte", "favoris", favoris); f.set_value("jeu", "meteo", meteo.mode); f.set_value("jeu", "radio", ambiance.station); f.set_value("jeu", "argent", missions.argent); f.set_value("jeu", "courses", missions.faites); f.set_value("jeu", "casse", casse); f.set_value("jeu", "bagarre", bagarre); f.set_value("voiture", "cle", _cle); f.set_value("voiture", "couleur", _couleur); f.save(REGLAGES)
+	var f := ConfigFile.new(); f.set_value("image", "mode", qualite); f.set_value("image", "niveau10", niveau); f.set_value("image", "definition", definition); f.set_value("image", "compteur", compteur); f.set_value("image", "heure", heure); f.set_value("jeu", "conduite", conduite); f.set_value("jeu", "fleches", fleches); f.set_value("jeu", "son", son); f.set_value("jeu", "gaz_auto", gaz_auto); f.set_value("jeu", "grands", grands); f.set_value("carte", "favoris", favoris); f.set_value("jeu", "meteo", meteo.mode); f.set_value("jeu", "radio", ambiance.station); f.set_value("jeu", "argent", missions.argent); f.set_value("jeu", "courses", missions.faites); f.set_value("jeu", "casse", casse); f.set_value("jeu", "bagarre", bagarre); f.set_value("voiture", "cle", _cle); f.set_value("voiture", "couleur", _couleur); f.set_value("voiture", "jante", _jante); f.set_value("voiture", "finition", _finition); f.save(REGLAGES)
 
 func choisir(cle: String, couleur := "") -> void: _cle = cle; _couleur = couleur; voiture.changer(cle, couleur); hud.marquer(); sauver(); _telecharger(cle)
+## Jantes et finition : gardées pour tous les véhicules (la moto a ses roues à rayons).
+func chausser(style: int, fini := _finition) -> void: _jante = posmod(style, Jantes.STYLES.size()); _finition = fini; voiture.chausser(_jante, _finition); hud.marquer(); sauver()
 func voisine(pas: int) -> void:
 	var l := Voiture.fiches(); var i := 0
 	for k in l.size(): if l[k].cle == _cle: i = k
@@ -299,6 +303,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_E: voiture.clignoter(1)
 			KEY_H: voiture.clignoter(2)
 			KEY_TAB, KEY_P: hud.carte.ouvrir()
+			KEY_U: # jante suivante
+				chausser(_jante + 1); hud.ouvrir_choix(true, true)
 			KEY_V: hud.ouvrir_choix(not hud.choix_ouvert())
 			KEY_PAGEDOWN: voisine(1)
 			KEY_PAGEUP: voisine(-1)

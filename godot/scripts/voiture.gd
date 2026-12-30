@@ -78,6 +78,17 @@ var _nez := 0.0
 var _devers := 0.0
 var _rot := 0.0
 var _roues: Array[Node3D] = []
+var jante := 0 # modèle et finition choisis (Jantes)
+var finition := 0
+var _jantes := {} # dessins : corps, flou, disque, rotor, flou_rotor
+var _jante_modele: Mesh # roue droite du modèle, pour la jante d'origine
+var _tour := 0.0 # vitesse de rotation des roues, en rad/s
+var _tour_rotor := 0.0
+var _rot_rotor := 0.0
+var _elan := 0.0 # petit tour de présentation quand on change de jantes
+var _rot_elan := 0.0
+var _chaleur := 0.0
+var _apprete := 90 # au départ, le voile est dessiné presque invisible : pas d'à-coup à la première accélération
 var _trains: Array[Node3D] = [] # roues gauches, roues droites : deux exemplaires d'un même dessin
 var _caisse: Node3D
 var _peinture: ShaderMaterial
@@ -147,7 +158,7 @@ func regler(c: String) -> void:
 
 func _modele() -> void:
 	for n in _roues + _trains: remove_child(n); n.queue_free()
-	_roues.clear(); _trains.clear()
+	_roues.clear(); _trains.clear(); _jante_modele = null
 	if _caisse: remove_child(_caisse); _caisse.queue_free()
 	var scene: Node3D = load("res://modeles/voitures/%s.glb" % (fiche.cle if presente(fiche.cle) else "t2")).instantiate()
 	_caisse = Node3D.new(); _caisse.name = "Caisse"; add_child(_caisse)
@@ -169,13 +180,79 @@ func _modele() -> void:
 		(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if n.name.begins_with("Ombre") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # une silhouette simple porte l'ombre
 		if n.name.begins_with("Roue"):
 			var pivot := Node3D.new(); pivot.position = n.position; n.position = Vector3.ZERO
-			pivot.set_meta("base", pivot.position); var axe := Node3D.new(); pivot.add_child(axe); add_child(pivot); _roues.append(pivot); var cote := (_roues.size() - 1) % 2
+			pivot.set_meta("base", pivot.position); add_child(pivot); _roues.append(pivot); var cote := (_roues.size() - 1) % 2
 			if _trains.size() <= cote:
-				var me: Mesh = (n as MeshInstance3D).mesh.duplicate(); for i in me.get_surface_count(): me.surface_set_material(i, (n as MeshInstance3D).get_active_material(i))
+				var me: ArrayMesh; var or_: Mesh = (n as MeshInstance3D).mesh
+				if fiche.has("penche"): me = or_.duplicate(); for i in me.get_surface_count(): me.surface_set_material(i, (n as MeshInstance3D).get_active_material(i))
+				else: # le pneu seul : jante et disque sont dessinés à part, une fois pour les quatre roues
+					me = ArrayMesh.new(); _jante_modele = or_
+					for i in or_.get_surface_count(): if or_.surface_get_material(i).resource_name == "pneu": me.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, or_.surface_get_arrays(i)); me.surface_set_material(0, (n as MeshInstance3D).get_active_material(i))
 				var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = me; mm.instance_count = 3 if fiche.has("tandem") else 2; mm.custom_aabb = AABB(Vector3(-2, -1, -6.5), Vector3(4, 3, 13)); var tr := MultiMeshInstance3D.new(); tr.multimesh = mm; tr.layers = 2; tr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(tr); _trains.append(tr)
 			n.free()
 		else: _caisse.add_child(n)
-	_cabine = null; _direction = null; _habitacle(); _vetir(); scene.free(); for i in 4: _trains[i % 2].multimesh.set_instance_transform(i / 2, _roues[i].transform)
+	_cabine = null; _direction = null; _habitacle(); _vetir(); scene.free(); _chausser(); _poser_roues()
+
+## Change les jantes : modèle et finition de Jantes. Elles font un tour de présentation si la voiture est arrêtée.
+func chausser(style: int, fini: int) -> void: jante = clampi(style, 0, Jantes.STYLES.size() - 1); finition = clampi(fini, 0, Jantes.FINITIONS.size() - 1); _chausser(); _elan = 16.0; _poser_roues()
+
+func _chausser() -> void:
+	for k: String in _jantes:
+		remove_child(_jantes[k]); _jantes[k].queue_free()
+	_jantes.clear()
+	if _jante_modele == null: return # moto : roues à rayons du modèle
+	var fx := 0.124; var fr := 0.264
+	for i in _jante_modele.get_surface_count():
+		if _jante_modele.surface_get_material(i).resource_name != "jante_usinee": continue
+		fx = 0.0; fr = 0.0
+		for q: Vector3 in _jante_modele.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]: fx = maxf(fx, absf(q.x)); fr = maxf(fr, Vector2(q.y, q.z).length())
+	var bas := 1.0 if jante in [0, 5] else 0.72 # pneus taille basse : le flanc s'amincit et la jante grandit d'autant
+	for i in 2: _pneu(_trains[i].multimesh.mesh, bas)
+	if bas < 1: fr = rayon - (rayon - fr) * bas
+	var ech := Vector3(fx / 0.124, fr / 0.264, fr / 0.264); var d := Jantes.origine(_jante_modele, ech) if jante == 0 else Jantes.modele(jante)
+	var f: String = Jantes.FINITIONS[finition]; var c := Color(0, 0, 0, 0) if f == "" else Color(teinte, 1.0) if f == "auto" else Color(f)
+	for k: String in ["disque"] + d.keys():
+		var ma: ShaderMaterial = Matieres.shader("jante_flou" if k.begins_with("flou") else "jante").duplicate(); ma.set_shader_parameter("finition", c); ma.set_shader_parameter("disque", k == "disque")
+		ma.set_shader_parameter("arc", 0.0 if f else 1.0); ma.set_shader_parameter("led", Color.WHITE if c.s < 0.25 else Color.from_hsv(c.h, minf(c.s * 1.3, 1.0), 1.0))
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = Jantes.disque() if k == "disque" else d[k]; mm.instance_count = 6 if fiche.has("tandem") else 4; mm.custom_aabb = AABB(Vector3(-2, -1, -6.5), Vector3(4, 3, 13))
+		var no := MultiMeshInstance3D.new(); no.multimesh = mm; no.material_override = ma; no.layers = 2; no.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; no.set_meta("ech", Basis.from_scale(ech)); no.visible = not k.begins_with("flou"); add_child(no); _jantes[k] = no
+
+func _pneu(m: ArrayMesh, bas: float) -> void:
+	if not m.has_meta("t"): m.set_meta("t", m.surface_get_arrays(0))
+	if is_equal_approx(m.get_meta("bas", 1.0), bas): return
+	var t: Array = m.get_meta("t").duplicate(); var p: PackedVector3Array = t[Mesh.ARRAY_VERTEX].duplicate(); var ma := m.surface_get_material(0)
+	for i in p.size():
+		var r := Vector2(p[i].y, p[i].z).length()
+		if r < rayon - 0.012: var k := (rayon - (rayon - r) * bas) / r; p[i] = Vector3(p[i].x, p[i].y * k, p[i].z * k)
+	t[Mesh.ARRAY_VERTEX] = p; m.clear_surfaces(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, t); m.surface_set_material(0, ma); m.set_meta("bas", bas)
+
+## Place pneus, disques et jantes : le disque ne tourne pas, le spinner tourne à son propre rythme.
+func _poser_roues() -> void:
+	var pen := Transform3D(Basis(Vector3.BACK, _roulis), Vector3.ZERO) if fiche.has("penche") else Transform3D.IDENTITY; var tand: float = fiche.get("tandem", 0.0)
+	for i in 4:
+		_poser(i % 2, i / 2, i, pen * _roues[i].transform)
+		if tand and i > 1: _poser(i % 2, 2, i + 2, Transform3D(Basis(), Vector3(0, 0, tand)) * _roues[i].transform)
+
+func _poser(cote: int, rang: int, n: int, t: Transform3D) -> void:
+	_trains[cote].multimesh.set_instance_transform(rang, t * Transform3D(Basis(Vector3.RIGHT, _rot), Vector3.ZERO))
+	for k: String in _jantes:
+		var angle := 0.0 if k == "disque" else _rot_rotor + _rot_elan if k.ends_with("rotor") else _rot + _rot_elan; var b := Basis(Vector3.RIGHT, angle)
+		if cote == 0: b = b * Basis(Vector3.UP, PI) # la même jante, tournée vers l'autre côté
+		_jantes[k].multimesh.set_instance_transform(n, t * Transform3D(b * (_jantes[k].get_meta("ech") as Basis), Vector3.ZERO))
+
+## Vitesse des roues, flou, inertie du spinner et freins qui chauffent.
+func _animer_jantes(dt: float, vf: float) -> void:
+	_tour = -vf / rayon; _elan = move_toward(_elan, 0.0, dt * 11.0); _rot_elan = fposmod(_rot_elan - _elan * dt, TAU)
+	_tour_rotor = lerpf(_tour_rotor, _tour, 1.0 - exp(-dt * (1.6 if absf(_tour) > absf(_tour_rotor) else 0.22))); _rot_rotor = fposmod(_rot_rotor + _tour_rotor * dt, TAU)
+	_chaleur = clampf(_chaleur + ((absf(vf) * 0.028 if frein or frein_main else 0.0) - 0.16 - _chaleur * 0.12) * dt, 0.0, 1.0)
+	if _jantes.is_empty(): return
+	(_jantes.disque.material_override as ShaderMaterial).set_shader_parameter("chaud", _chaleur)
+	_apprete = maxi(_apprete - 1, 0)
+	for k: String in ["", "_rotor"]:
+		var nom := "corps" if k == "" else "rotor"
+		if not _jantes.has(nom): continue
+		var w := absf(_tour_rotor if k else _tour) + _elan * 0.4; var f := maxf(smoothstep(9.0, 30.0, w), 0.015 if _apprete else 0.0); var voile: MultiMeshInstance3D = _jantes["flou" + k]; voile.visible = f > 0.01
+		(_jantes[nom].material_override as ShaderMaterial).set_shader_parameter("flou", f)
+		if voile.visible: var m: ShaderMaterial = voile.material_override; m.set_shader_parameter("flou", f); m.set_shader_parameter("derive", fposmod(_rot_rotor * 0.31 if k else _rot * 0.23, TAU) + Time.get_ticks_msec() * 0.0015)
 
 ## Ce qu'on voit derrière les vitres : planche de bord, volant, sièges, conducteur. Un seul maillage.
 func _habitacle() -> void:
@@ -504,10 +581,9 @@ func _habillage(dt: float, vf: float, a: float) -> void:
 	_radar(dt, vf); _clignoter(dt, vf); if _direction: _direction.rotation = Vector3(1.15, 0, 0); _direction.rotate_object_local(Vector3.UP, -_braq * 1.7)
 	_caisse.position.y = _haut; _caisse.rotation = Vector3(_nez + _tangage, 0, _roulis)
 	_rot = fposmod(_rot - vf * dt / rayon, TAU)
-	var pen := Transform3D(Basis(Vector3.BACK, _roulis), Vector3.ZERO) if fiche.has("penche") else Transform3D.IDENTITY; var tand: float = fiche.get("tandem", 0.0)
 	for i in 4:
 		var p := _roues[i]; var b: Vector3 = p.get_meta("base"); p.position = Vector3(b.x, lerpf(p.position.y, maxf(h[i], -0.12) + b.y, minf(1, dt * 22)), b.z); p.rotation.y = -_braq * 0.5 if b.z < 0 else 0.0
-		p.get_child(0).rotation = Vector3(_rot, 0, 0); _trains[i % 2].multimesh.set_instance_transform(i / 2, pen * p.transform * p.get_child(0).transform); if tand and i > 1: _trains[i % 2].multimesh.set_instance_transform(2, Transform3D(Basis(), Vector3(0, 0, tand)) * p.transform * p.get_child(0).transform)
+	_animer_jantes(dt, vf); _poser_roues()
 	_stop.emission_energy_multiplier = 7.0 if frein or frein_main else 1.3 if _phares[0].visible else 0.35
 	var v := absf(vf); var patine := derape or (frein_main and v > 6) or (gaz > 0.9 and v < 9 and v > 0.5); var pous := not sur_route and v > 7
 	for i in 2:
