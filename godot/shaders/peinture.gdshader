@@ -1,6 +1,7 @@
 // Peinture de voiture : vernis épais et deux couches de paillettes métalliques dessous
 shader_type spatial;
 uniform vec3 teinte : source_color = vec3(0.79, 0.70, 0.54); uniform float paillettes = 1.0; uniform vec4 bosses[6]; uniform int nb_bosses = 0; // chocs reçus : endroit et profondeur
+global uniform vec3 soleil_dir; global uniform vec3 soleil_col;
 varying vec3 loc; varying vec3 vloc; varying float coup;
 vec3 h33(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
 void vertex() { loc = VERTEX; coup = 0.0;
@@ -17,4 +18,5 @@ void fragment() {
 	ALBEDO = mix(ALBEDO, vec3(0.36, 0.22, 0.13), po); METALLIC *= 1.0 - po; ROUGHNESS = mix(ROUGHNESS, 0.85, po); CLEARCOAT *= 1.0 - po;
 	if (coup > 0.01) { float ra = h33(floor(vec3(loc.x * 14.0, loc.y * 90.0, loc.z * 14.0)) + 77.0).x, rb = h33(floor(loc * vec3(40.0, 160.0, 40.0)) + 31.0).y, u = smoothstep(1.0 - 0.75 * min(coup, 1.0), 1.0, ra * 0.7 + rb * 0.3); ALBEDO = mix(ALBEDO, mix(vec3(0.30, 0.30, 0.31), vec3(0.05), step(0.6, rb)), u * 0.85); METALLIC = mix(METALLIC, 0.3, u); ROUGHNESS = mix(ROUGHNESS, 0.7, u); CLEARCOAT *= 1.0 - u; } // peinture éraflée
 	if (!FRONT_FACING) { NORMAL = -NORMAL; ALBEDO = vec3(0.045, 0.045, 0.05); METALLIC = 0.0; ROUGHNESS = 0.95; SPECULAR = 0.1; CLEARCOAT = 0.0; } // garnitures vues de l'intérieur
+	if (FRONT_FACING) { vec3 so = (VIEW_MATRIX * vec4(soleil_dir, 0.0)).xyz; float f = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0); EMISSION = soleil_col * f * f * f * (0.15 + 0.85 * pow(max(dot(-VIEW, so), 0.0), 2.0)) * smoothstep(-0.3, 0.6, dot(NORMAL, so)) * 0.55 * (1.0 - 0.5 * po); } // liseré du soleil bas
 }

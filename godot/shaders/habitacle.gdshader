@@ -38,5 +38,5 @@ void fragment() {
 	else if (m == 6) { c *= 0.86 + 0.28 * g; ru = 0.95; sp = 0.1; }
 	else { c *= 0.88 + 0.24 * g; ru = 0.72; sp = 0.25; n = normalize(n + (vec3(g, g2, 1.0 - g) - 0.5) * 0.10); }
 	vec3 nv = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(FRONT_FACING ? n : -n, 0.0)).xyz), v = -normalize(VERTEX); float fr = pow(1.0 - abs(dot(nv, v)), 4.0), br = pow(max(dot(normalize(reflect(-v, nv)), normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(0.25, 0.75, -0.6, 0.0)).xyz)), 0.0), mix(60.0, 6.0, ru)) * (1.0 - ru);
-	float mat_ = float(m > 4 || m == 0); vec3 li = jour * ciel * mix(1.75, 0.22, nuit) + vec3(0.36, 0.42, 0.52) * 0.62 * nuit * (0.3 + max(n.z, 0.0)); c = mix(vec3(dot(c, vec3(0.30, 0.59, 0.11))), c, 0.74); ALBEDO = em + (c * 3.0 + (0.014 + 0.05 * fr + 0.30 * br * (0.4 + me)) * mat_) * li;
+	float mat_ = float(m > 4 || m == 0); vec3 li = jour * ciel * mix(1.75, 0.22, nuit) + vec3(0.36, 0.42, 0.52) * 0.62 * nuit * (0.3 + max(n.z, 0.0)); c = mix(vec3(dot(c, vec3(0.30, 0.59, 0.11))), c, 0.74); ALBEDO = em + (c * 4.6 + 0.012 + (0.014 + 0.05 * fr + 0.30 * br * (0.4 + me)) * mat_) * li;
 }

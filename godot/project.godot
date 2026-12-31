@@ -2,7 +2,7 @@ config_version=5
 
 [application]
 config/name="Lomé Driving"
-config/version="1.3"
+config/version="1.4"
 run/main_scene="res://jeu.tscn"
 config/features=PackedStringArray("4.8")
 config/icon="res://icone.png"
@@ -45,3 +45,13 @@ reflections/reflection_atlas/reflection_size=256
 reflections/reflection_atlas/reflection_count=4
 reflections/sky_reflections/roughness_layers=7
 environment/defaults/default_clear_color=Color(0.6, 0.7, 0.8, 1)
+
+[shader_globals]
+soleil_dir={
+"type": "vec3",
+"value": Vector3(0, 1, 0)
+}
+soleil_col={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}

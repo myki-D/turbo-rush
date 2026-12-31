@@ -9,9 +9,9 @@ func photo(n: String) -> void:
 	await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png(OS.get_cmdline_user_args()[1] + "/" + n + ".png"); print("photo %s : %d objets, %d appels, %d k triangles" % [n, RenderingServer.get_rendering_info(0), RenderingServer.get_rendering_info(2), RenderingServer.get_rendering_info(1) / 1000])
 func _go() -> void:
 	var a := OS.get_cmdline_user_args(); await attendre(3); var s: String = a[2]; var v: Voiture = jeu.voiture
-	if a.size() > 3: jeu.qualite = int(a[3]) + 1
+	if a.size() > 3: jeu.qualite = int(a[3]) + 1 if not OS.get_environment("NIV") else 0
 	if a.size() > 4: jeu.heure = a[4]
-	jeu.appliquer()
+	jeu.appliquer(); if OS.get_environment("NIV"): jeu.niveau = int(OS.get_environment("NIV")); jeu.reglage()
 	match s:
 		"depart": await attendre(10); await photo(a[5])
 		"physique": await _physique()
@@ -86,7 +86,17 @@ func _go() -> void:
 			var c := a[6].split_floats(","); v.placer(jeu.quartier.retour(Vector3(c[0], 0, c[1]), Vector3(-sin(deg_to_rad(float(a[7]))), 0, -cos(deg_to_rad(float(a[7])))))); if a.size() > 8: jeu.choisir(a[8])
 			jeu.camera._pret = false; await attendre(26); await photo(a[5])
 		"tour": # tour <nom> <x,z> <cap> <voiture> <mode> <lacet> <pente> : n'importe quelle voiture, de l'extérieur (0) ou au volant (3)
-			var c := a[6].split_floats(","); v.placer(jeu.quartier.retour(Vector3(c[0], 0, c[1]), Vector3(-sin(deg_to_rad(float(a[7]))), 0, -cos(deg_to_rad(float(a[7])))))); jeu.quartier.suivre(v.global_position, true); jeu.choisir(a[8]); jeu.camera.mode = int(a[9]); v.voir_dedans(jeu.camera.mode == 3); jeu.camera._pret = false; await attendre(20); jeu.camera.tenu = true; jeu.camera.tourner(Vector2(deg_to_rad(float(a[10])), deg_to_rad(float(a[11])))); await attendre(4); await photo(a[5])
+			var c := a[6].split_floats(","); v.placer(jeu.quartier.retour(Vector3(c[0], 0, c[1]), Vector3(-sin(deg_to_rad(float(a[7]))), 0, -cos(deg_to_rad(float(a[7])))))); jeu.quartier.suivre(v.global_position, true); jeu.choisir(a[8]); jeu.camera.mode = int(a[9]); v.voir_dedans(jeu.camera.mode == 3); jeu.camera._pret = false; await attendre(20); if OS.get_environment("MOUILLE"): jeu.meteo.fixer(1.0); jeu.meteo.ciel = 0.0; jeu.meteo.pluie = 0.0; jeu.meteo._pousser(); jeu.eclairer(); jeu.meteo.set_process(false)
+			jeu.camera.tenu = true; jeu.camera.tourner(Vector2(deg_to_rad(float(a[10])), deg_to_rad(float(a[11])))); if a.size() > 12: v.velocity = -v.global_basis.z * 30.0; v.nitro_on = true; v._jet_f = 1.0; v._battement = 0.9; v.set_physics_process(false); for i in 6: await get_tree().process_frame; v._jet(0.016)
+			await attendre(4); await photo(a[5])
+		"oeil": # oeil <nom> <x,y,z> <visée x,y,z> <pluie 0/1> : vue libre, voiture posée devant
+			var p := a[6].split_floats(","); var c := a[7].split_floats(","); var o := Vector3(p[0], p[1], p[2]); var w := Vector3(c[0], c[1], c[2]); var dv := ((w - o) * Vector3(1, 0, 1)).normalized(); v.placer(Transform3D(Basis.looking_at(dv), Vector3(o.x, 0.05, o.z) + dv * 9.0)); v.set_physics_process(false); jeu.quartier.suivre(o, true); await attendre(12)
+			if int(a[8]): jeu.meteo.fixer(1.0); jeu.meteo.ciel = 0.0; jeu.meteo.pluie = 0.0; jeu.meteo._pousser(); jeu.eclairer(); jeu.meteo.set_process(false)
+			jeu.camera.set_process(false); jeu.camera.look_at_from_position(o, w); jeu.camera.fov = 62; await attendre(3); await photo(a[5])
+		"sable": # sable <nom> <x,z> <cap> <voiture> : roule deux secondes hors route, nitro allumée
+			var c := a[6].split_floats(","); jeu.choisir(a[8]); v.placer(Transform3D(Basis(Vector3.UP, deg_to_rad(float(a[7]))), Vector3(c[0], 0.05, c[1]))); jeu.quartier.suivre(v.global_position, true); jeu.set_process(false); jeu.set_physics_process(false); jeu.vie.set_process(false); v.nitro = 1.0; v.velocity = -v.global_basis.z * 20.0
+			for i in 100: v.gaz = 1.0; v.nitro_on = true; v.volant = 0.35 * sin(i * 0.05); RenderingServer.render_loop_enabled = i > 60 and i % 3 == 0 or i > 95; await get_tree().process_frame
+			await photo(a[5])
 		"vie": await _vie()
 		"neuf":
 			var ok := []; await _neuf(ok, jeu.hud, v)

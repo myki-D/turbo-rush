@@ -64,7 +64,8 @@ func _sol() -> void:
 	var mat := Matieres.shader("sol")
 	mat.set_shader_parameter("carte", ImageTexture.create_from_image(pixels)); mat.set_shader_parameter("zones", tz); mat.set_shader_parameter("origine", origine); mat.set_shader_parameter("etendue", etendue)
 	var plan := PlaneMesh.new(); plan.size = Vector2(9000, 9000); plan.subdivide_width = 24; plan.subdivide_depth = 24; plan.material = mat
-	var mi := MeshInstance3D.new(); mi.name = "Sol"; mi.mesh = plan; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi)
+	var mi := MeshInstance3D.new(); mi.name = "Sol"; mi.mesh = plan; if RenderingServer.get_current_rendering_method() == "gl_compatibility": mi.layers = Lumiere.SEUL
+	mi.position.y = 0.0; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi)
 	_brins(tz)
 	var corps := StaticBody3D.new(); corps.name = "SolCorps"; corps.collision_layer = 1; var f := CollisionShape3D.new(); f.shape = WorldBoundaryShape3D.new(); corps.add_child(f); add_child(corps)
 

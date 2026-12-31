@@ -115,6 +115,7 @@ func _faire_menu() -> void:
 	b.call(func() -> String: return "Radio : " + jeu.ambiance.nom(), func() -> void: jeu.changer_radio())
 	b.call(func() -> String: return "Dégâts : " + ("Oui" if jeu.casse else "Non"), func() -> void: jeu.changer_casse())
 	b.call(func() -> String: return "Bagarres : " + ("Oui" if jeu.bagarre else "Non"), func() -> void: jeu.changer_bagarre())
+	b.call(func() -> String: return "Drapeau : " + ("Oui" if jeu.voiture.drapeau else "Non"), func() -> void: jeu.changer_drapeau())
 	b.call(func() -> String: return "Son : " + ("Oui" if jeu.son else "Non"), func() -> void: jeu.changer_son())
 	if not jeu.web: b.call(func() -> String: return "Quitter", func() -> void: get_tree().quit())
 	add_child(_menu)

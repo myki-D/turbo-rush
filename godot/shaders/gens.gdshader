@@ -35,5 +35,5 @@ void fragment() {
 	else if (m == 3) { float h = fract(tt.z * 11.0); c = h < 0.4 ? vec3(0.060, 0.095, 0.170) : h < 0.6 ? vec3(0.040, 0.040, 0.046) : h < 0.8 ? vec3(0.30, 0.23, 0.14) : vec3(0.13, 0.145, 0.16); c *= 0.8 + 0.4 * g; }
 	else if (m == 4) { c *= 0.7 + 0.8 * g; ru = 0.95; sp = 0.1; } else if (m == 5) { ru = 0.45; sp = 0.4; } else if (m == 8) { ru = 0.18; sp = 0.6; float r = length(vec2(abs(loc.x) - oeil.x, loc.y - oeil.y)), e = fwidth(loc.y) + 0.0003; c = mix(vec3(0.62, 0.58, 0.53), vec3(0.045, 0.020, 0.011), 1.0 - smoothstep(0.0056, 0.0056 + e, r)); c = mix(c, vec3(0.004), 1.0 - smoothstep(0.0026, 0.0026 + e, r)); c *= 0.55 + 0.45 * smoothstep(0.006, -0.002, loc.y - oeil.y); }
 	if (m == 1 || m == 2 || m == 3 || m == 7) { c *= 0.78 + 0.40 * pli; }
-	ALBEDO = c; ROUGHNESS = ru; SPECULAR = sp; if (!FRONT_FACING) { NORMAL = -NORMAL; }
+	ALBEDO = c; ROUGHNESS = ru; SPECULAR = sp; if (!FRONT_FACING) { NORMAL = -NORMAL; } BACKLIGHT = c * (m == 0 ? vec3(0.55, 0.16, 0.08) : vec3(0.22)); EMISSION = lisere(NORMAL, VIEW, VIEW_MATRIX) * (c * 0.6 + 0.10);
 }

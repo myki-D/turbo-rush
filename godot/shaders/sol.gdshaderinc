@@ -10,6 +10,8 @@ uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform vec2 origine; uniform vec2 etendue;
 uniform vec3 laterite : source_color = vec3(0.69, 0.50, 0.36); uniform vec3 orange : source_color = vec3(0.70, 0.41, 0.25); uniform vec3 herbe : source_color = vec3(0.40, 0.43, 0.22); uniform vec3 plage : source_color = vec3(0.86, 0.77, 0.60);
 uniform float nuit = 0.0; uniform vec3 soleil = vec3(0.0, 1.0, 0.0); uniform vec3 eclat = vec3(1.0); uniform int pas = 0; uniform float humide = 1.0; uniform float mouille = 0.0; uniform float pluie = 0.0;
+uniform sampler2D plan : source_color, filter_linear, repeat_disable; uniform float miroir = 0.0; // la ville renversée, dessinée depuis dessous
+float caustique(vec2 p, float t) { mat2 m = mat2(vec2(-2.0, -1.0), vec2(1.0, -2.0)) * 0.42; vec3 a = vec3(p, t); float r = 9.0; for (int i = 0; i < 3; i++) { a.xy = m * a.xy; a.z *= 1.05; r = min(r, length(0.5 - fract(a.xy + 0.35 * sin(a.yx * 1.7 + a.z)))); } return pow(r, 5.0) * 26.0; }
 varying vec3 monde;
 void vertex() { monde = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 const float RELIEF = 48.0; const float PROF = 0.10;
@@ -29,7 +31,7 @@ void fragment() {
 	float gros = bruit(grain, p / 9.0), g2 = nuage(grain, p / 34.0), g3 = nuage(grain, p / 3.1); vec4 t1 = texture(terre, p / 5.3), t2 = TERRE2;
 	// terre, sable de rue, herbe sèche, plage
 	float vert = smoothstep(0.50, 0.66, g2 + (t1.b - 0.5) * 0.3 + z.b * 0.45 - 0.05); vec3 col = mix(mix(laterite, orange, smoothstep(0.42, 0.62, nuage(grain, p / 71.0 + 5.0))), plage, z.g) * (0.66 + 0.62 * t1.b); col = mix(col, mix(herbe, lin(vec3(0.62, 0.56, 0.36)), smoothstep(0.35, 0.7, g3) * (1.0 - z.b * 0.7)) * (0.5 + 0.95 * t1.b), vert * (1.0 - z.g)); col *= 0.80 + 0.40 * t2.b;
-	float om = 1.0, rug = 0.95, spec = 0.2; vec3 n = normalize(vec3((t1.r - 0.5) * 1.3 + (t2.r - 0.5) * 0.6, 1.0, (t1.g - 0.5) * 1.3 + (t2.g - 0.5) * 0.6));
+	float mir = 0.0, om = 1.0, rug = 0.95, spec = 0.2; vec3 n = normalize(vec3((t1.r - 0.5) * 1.3 + (t2.r - 0.5) * 0.6, 1.0, (t1.g - 0.5) * 1.3 + (t2.g - 0.5) * 0.6));
 	if (z.g > 0.3) { col = mix(col, col * 0.62, smoothstep(0.40, 0.49, z.r)); rug = mix(rug, 0.45, smoothstep(0.43, 0.49, z.r)); }
 	float loin = 1.0 - smoothstep(45.0, 110.0, d);
 	if (e < 4.2) {
@@ -61,7 +63,8 @@ void fragment() {
 					else { li = (1.0 - smoothstep(0.4, 0.4 + px, am)) * step(fract(c.g / 60.0), 0.5); li = max(li, 1.0 - smoothstep(0.4, 0.4 + px, abs(e + 2.0))); }
 					if (ty < 2 && aut < 7.2) { li = step(2.4, aut) * step(aut, 5.6) * step(fract(c.b / 1.1), 0.5) * step(e, -0.7); li = max(li, step(6.3, aut) * step(aut, 6.75) * step(0.15, c.b) * step(e, -0.7)); } // passages piétons et ligne d'arrêt
 				}
-				as = mix(as, vec3(0.72, 0.70, 0.64), li * us * 0.85); float trou = smoothstep(0.12, 0.42, r.g * k) * loin; as = mix(as, laterite * (0.4 + 0.8 * t1.b), trou); as *= 1.0 - 0.55 * smoothstep(0.16, 0.8, r.r) * (1.0 - trou) * loin;
+				as = mix(as, vec3(0.72, 0.70, 0.64), li * us * 0.85); float trou = smoothstep(0.12, 0.42, r.g * k) * loin; as = mix(as, laterite * (0.16 + 0.75 * t1.b * t2.b * 1.6) * (0.65 + 0.5 * g3), trou); as = mix(as, orange * (0.30 + 0.75 * t1.b), smoothstep(0.46, 0.74, g3 * 0.55 + g2 * 0.45 + 0.10 * poussiere) * 0.42 * (1.0 - trou)); // poussière de latérite que le vent pose sur le goudron
+				 as *= 1.0 - 0.55 * smoothstep(0.16, 0.8, r.r) * (1.0 - trou) * loin;
 				if (can > 0.0) { float jo = smoothstep(0.47, 0.49, abs(fract(c.g / 1.0) - 0.5)) * (1.0 - smoothstep(0.05, 0.2, px)), gr = step(fract(c.g / 17.0), 0.045) * step(0.08, -e) * step(-e, 0.38), ba = step(0.45, fract(c.g * 14.0)) * (1.0 - smoothstep(0.02, 0.06, px)); vec3 be = lin(vec3(0.60, 0.575, 0.53)) * (0.62 + 0.5 * b1.b) * (0.82 + 0.3 * g2) * (1.0 - 0.45 * jo); be = mix(be, laterite * 0.5, smoothstep(0.40, 0.70, g3) * 0.55); be *= 1.0 - 0.38 * smoothstep(0.16, 0.0, -e); be = mix(be, mix(vec3(0.012), vec3(0.10, 0.095, 0.09), ba), gr); as = mix(as, be, can); so = mix(so, 1.0, can); } // caniveau de béton, grilles, ombre de la bordure
 				if (ty < 2 && aut > 9.0) { vec2 u = vec2(fract(c.g / 46.0 + 0.31) * 46.0 - 23.0, c.b - (ty == 0 ? 5.9 : 1.9)); float l1 = length(u); if (l1 < 0.40) { float mo2 = step(0.5, fract(u.x * 9.0)) * step(0.5, fract(u.y * 9.0)) * (1.0 - smoothstep(0.02, 0.05, px)); as = mix(as, vec3(0.055, 0.05, 0.048) * (1.0 + 1.2 * mo2), 1.0 - smoothstep(0.34, 0.34 + px, l1)); as *= 1.0 - 0.6 * smoothstep(0.03, 0.0, abs(l1 - 0.36)); } } // plaques d'égout
 				if (ty < 2 && aut > 11.0) { float ca = fract(c.g / 83.0 + 0.6) * 83.0; float ra = step(ca, 6.5) * step(0.8, am) * step(am, 2.5 + 1.6 * bruit(grain, floor(vec2(c.g / 83.0, 3.0)) * 9.0)); float bo = min(min(ca, 6.5 - ca), am - 0.8); as = mix(as, lin(vec3(0.33, 0.325, 0.32)) * (0.7 + 0.6 * b1.b), ra * 0.8); as *= 1.0 - 0.5 * ra * (1.0 - smoothstep(0.03, 0.08 + px, bo)); } // tranchées rebouchées
@@ -73,7 +76,7 @@ void fragment() {
 			} else { // rue de sable : ornières
 				as = mix(laterite, plage, 0.45) * (0.70 + 0.5 * t1.b) * (0.85 + 0.3 * g2); as *= 1.0 - 0.16 * smoothstep(0.45, 0.15, abs(am - 1.3 + (gros - 0.5) * 0.7)); nr = n; ru = 0.97;
 			}
-			if (eau > 0.0) { vec2 o = vec2(bruit(grain, p * 6.0 + TIME * vec2(1.7, 0.9)), bruit(grain, p.yx * 6.5 - TIME * vec2(1.1, 1.5))) - 0.5; nr = normalize(mix(nr, vec3(o.x * 0.035, 1.0, o.y * 0.035), eau)); ru = mix(ru, 0.03, eau); }
+			if (eau > 0.0) { vec2 o = vec2(bruit(grain, p * 6.0 + TIME * vec2(1.7, 0.9)), bruit(grain, p.yx * 6.5 - TIME * vec2(1.1, 1.5))) - 0.5; nr = normalize(mix(nr, vec3(o.x * 0.035, 1.0, o.y * 0.035), eau)); ru = mix(ru, 0.03, eau); mir = max(mir, eau * route); }
 			col = mix(col, as, route); n = normalize(mix(n, nr, route)); rug = mix(rug, ru, route); spec = mix(spec, mix(0.4, 0.6, eau), route); om = mix(1.0, so, route);
 		}
 		if (tp > 0.0) { float bo = smoothstep(1.24 - px, 1.24 + px, am); vec3 k = mix(mix(laterite * (0.6 + 0.6 * t1.b), herbe * (0.5 + t1.b), smoothstep(0.45, 0.6, g3)), bande(c.g, gros), bo); col = mix(col, k, tp); rug = mix(rug, 0.85, tp); n = normalize(mix(n, vec3(0.0, 1.0, 0.0), tp * bo)); }
@@ -82,18 +85,23 @@ void fragment() {
 		bool dur = e < 0.0 && (ty < 2 || ty == 4); float fl = mouille * smoothstep(0.58, 0.64, bruit(grain, p / 23.0 + 71.0) * 0.62 + g3 * 0.38) * (1.0 - z.g) * (1.0 - smoothstep(130.0, 240.0, d)) * (ty == 4 ? 0.0 : 1.0);
 		col *= 1.0 - (dur ? 0.42 : 0.34) * mouille * (1.0 - 0.6 * nuit); rug = mix(rug, dur ? 0.30 + 0.25 * nuit : 0.62, mouille); spec = mix(spec, 0.5, mouille); col = mix(col, dur ? col * 0.55 : laterite * (0.22 + 0.25 * nuit), fl);
 		vec3 nf = vec3(0.0, 1.0, 0.0); if (pluie > 0.0 && d < 32.0) { vec2 o = vec2(0.0); for (int i = 0; i < 2; i++) { vec2 r = p * (2.1 + 0.9 * float(i)) + 17.0 * float(i), k = floor(r), f = fract(r) - 0.5; float h = fract(sin(dot(k, vec2(12.98, 78.23))) * 4375.85), t = fract(TIME * 1.4 + h), l = length(f), a = sin((l - t * 0.5) * 42.0) * smoothstep(0.10, 0.0, abs(l - t * 0.46)) * (1.0 - t); o += f / max(l, 0.02) * a; } nf = normalize(vec3(o.x * 0.30, 1.0, o.y * 0.30) ); }
-		n = normalize(mix(n, nf, max(fl, mouille * (dur ? 0.45 : 0.1)))); rug = mix(rug, 0.05, fl); om = mix(om, 1.0, fl);
+		n = normalize(mix(n, nf, max(fl, mouille * (dur ? 0.45 : 0.1)))); rug = mix(rug, 0.05, fl); om = mix(om, 1.0, fl); mir = max(mir, max(fl, mouille * (dur ? 0.42 : 0.0)));
 	}
 	vec3 scint = vec3(0.0); float dw = (128.0 / 255.0 - z.r) * 255.0 / 4.0; // eau : distance à la rive
 	if (dw < 2.0 && e > 0.6) {
 		float mer = z.g > 0.5 || uz.y > 1.0 || uz.x > 0.80 && uz.y > 0.66 ? 1.0 : 0.0; float va = mer * (sin(TIME * 0.7 + bruit(grain, p / 40.0) * 9.0) * 2.2 + (g3 - 0.5) * 3.0), q = smoothstep(0.35, -0.35, dw + va * 0.6);
 		vec2 a1 = p / 7.0 + TIME * vec2(0.21, 0.13), a2 = p / 3.1 - TIME * vec2(0.17, 0.29); vec2 o = vec2(nuage(grain, a1 * 2.0) - 0.5, nuage(grain, a2.yx * 2.0) - 0.5) * mix(0.10, 0.38, mer) / (1.0 + d * 0.006); float f = smoothstep(0.0, -mix(6.0, 55.0, mer), dw);
 		vec3 w = mix(mix(lin(vec3(0.42, 0.44, 0.34)), lin(vec3(0.25, 0.32, 0.27)), f), mix(lin(vec3(0.36, 0.70, 0.66)), lin(vec3(0.03, 0.27, 0.42)), f), mer); float rf = souffle(p, TIME); w *= 1.0 - 0.22 * rf; o *= 1.0 + 0.7 * rf; float ec = mer * (smoothstep(0.55, 0.8, g3 + 0.35 * smoothstep(-5.0, 0.0, dw + va)) * smoothstep(-9.0, -0.5, dw + va) + smoothstep(0.72, 0.85, sin((dw + va) * 0.33 + TIME * 0.55) * 0.5 + 0.35 + 0.35 * g3) * smoothstep(-42.0, -12.0, dw) * 0.8);
-		w = mix(w, vec3(0.82), clamp(ec, 0.0, 1.0)); col = mix(col, w, q); rug = mix(rug, mix(0.06, 0.6, clamp(ec, 0.0, 1.0)), q); spec = mix(spec, 0.6, q); n = normalize(mix(n, vec3(o.x, 1.0, o.y), q)); om = mix(om, 1.0, q);
+		w = mix(w, vec3(0.82), clamp(ec, 0.0, 1.0)); col = mix(col, w, q); rug = mix(rug, mix(0.06, 0.6, clamp(ec, 0.0, 1.0)), q); spec = mix(spec, 0.6, q); n = normalize(mix(n, vec3(o.x, 1.0, o.y), q)); om = mix(om, 1.0, q); mir = mix(mir, 1.0 - clamp(ec, 0.0, 1.0), q);
+		float fd = max(0.0, -dw) / mix(9.0, 24.0, mer), cl = q * exp(-fd * 1.7); if (cl > 0.01 && d < 160.0) { vec2 pr = p + v.xz / max(v.y, 0.25) * -min(fd, 1.0) * 0.8 + o * 0.6; vec4 f1 = texture(terre, pr / 4.1); vec3 fo = mix(laterite, plage, 0.35 + 0.65 * z.g) * (0.30 + 0.85 * f1.b); fo = mix(fo, vec3(0.20, 0.13, 0.09) * (0.5 + f1.b), smoothstep(0.56, 0.62, nuage(grain, pr / 2.3))); fo *= mix(vec3(1.0), mer > 0.5 ? vec3(0.45, 0.95, 0.90) : vec3(0.72, 0.82, 0.58), clamp(fd * 1.4, 0.0, 1.0)); fo += eclat * vec3(1.0, 0.95, 0.80) * 0.55 * caustique(pr * 0.55, TIME * 0.9) * smoothstep(0.02, 0.25, fd) * (1.0 - smoothstep(70.0, 160.0, d)); col = mix(col, fo, cl * 0.85 * (1.0 - clamp(ec, 0.0, 1.0))); } // eau claire près du bord : on voit le fond, et la lumière y danse
 		if (d < 420.0) { vec2 s1 = vec2(bruit(grain, p * 9.0 + TIME * 5.0), bruit(grain, p.yx * 11.0 - TIME * 6.0)) - 0.5; vec3 ns = normalize(vec3(o.x + s1.x * 0.5, 1.0, o.y + s1.y * 0.5)); scint = eclat * pow(max(dot(reflect(-v, ns), soleil), 0.0), 220.0) * 5.0 * q * smoothstep(420.0, 160.0, d); } // le soleil scintille sur l'eau
 	}
 	if (nuit > 0.0 && e < 12.0 && ty != 4) { // halos des lampadaires, posés tous les 39 m sur le terre-plein, tous les 26 à 34 m ailleurs
 		float pl = ty == 0 ? 39.0 : ty == 1 ? 26.0 : 34.0, u = (fract((c.g - 10.0) / pl + 0.5) - 0.5) * pl, w = ty == 0 ? am - 4.0 : ty == 3 ? 99.0 : am * 0.7; EMISSION = col * vec3(1.0, 0.66, 0.34) * exp(-(u * u + w * w) / 62.0) * 1.7 * nuit; }
 	if (ds) { float oc = texture(ombre, uz).r; col *= 1.0 - 0.55 * oc; om *= 1.0 - 0.5 * oc; }
+	if (miroir > 0.0 && mir > 0.01 && d < 480.0) {
+		vec3 r = reflect(-v, n); float cs = max(dot(v, n), 0.0), fr = mix(0.10, 1.0, pow(1.0 - cs, 3.0)); vec2 u = vec2(1.0 - SCREEN_UV.x, SCREEN_UV.y) + vec2(-(VIEW_MATRIX * vec4(n, 0.0)).x, 0.6 * n.z) * vec2(0.55, 0.75) * clamp(1.0 - d / 300.0, 0.15, 1.0); vec3 re = texture(plan, clamp(u, 0.002, 0.998)).rgb;
+		float k = mir * fr; col *= 1.0 - k; spec *= 1.0 - mir; EMISSION += re * k * 0.95;
+	}
 	EMISSION += scint; ALBEDO = col; ROUGHNESS = rug; SPECULAR = spec; AO = om; AO_LIGHT_AFFECT = 0.7; NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 }

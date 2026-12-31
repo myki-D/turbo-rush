@@ -44,5 +44,5 @@ void fragment() {
 	if (mouille > 0.0 && m != 17 && m != 20 && m != 21) { c *= 1.0 - 0.24 * mouille * step(0.3, ru); ru = mix(ru, ru * 0.55, mouille); }
 	if (!FRONT_FACING) { NORMAL = -NORMAL; }
 	if (dot(w, w) > 0.0 && pres > 0.0) { vec3 a = abs(n.y) > 0.6 ? vec3(1.0, 0.0, 0.0) : normalize(cross(vec3(0.0, 1.0, 0.0), n)), b = cross(n, a); NORMAL = normalize(NORMAL + (VIEW_MATRIX * MODEL_MATRIX * vec4(a * w.x + b * w.y, 0.0)).xyz * pres); }
-	ALBEDO = c; ROUGHNESS = ru; METALLIC = me; SPECULAR = sp; EMISSION = em;
+	ALBEDO = c; ROUGHNESS = ru; METALLIC = me; SPECULAR = sp; EMISSION = em + lisere(NORMAL, VIEW, VIEW_MATRIX) * (c + 0.03) * 0.55 * (1.0 - 0.7 * nuit);
 }
