@@ -254,6 +254,7 @@ func _forme(modele: String) -> Variant:
 	var b := BoxShape3D.new(); b.size = Vector3(e[2] - e[0], e[4], e[3] - e[1]); var o := Vector3((e[0] + e[2]) / 2.0, e[4] / 2.0, -(e[1] + e[3]) / 2.0)
 	if f == "avion": b.size = Vector3(4, 8, 36); o = Vector3(0, 4, 0)
 	match f: # cours et parvis où l'on peut rouler
+		"yas": b.size.z = 12.8; o.z = -6.0
 		"station": b.size = Vector3(16, 4, 6); o = Vector3(0, 2, -8)
 		"bar": b.size = Vector3(11, 4, 4.4); o = Vector3(0, 2, -4)
 		"stade": b.size = Vector3(100, 20, 82); o = Vector3(0, 10, 0)

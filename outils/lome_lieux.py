@@ -172,13 +172,15 @@ def siege_gta(): # grand siège du carrefour GTA : façade de verre inclinée, s
             for j in range(k):
                 x0, x1 = -W + 2 * W * i / n, -W + 2 * W * (i + 1) / n; z0, z1 = 7 + (H - 7) * j / k, 7 + (H - 7) * (j + 1) / k; P = [F(x0, z0), F(x1, z0), F(x1, z1), F(x0, z1)]
                 if y0: P = [(x, 13 - y, z) for x, y, z in P][::-1]
-                m.f(P, "#5f6f72" if (i * 7 + j * 5) % 11 else "#46565c", "vitre")
+                m.f(P, "#5a9ad6" if (i * 7 + j * 5) % 11 else "#7db6e6", "vitre")
     for i in list(range(0, n + 1, 1)): x = -W + 2 * W * i / n; a, c = F(x, 7), F(x, H); m.tube([(a[0], a[1] - .06, a[2]), (c[0], c[1] - .06, c[2])], .09 if i not in (8, 10, 16, 18) else .35, b, n=4, bouts=False)
     for j in range(1, k): z = 7 + (H - 7) * j / k; a, c = F(-W, z), F(W, z); m.tube([(a[0], a[1] - .05, z), (c[0], c[1] - .05, z)], .06, b, n=4, bouts=False)
     for s in (-1, 1): a, c = F(s * W, 7), F(s * W, H); P = [a, (a[0], 13 - a[1], 7), (c[0], 13 - c[1], H), c]; m.f(P if s > 0 else P[::-1], b, "mur0")
-    m.boite((-2.2, -2.2, 0), (2.2, 4, H + 1.5), "#c98d3e", "mur0"); y = F(0, H)[1]; m.boite((-W * .92, y - 1.6, H), (W * .92, 13, H + 2.2), "#a87f5c", "mur0"); m.boite((-W * .92 - .1, y - 1.75, H + 1.9), (W * .92 + .1, y - 1.6, H + 2.15), "#3f4dff", "lumiere")
+    m.boite((-2.2, -2.2, 0), (2.2, 4, H + 1.5), "#c9a568", "mur0"); y = F(0, H)[1]; m.boite((-W * .92, y - 1.6, H), (W * .92, 13, H + 2.2), "#a87f5c", "mur0"); m.boite((-W * .92 - .1, y - 1.75, H + 1.9), (W * .92 + .1, y - 1.6, H + 2.15), "#3f4dff", "lumiere")
     m.tube([(1, 6, H + 2), (1, 6, H + 14)], [.2, .04], "#b8babd", n=6); m.f([(-7, -12, 5.2), (0, -12, 7.4), (7, -12, 5.2), (7, -12, 4.6), (-7, -12, 4.6)], "#8f8f88"); toit2(m, -7, 7, -12, -3.8, 5.2, .1, "#8f8f88", "uni") if False else None
     m.f([(-7, -12, 5.2), (-7, -4, 5.2), (0, -4, 7.4), (0, -12, 7.4)][::-1], "#7c7c76"); m.f([(7, -12, 5.2), (7, -4, 5.2), (0, -4, 7.4), (0, -12, 7.4)], "#7c7c76"); m.f([(-7, -12, 4.6), (-7, -4, 4.6), (7, -4, 4.6), (7, -12, 4.6)], "#e6dcc4", "lumiere")
+    m.boite((12, y - 1.2, H + 3.2), (20, y - .8, H + 7), "#ffcf1c"); lettres(m, "yas", 16, H + 4.3, 2, y - 1.21, "#12357f"); [m.tube([(x, y - .6, H + 2), (x, y - .6, H + 7)], .09, "#5a5e62", n=4) for x in (13, 19)]
+    m.boite((-19, -4.62, 2.2), (-13, -4.5, 5), "#ffcf1c"); lettres(m, "yas TOGO", -16, 3.2, .85, -4.63, "#12357f") # nom peint sur le socle
     for x in (-6, 6): m.boite((x - .35, -11.6, 0), (x + .35, -10.9, 4.6), "#7a5a3c")
     for i in range(6): m.boite((-4, -7 + i * .5, 0), (4, -4, .18 + i * .16), "#b0a48c", "pierre")
     m.boite((-4, -4.3, .9), (4, -4.05, 4.6), "#8fb4c8", "vitre"); m.ens = (0, -12.1, 4.55, 7, .8); m.boite((-3.8, -12.08, 4.45), (3.8, -11.9, 5.45), "#23303c"); return m

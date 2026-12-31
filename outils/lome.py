@@ -336,6 +336,7 @@ if __name__ == "__main__":
     except FileNotFoundError: pass
     exec(open(os.path.join(ICI, "lome_lieux.py"), encoding="utf-8").read())
     exec(open(os.path.join(ICI, "lome_moderne.py"), encoding="utf-8").read())
+    exec(open(os.path.join(ICI, "lome_societes.py"), encoding="utf-8").read())
     bpy.ops.wm.read_factory_settings(use_empty=True); ch = os.path.join(G, "donnees", "lieux.json"); F = json.load(open(ch)) if os.path.exists(ch) else {}
     L = sys.argv[1:] or list(LIEUX); k = [x for x in L if "/" in x]; L = list(LIEUX)[int(k[0][0])::int(k[0][2])] if k else L # « 0/4 » : un quart des modèles
     exec(open(os.path.join(ICI, "lome_facades.py"), encoding="utf-8").read())
