@@ -143,6 +143,28 @@ func _go() -> void:
 			l["moto"] = func() -> void: jeu.choisir("moto")
 			l["à pied"] = func() -> void: v.velocity = Vector3.ZERO; v.gaz = 0; v.nitro_on = false; jeu.descendre()
 			for k: String in l: l[k].call(); await dessine.call(8); var n1: int = compte.call(); print("fabriques %s : +%d" % [k, n1 - n0]); n0 = n1
+		"bascule": # à quelle distance devant le joueur les maisons basses deviennent détaillées, à 60 et 120 km/h, 30 et 60 images/s
+			var q: Node = jeu.quartier; jeu.set_process(false); jeu.set_physics_process(false); jeu.vie.set_process(false); jeu._niveau(3); var bas := "" ; for m: String in q._cases: if q.fiches[m][4] < 11.0 and q.fiches[m][4] > 3.0 and not q.LIMITES.has(m.get_slice("_", 0)) and q._cases[m].size() > q._cases.get(bas, {}).size(): bas = m
+			for e: Array in [[17.0, 60.0], [33.0, 60.0], [33.0, 30.0], [70.0, 30.0]]:
+				var p := Vector3(-900, 0, -500); q.suivre(p, true); var avant := {}; var ds := []; var im := 0; var rec := 0; var pire := 0; var cpt := 0; var pas: float = e[0] / e[1]
+				for i in int(1400.0 / pas):
+					p.x += pas; var t0 := Time.get_ticks_usec()
+					if q.has_method("elan"): q.suivre(p, false, Vector3(e[0], 0, 0), 1.0 / e[1])
+					else: q.suivre(p)
+					pire = maxi(pire, Time.get_ticks_usec() - t0); im += 1
+					if not q._file.is_empty(): rec += 1; continue
+					var c: Vector2 = q._mat_loin.get_shader_parameter("centre"); if avant.get("c") == c: continue
+					avant.c = c; cpt += 1; var lim: float = q._portee(bas); var vu := {}
+					var k := Vector2i(((c - q.origine) / q.CASE).floor())
+					for x in range(k.x - 8, k.x + 9):
+						for y in range(k.y - 8, k.y + 9): var o: Vector2 = (Vector2(x, y) + Vector2(0.5, 0.5)) * q.CASE + q.origine; if o.distance_to(c) < lim: vu[Vector2i(x, y)] = 1; if avant.has("v") and not avant.v.has(Vector2i(x, y)) and absf(o.y - p.z) < 40 and o.x > p.x: ds.append(o.x - p.x)
+					avant.v = vu
+				ds.sort(); print("bascule %d km/h %d im/s : devant à %d m (au pire %d), %d recompositions, %.1f images chacune, pire image %d µs, modèles %d" % [e[0] * 3.6, e[1], ds[ds.size() / 2], ds[0], cpt, float(rec) / cpt, pire, q._paquets.size()])
+		"fondu": # fondu <nom> <x,z> <cap> <reste du fondu> : la même vue pendant que les boîtes laissent la place aux vrais bâtiments
+			var p := a[6].split_floats(","); jeu.vie.set_process(false); jeu.aller(Vector2(p[0], p[1])); v.global_rotation.y = deg_to_rad(float(a[7])); jeu.camera.recentrer(); await attendre(30); var q: Quartier = jeu.quartier; var h := -v.global_basis.z
+			jeu.set_process(false); jeu.set_physics_process(false); q.suivre(v.global_position - h * 48.0, true); while q._file.is_empty(): q.suivre(v.global_position, false, h * 33.0)
+			while not q._file.is_empty(): q.suivre(v.global_position, false, h * 33.0)
+			q._mat_loin.set_shader_parameter("fondu", float(a[8])); q.regarder(jeu.camera); await attendre(8); await photo(a[5])
 		"depart1": # coût d'une image au niveau de départ, à trois endroits, scène figée
 			jeu.qualite = 0; jeu._fige = true; jeu._niveau(int(a[5])); 
 			for lieu in [Vector2(-576, -985), Vector2(-300, 60)]:

@@ -244,7 +244,7 @@ func _process(_dt: float) -> void:
 	meteo.suivre(_dt); ambiance.suivre(_dt); missions.suivre(_dt)
 	if heure == "Cycle":
 		horloge = fmod(horloge + _dt * 24.0 / JOURNEE, 24.0); _soleil_t -= _dt; if _soleil_t <= 0: _soleil_t = 1.0; eclairer()
-	_suivre_trajet(_dt); var p := foyer(); quartier.suivre(p); quartier.regarder(camera); Matieres.shader("brins").set_shader_parameter("voiture", p); _surveiller(); var but := (p / 12.0).round() * 12.0 if niveau < 6 else p
+	_suivre_trajet(_dt); var p := foyer(); quartier.suivre(p, false, Vector3.ZERO if pieton.actif else voiture.velocity, _dt); quartier.regarder(camera); Matieres.shader("brins").set_shader_parameter("voiture", p); _surveiller(); var but := (p / 12.0).round() * 12.0 if niveau < 6 else p
 	but.y = 0
 	if sonde.position.distance_to(but) > 0.01: sonde.position = but
 	if _lampes[0].visible and Engine.get_process_frames() % 12 == 0: # les six lampadaires les plus proches éclairent vraiment

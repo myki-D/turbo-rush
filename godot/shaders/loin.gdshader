@@ -1,16 +1,18 @@
-// Lointain : chaque bâtiment ou arbre devient une boîte de quelques faces, effacée dès que le vrai modèle est affiché.
+// Lointain : chaque bâtiment ou arbre devient une boîte de quelques faces, effacée en fondu quand le vrai modèle est affiché.
 // INSTANCE_CUSTOM : case x, case z, genre (0 toit plat, 1 toit en pente, 2 mur, 3 feuillage, 4 palmier) + graine, rouge du toit ; COLOR : murs, hauteur / 40 dans l'alpha
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
-uniform vec2 origine; uniform float carre = 48.0; uniform vec2 centre; uniform float rayon = 0.0; uniform float bas = 0.0; uniform float arbres = 0.0; uniform float nuit = 0.0;
-varying vec3 loc; varying vec3 nl; varying flat vec3 teinte; varying flat vec4 g;
+uniform vec2 origine; uniform float carre = 48.0; uniform vec2 centre; uniform float rayon = 0.0; uniform vec2 ancien = vec2(1e6); uniform float ancien_rayon = 0.0; uniform float fondu = 0.0; uniform float bas = 0.62; uniform float arbres = 0.6; uniform float nuit = 0.0;
+varying vec3 loc; varying vec3 nl; varying flat vec3 teinte; varying flat vec4 g; varying flat float reste;
 void vertex() {
 	g = INSTANCE_CUSTOM; vec2 c = (g.xy + 0.5) * carre + origine; vec3 t = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz)); float k = floor(g.z);
 	if ((k == 0.0 || k == 2.0) && VERTEX.y > 0.7) { if (VERTEX.y > 0.9) { VERTEX.xz *= 2.5; } VERTEX.y = 1.0; }
 	loc = VERTEX * t; nl = NORMAL; teinte = COLOR.rgb;
-	if (distance(c, centre) < (k > 2.5 ? arbres : t.y < 11.0 ? bas : rayon)) { VERTEX = vec3(0.0, -50.0, 0.0); }
+	float f = k > 2.5 ? arbres : t.y < 11.0 ? bas : 1.0; bool la = distance(c, centre) < rayon * f, avant = distance(c, ancien) < ancien_rayon * f; reste = la && !avant ? fondu : 1.0;
+	if (la && (avant || fondu <= 0.0)) { VERTEX = vec3(0.0, -50.0, 0.0); }
 }
 void fragment() {
+	if (reste < 0.999 && fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715)))) >= reste) { discard; }
 	float k = floor(g.z), h = fract(g.z); vec3 c = teinte, em = vec3(0.0);
 	if (k < 1.5) {
 		if (abs(nl.y) < 0.3) { vec2 q = vec2(abs(nl.x) > 0.5 ? loc.z : loc.x, loc.y); vec2 p = q / vec2(2.7, 3.1); vec2 f = abs(fract(p) - vec2(0.5, 0.52)); float px = max(fwidth(p.x), fwidth(p.y)), w = step(f.x, 0.23) * step(f.y, 0.22) * (1.0 - smoothstep(0.35, 1.0, px)); float a = fract(sin(dot(floor(p) + h * 91.0, vec2(12.98, 78.23))) * 437.5); c = mix(c * (0.92 + 0.10 * a), vec3(0.03, 0.045, 0.06), w * 0.85); c *= 0.82 + 0.18 * smoothstep(0.0, 2.0, loc.y); em = vec3(1.0, 0.62, 0.26) * w * step(0.55, a) * nuit * 1.3; }
