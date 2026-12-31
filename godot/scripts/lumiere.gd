@@ -19,13 +19,14 @@ func _ready() -> void:
 
 ## n : niveau d'image. Le reflet et l'air coûtent : les petites machines gardent la poussière simple du moteur.
 func niveau(n: int, compat: bool) -> void:
-	air.visible = n >= 3 and compat; taille = [0.0, 0.0, 0.25, 0.34, 0.45, 0.5, 0.5][n]; loin = 260.0 if n < 4 else 380.0 if n < 5 else 520.0; _oeil.cull_mask = 1 | MIR | (2 if n > 3 else 0); _attente = 0.0; _allumer(taille > 0)
+	if _prep: return # la fin du chargement remettra le bon niveau
+	air.visible = n >= 3 and compat; taille = [0.0, 0.0, 0.0 if jeu.doigts() else 0.25, 0.34, 0.45, 0.5, 0.5][n]; loin = 260.0 if n < 4 else 380.0 if n < 5 else 520.0; _oeil.cull_mask = 1 | MIR | (2 if n > 3 else 0); _attente = 0.0; _allumer(taille > 0)
 	air.material_override.set_shader_parameter("recoins", 1.0)
 
 var _prep := false
 ## Pendant le chargement : air et reflet dessinés une fois, même s'ils ne servent pas encore.
 func preparer(oui: bool, n: int, compat: bool) -> void:
-	niveau(n, compat); _prep = oui and compat; if _prep: air.visible = true; _oeil.cull_mask = 3 | MIR; _allumer(true)
+	_prep = false; niveau(n, compat); _prep = oui and compat; if _prep: air.visible = true; _oeil.cull_mask = 3 | MIR; _allumer(true)
 var loin := 380.0
 func _allumer(oui: bool) -> void:
 	actif = oui; _astre.visible = oui; miroir.render_target_update_mode = SubViewport.UPDATE_ALWAYS if oui else SubViewport.UPDATE_DISABLED; Matieres.shader("sol").set_shader_parameter("miroir", float(oui))

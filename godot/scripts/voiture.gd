@@ -178,7 +178,7 @@ func _modele() -> void:
 	Matieres.habiller(scene, {"peinture": _peinture, "toit": vernis.call(Color(0.02, 0.02, 0.023)), "laque": vernis.call(Color(0.015, 0.016, 0.018)), "vitre": vitre, "feu_rouge": _stop, "feu_blanc": lum.call(Color("#eef4ff"), 2.2), "chrome": Matieres.couleur(Color("#e4e8ee"), 0.07, 1.0), "optique": Matieres.couleur(Color("#aab4c2"), 0.08, 0.7),
 		"alu": Matieres.couleur(Color("#b8bdc4"), 0.3, 0.9), "jante": Matieres.couleur(Color("#2b2d31"), 0.28, 0.8), "jante_usinee": Matieres.couleur(Color("#c8ccd4"), 0.2, 0.95), "pneu": Matieres.couleur(Color("#121213"), 0.86), "plastique": Matieres.couleur(Color("#161617"), 0.62), "noir": Matieres.couleur(Color("#08080a"), 0.7)})
 	for n: Node3D in scene.find_children("*", "MeshInstance3D", true, false):
-		for i in (n as MeshInstance3D).mesh.get_surface_count(): var mg := (n as MeshInstance3D).get_active_material(i); if mg is StandardMaterial3D and mg != _verre and not n.name.begins_with("Roue"): _garnis.append(mg); mg.rim_enabled = true; mg.rim = 0.7; mg.rim_tint = 0.35
+		for i in (n as MeshInstance3D).mesh.get_surface_count(): var mg := (n as MeshInstance3D).get_active_material(i); if mg is StandardMaterial3D and mg != _verre and not n.name.begins_with("Roue"): _garnis.append(mg)
 		n.owner = null
 		n.get_parent().remove_child(n)
 		(n as VisualInstance3D).layers = 2 # invisible pour la sonde de reflets
@@ -449,7 +449,7 @@ func peindre(c: Color) -> void:
 ## Dessine une fois chaque effet pendant le chargement.
 func echauffer(oui: bool) -> void:
 	for g: GPUParticles3D in _fumees + [_vapeur]: g.emitting = oui; if oui: g.restart()
-	_vapeur.visible = oui; _flamme.visible = oui; _lueur.visible = oui; _oranges.visible = oui; _etincelles.emitting = oui; _etincelles.global_position = global_position + Vector3(0, 0.5, 0); _traces.visible_instance_count = 1 if oui else 0; if oui: _traces.set_instance_color(0, Color(0, 0, 0, 0.02)); _traces.set_instance_transform(0, Transform3D(Basis(), global_position + Vector3(0, 0.02, 2.5)))
+	_vapeur.visible = oui; _flamme.visible = oui; _oranges.visible = oui; _etincelles.emitting = oui; _etincelles.global_position = global_position + Vector3(0, 0.5, 0); _traces.visible_instance_count = 1 if oui else 0; if oui: _traces.set_instance_color(0, Color(0, 0, 0, 0.02)); _traces.set_instance_transform(0, Transform3D(Basis(), global_position + Vector3(0, 0.02, 2.5)))
 
 func _effets() -> void:
 	var boule := ShaderMaterial.new(); boule.shader = load("res://shaders/fumee.gdshader"); boule.set_shader_parameter("grain", load("res://textures/bruit.png"))

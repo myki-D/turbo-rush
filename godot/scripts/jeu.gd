@@ -95,13 +95,16 @@ func _echauffer() -> void:
 	if OS.get_environment("LD_VITE"): pret = true; return # photos d'essai : inutile de tout préparer
 	var im := func(n: int) -> void: for i in n: await get_tree().process_frame
 	var vp := get_viewport(); var ech := vp.scaling_3d_scale; await im.call(1); vp.scaling_3d_scale = 0.25 # très petite image : seule la fabrication des programmes compte
-	lumiere.preparer(true, niveau, RenderingServer.get_current_rendering_method() == "gl_compatibility"); await im.call(1); var lueur := env.glow_enabled; var riche: bool = NIVEAUX[niveau].riche
+	lumiere.preparer(not doigts(), niveau, RenderingServer.get_current_rendering_method() == "gl_compatibility"); await im.call(1); var lueur := env.glow_enabled; var riche: bool = NIVEAUX[niveau].riche
 	voiture.echauffer(true); meteo.echauffer(true); missions.echauffer(true); env.glow_enabled = true; await im.call(2)
 	voiture.echauffer(false); meteo.echauffer(false); missions.echauffer(false); Matieres.richesse(not riche); await im.call(2)
 	Matieres.richesse(riche); env.glow_enabled = lueur; var vu: Array = _lampes.map(func(l: OmniLight3D) -> bool: return l.visible)
+	effets._rochers.visible = true; quartier.herbes.visible = true; quartier.herbes.multimesh.visible_instance_count = maxi(900, quartier.herbes.multimesh.visible_instance_count); effets._vent.visible = true; effets._chauffe = 99
 	for c: Array in [[true, true], [true, false], [false, true], [false, false]]: # lampadaires et phares, ensemble puis séparément
 		for l in _lampes: l.omni_range = 900.0; l.light_energy = 0.001; l.visible = c[0]; l.position = foyer()
-		voiture.phares(c[1], true); voiture.echauffer(true); meteo.echauffer(true); await im.call(2)
+		voiture.phares(c[1], true)
+		for r: Array in [[false, false], [true, false]] + ([] if doigts() else [[true, true]]): env.glow_enabled = r[0]; Matieres.richesse(r[1]); voiture.echauffer(true); meteo.echauffer(true); await im.call(1) # halo et sol fin : les trois familles de niveaux
+	effets._chauffe = 1; reglage()
 	for l in _lampes: l.omni_range = 19.0; l.light_energy = 16.0; l.visible = vu[0]
 	voiture.echauffer(false); meteo.echauffer(false); voiture.phares(nuit > 0.2 or meteo.ciel > 0.6); lumiere.preparer(false, niveau, RenderingServer.get_current_rendering_method() == "gl_compatibility"); vp.scaling_3d_scale = ech; await im.call(2); pret = true; _temps.clear(); _pause = 2.0
 	if web: JavaScriptBridge.eval("window.pret&&window.pret()")

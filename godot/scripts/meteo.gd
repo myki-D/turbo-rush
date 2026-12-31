@@ -48,7 +48,7 @@ func suivre(dt: float) -> void:
 	var on := pluie > 0.01 or _prepare; _gouttes.visible = on
 	if on != _bruit.playing: _bruit.playing = on
 	if on:
-		var v: Vector3 = jeu.voiture.velocity; var ch := Vector3(1.3, -11.5, 0.7); _defile += ch * dt; _defile = Vector3(fposmod(_defile.x, 30), fposmod(_defile.y, 16), fposmod(_defile.z, 30)); _mat.set_shader_parameter("defile", _defile); _mat.set_shader_parameter("chute", ch - v * 0.55); _mat.set_shader_parameter("force", pluie); _mat.set_shader_parameter("clarte", lerpf(0.75, 0.28, jeu.nuit)); _gouttes.multimesh.visible_instance_count = int(pluie * [500, 800, 1100, 1400, 1600, 1800, 1800][jeu.niveau]); _bruit.volume_db = linear_to_db(pluie * (0.22 if jeu.camera.mode == 3 else 0.40))
+		var v: Vector3 = jeu.voiture.velocity; var ch := Vector3(1.3, -11.5, 0.7); _defile += ch * dt; _defile = Vector3(fposmod(_defile.x, 30), fposmod(_defile.y, 16), fposmod(_defile.z, 30)); _mat.set_shader_parameter("defile", _defile); _mat.set_shader_parameter("chute", ch - v * 0.55); _mat.set_shader_parameter("force", pluie); _mat.set_shader_parameter("clarte", lerpf(0.75, 0.28, jeu.nuit)); _gouttes.multimesh.visible_instance_count = maxi(int(_prepare), int(pluie * [500, 800, 1100, 1400, 1600, 1800, 1800][jeu.niveau])); _bruit.volume_db = linear_to_db(pluie * (0.22 if jeu.camera.mode == 3 else 0.40))
 	_tonne -= dt * pluie
 	if _tonne <= 0: _tonne = randf_range(18, 45); _eclair = 1.0; _grondement = randf_range(0.8, 2.6)
 	if _eclair > 0: _eclair = maxf(0.0, _eclair - dt * 2.6); jeu.env.adjustment_brightness = 1.0 + 0.55 * _eclair * absf(sin(_eclair * 13.0))
