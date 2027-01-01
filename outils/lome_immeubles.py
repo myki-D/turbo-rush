@@ -46,7 +46,7 @@ def parc_(m, x0, y0, x1, y1, sens=1, c="#3b3c3e", plein=.55, graine=3, allee=6.2
 def place_libre(m, t, x, y, a=0.): # panneau P bleu
     m.tube([(x, y, 0), (x, y, 2.6)], .04, "#8f9498", n=6); m.boite((x - .4, y - .05, 2.0), (x + .4, y - .02, 2.8), "#1f4fa0"); lettres(m, "P", x, 2.13, .55, y - .05, "#ffffff")
 # ------------------------------------------------------------------ immeuble à couloir central
-def immeuble(genre, niveaux, style, c, c2, verre, devant=0., porche="#23405f", nom=None, toit="#8d8d88", base=None, hn=HN, acrotere=None, bloc_dur=True): # niveaux : [(nom, pièces devant, pièces derrière), …] ; la façade est en y = 0, le fond en y = 21
+def immeuble(genre, niveaux, style, c, c2, verre, devant=0., porche="#23405f", nom=None, toit="#8d8d88", base=None, hn=HN, acrotere=None, bloc_dur=True, nu=False): # niveaux : [(nom, pièces devant, pièces derrière), …] ; la façade est en y = 0, le fond en y = 21
     m = Immeuble(genre); W = sum(large(k) for k, _ in lit_spec(niveaux[0][1])); X = W / 2 + .25; Y0, Y1 = -.25, 21.25; zs = [k * hn for k in range(len(niveaux) + 1)]; zs[0] = 0.; H = zs[-1]; porte = None
     for k, (no, av, ar) in enumerate(niveaux):
         P = []; x = -W / 2
@@ -60,8 +60,9 @@ def immeuble(genre, niveaux, style, c, c2, verre, devant=0., porche="#23405f", n
     a = acrotere or c2; m.f([(-X, Y0, H), (X, Y0, H), (X, Y1, H), (-X, Y1, H)], toit, "beton"); [m.boite(A, B, a, "mur0") for A, B in (((-X - .15, Y0 - .15, H - .1), (X + .15, Y0 + .25, H + 1.0)), ((-X - .15, Y1 - .25, H - .1), (X + .15, Y1 + .15, H + 1.0)), ((-X - .15, Y0, H - .1), (-X + .25, Y1, H + 1.0)), ((X - .25, Y0, H - .1), (X + .15, Y1, H + 1.0)))]
     m.boite((-4, 9, H), (3, 16, H + 2.8), c, "mur0"); citerne(m, W / 2 - 4, 15, H); [m.boite((x, 4, H + .1), (x + 1.6, 5.4, H + 1.2), "#b9bdbf") for x in (-W / 2 + 3, -W / 2 + 5.4)]; [m.boite((x + .2, 4.0, H + .3), (x + 1.4, 3.98, H + 1.05), "#4a4f54") for x in (-W / 2 + 3, -W / 2 + 5.4)]
     # porche : auvent, poteaux, marche ; les murs arrêtent jusqu'en haut
-    m.boite((p0 + .3, -4.2, 3.35), (p1 - .3, .1, 3.75), porche); m.boite((p0 + .3, -4.25, 3.38), (p1 - .3, -4.2, 3.44), "#fff0c8", "phare"); [m.tube([(x, -3.8, 0), (x, -3.8, 3.35)], .11, "#c9ccce", "dore", 10) for x in (p0 + 1, p1 - 1)]; [m.bloc((x - .12, -3.92, 0), (x + .12, -3.68, 3.3)) for x in (p0 + 1, p1 - 1)]; m.f([(p0, -4.4, .05), (p1, -4.4, .05), (p1, .1, .05), (p0, .1, .05)], "#c9c4b8", "granit"); [m.boite((x - .07, -.3, 0), (x + .07, .0, 3.4), c2) for x in (p0, p1)]
-    m.boite((p0 + .3, -4.3, 3.75), (p1 - .3, -4.1, 4.75), porche); m.ens = (porte, -4.33, 3.8, 12.6, .9); [(m.boite((x - .55, -2.6, 0), (x + .55, -1.5, .55), "#8d8579", "beton"), haie(m, x - .5, -2.55, x + .5, -1.55, 1.1), m.bloc((x - .55, -2.6, 0), (x + .55, -1.5, 1))) for x in (p0 + 1.9, p1 - 1.9)]
+    if not nu:
+        m.boite((p0 + .3, -4.2, 3.35), (p1 - .3, .1, 3.75), porche); m.boite((p0 + .3, -4.25, 3.38), (p1 - .3, -4.2, 3.44), "#fff0c8", "phare"); [m.tube([(x, -3.8, 0), (x, -3.8, 3.35)], .11, "#c9ccce", "dore", 10) for x in (p0 + 1, p1 - 1)]; [m.bloc((x - .12, -3.92, 0), (x + .12, -3.68, 3.3)) for x in (p0 + 1, p1 - 1)]; m.f([(p0, -4.4, .05), (p1, -4.4, .05), (p1, .1, .05), (p0, .1, .05)], "#c9c4b8", "granit"); [m.boite((x - .07, -.3, 0), (x + .07, .0, 3.4), c2) for x in (p0, p1)]
+        m.boite((p0 + .3, -4.3, 3.75), (p1 - .3, -4.1, 4.75), porche); m.ens = (porte, -4.33, 3.8, 12.6, .9); [(m.boite((x - .55, -2.6, 0), (x + .55, -1.5, .55), "#8d8579", "beton"), haie(m, x - .5, -2.55, x + .5, -1.55, 1.1), m.bloc((x - .55, -2.6, 0), (x + .55, -1.5, 1))) for x in (p0 + 1.9, p1 - 1.9)]
     if bloc_dur: [m.bloc(A, B) for A, B in (((-X, Y0, 0), (p0, .0, H)), ((p1, Y0, 0), (X, .0, H)), ((p0, Y0, 3.3), (p1, .0, H)), ((-X, Y1 - .25, 0), (X, Y1, H)), ((-X, Y0, 0), (-X + .25, Y1, H)), ((X - .25, Y0, 0), (X, Y1, H)))]; m.bloc((-X, Y0, H), (X, Y1, H + .3))
     m.entrees = [(porte, -6)]; 
     if devant: parc_(m, -X, -6.2 - devant, X, -6.2, graine=int(W)); place_libre(m, "P", -X + 1, -5.6); m.f([(-X, -6.2, .03), (X, -6.2, .03), (X, Y0, .03), (-X, Y0, .03)], "#b7a890", "galets")

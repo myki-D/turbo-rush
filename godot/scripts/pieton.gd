@@ -29,12 +29,14 @@ var _sons := {}
 func _ready() -> void:
 	collision_layer = 16; collision_mask = 6; var f := CollisionShape3D.new(); var c := CapsuleShape3D.new(); c.radius = 0.28; c.height = 1.75; f.shape = c; f.position.y = 0.9; add_child(f); process_mode = Node.PROCESS_MODE_PAUSABLE
 	corps.modele = "costaud"; corps.graine = 0.143; corps.teint = 0.62; corps.troncon = 0
-	for n: String in ["coup", "elan", "pas"]: var a := AudioStreamPlayer.new(); a.stream = load("res://sons/%s.wav" % n); a.volume_db = {"coup": -4.0, "elan": -14.0, "pas": -26.0}[n]; add_child(a); _sons[n] = a
+	for n: String in ["coup", "elan", "pas", "plouf", "brasse"]: var a := AudioStreamPlayer.new(); a.stream = load("res://sons/%s.wav" % n); a.volume_db = {"coup": -4.0, "elan": -14.0, "pas": -26.0, "plouf": -5.0, "brasse": -13.0}[n]; add_child(a); _sons[n] = a
 	set_physics_process(false)
 
 func sortir(o: Vector3, cap: float) -> void:
-	global_position = Vector3(o.x, maxf(0.02, o.y), o.z); pose = {}; _vy = 0.0; velocity = Vector3.ZERO; corps.pos = Vector2(o.x, o.z); corps.cap = cap; corps.etat = 0; corps.acte = ""; actif = true; ko = false; _menaces.clear(); _coup_t = 0.0; set_physics_process(true)
-func rentrer() -> void: jeu.vivants.lever(); actif = false; set_physics_process(false); _menaces.clear()
+	global_position = Vector3(o.x, maxf(0.02, o.y), o.z); pose = {}; _vy = 0.0; velocity = Vector3.ZERO; corps.pos = Vector2(o.x, o.z); corps.cap = cap; corps.etat = 0; corps.acte = ""; actif = true; ko = false; nage = false; _vers_eau = Vector3.ZERO; _menaces.clear(); _coup_t = 0.0; set_physics_process(true)
+func rentrer() -> void:
+	jeu.vivants.lever(); actif = false; nage = false; surface = -9.0; if _ride: _ride.hide()
+	set_physics_process(false); _menaces.clear()
 
 ## Assis, allongé, en train de danser : une posture tenue jusqu'à ce qu'il bouge.
 var pose := {}
@@ -58,6 +60,42 @@ func _tenir_pose(dt: float, l: float) -> void:
 ## Il court deux pas et saute dans la piscine.
 func plonger(d: Vector3) -> void: velocity = d * 4.5; _saut = 0.9; _dir_saut = d; _vy = 3.4; corps.cap = atan2(-d.x, -d.z); _bruit("elan", 0.9)
 var _saut := 0.0
+## Dans l'eau : niveau de la surface ici (-9 : à sec) et profondeur. Il nage dès qu'il n'a plus pied ; en courant, il crawle.
+var nage := false
+var surface := -9.0
+var fond := 0.0
+var _vers_eau := Vector3.ZERO
+var _vers_t := 0.0
+var _brasse := 0.0
+var _ride: MeshInstance3D
+func _sonder(p: Vector3) -> void:
+	fond = jeu.vivants.hauteur(p); surface = -9.0
+	if fond < -0.3: surface = 0.17; return
+	if fond > 0.3: return
+	var q: float = jeu.quartier.rive(p); if q < 0.0: surface = 0.0; fond = -minf(-q * 0.26, 2.8)
+## Où est l'eau la plus proche ? Direction, nulle s'il n'y en a pas à côté ; x = 1 si c'est un bassin où l'on saute du bord.
+func eau_proche() -> Array:
+	var o := global_position; var m := 99.0; var d := Vector3.ZERO; var bassin := false
+	for i in 12:
+		var v := Vector3(sin(i * TAU / 12), 0, cos(i * TAU / 12)); var a: float = 0.0 if v.dot(-camera_av()) < 0.2 else -1.0
+		for k: float in [2.4, 4.0]:
+			if jeu.vivants.hauteur(Vector3(o.x + v.x * k, -1.0, o.z + v.z * k)) < -0.9 and jeu.vivants.hauteur(o + v * 0.2) > -0.3 and k + a < m: m = k + a; d = v; bassin = true
+		if not bassin: var q: float = jeu.quartier.rive(o + v * 14.0) + a; if q < -2.5 and q < m: m = q; d = v
+	return [d, bassin]
+func camera_av() -> Vector3: return -jeu.camera.global_basis.z
+func se_baigner() -> void:
+	var e := eau_proche(); if e[0] == Vector3.ZERO: return
+	ranger_telephone(); if e[1]: plonger(e[0]); return
+	_vers_eau = e[0]; _vers_t = 0.0
+func _onde(dt: float) -> void: # rides et écume autour de lui
+	var on := surface > -5.0 and global_position.y < surface - 0.12
+	if _ride == null:
+		if not on: return
+		_ride = MeshInstance3D.new(); var b := PlaneMesh.new(); b.size = Vector2(5.0, 5.0); _ride.mesh = b; _ride.material_override = Matieres.shader("ride"); _ride.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _ride.top_level = true; _ride.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(_ride)
+	_ride.visible = on; if not on: return
+	var v := Vector2(velocity.x, velocity.z).length(); var o := get_global_transform_interpolated().origin; _ride.global_transform = Transform3D(Basis(Vector3.UP, corps.cap), Vector3(o.x, surface + 0.025, o.z)); var m: ShaderMaterial = _ride.material_override; m.set_shader_parameter("allure", v); m.set_shader_parameter("nuit", float(jeu.nuit))
+	if nage: _brasse += dt * (1.0 if v > 0.5 else 0.45); if _brasse > (0.58 if course else 0.95): _brasse = 0.0; _bruit("brasse", 1.15 if course else 0.9)
+func _process(dt: float) -> void: if actif: _onde(dt)
 var _dir_saut := Vector3.ZERO
 
 func _bruit(n: String, h := 1.0) -> void: _sons[n].pitch_scale = h * randf_range(0.92, 1.08); _sons[n].play()
@@ -66,7 +104,7 @@ func _devant() -> Vector2: return Vector2(-sin(corps.cap), -cos(corps.cap))
 ## Enchaînement : direct gauche, direct droit, crochet, uppercut ; au pied : coup de face, circulaire, ou genou au corps à corps. Un coup demandé trop tôt part dès que le précédent se termine.
 const POINGS := ["gauche", "droit", "crochet", "uppercut"]
 func frapper(pied := false) -> void:
-	if ko or not actif or _esquive > 0.2 or corps.acte in Vie.TOUCHES: return
+	if nage or ko or not actif or _esquive > 0.2 or corps.acte in Vie.TOUCHES: return
 	if not pose.is_empty():
 		if pose.genre != "voiture": jeu.vivants.lever()
 		return
@@ -77,7 +115,7 @@ func frapper(pied := false) -> void:
 	var c: Array = Vie.COUPS[nom]; jeu.vie.acte(corps, nom, c[0]); _coup_t = float(c[1]) * float(c[0]); _coup = nom; _elan = clampf((d - 1.0) / _coup_t, 0.0, 5.0) if d < 3.2 else 1.2; _bruit("elan", 0.85 if pied else 1.1)
 ## Un appui bref esquive ; gardé, il lève la garde et pare.
 func esquiver() -> void:
-	if not actif or ko or _esquive > 0 or not pose.is_empty(): return
+	if nage or not actif or ko or _esquive > 0 or not pose.is_empty(): return
 	var l := _voulu.dot(Vector2(-_devant().y, _devant().x)); _esquive = 0.50; _cote = 0.0 if absf(l) < 0.35 else signf(l); jeu.vie.acte(corps, "esquive" if _cote == 0 else "esquive_d" if _cote > 0 else "esquive_g", 0.46); _bruit("elan", 0.8); _coup_t = 0.0
 ## Un passant lance un coup : il arrive dans « quand » secondes, le temps d'esquiver.
 func menace(g: Vie.Passant, quand: float, force: float, effet := "touche") -> void: _menaces.append([g, quand, force, effet])
@@ -90,7 +128,7 @@ func _recevoir(g: Vie.Passant, force: float, effet: String) -> void:
 
 func _physics_process(dt: float) -> void:
 	_esquive = maxf(0.0, _esquive - dt); _calme += dt; if corps.acte == "": _depuis += dt
-	parade = not ko and _esquive <= 0 and not Vie.COUPS.has(corps.acte) and (Input.is_physical_key_pressed(KEY_SPACE) or jeu.hud.commandes().parade)
+	parade = not nage and not ko and _esquive <= 0 and not Vie.COUPS.has(corps.acte) and (Input.is_physical_key_pressed(KEY_SPACE) or jeu.hud.commandes().parade)
 	if _demande and not (Vie.COUPS.has(corps.acte) and corps.acte_t < corps.acte_d * 0.66): frapper(_demande == 2)
 	if _calme > 6.0 and not ko: pv = minf(maxf(bilan, pv), pv + dt * 7.0)
 	for m: Array in _menaces.duplicate(): m[1] -= dt; if m[1] <= 0: _menaces.erase(m); _recevoir(m[0], m[2], m[3])
@@ -111,29 +149,43 @@ func _physics_process(dt: float) -> void:
 	if frappe: var de := _devant(); but = Vector3(de.x, 0, de.y) * (_elan if _coup_t > 0 else 0.0); rep = 16.0 # il se jette dans son coup, puis reste en appui
 	elif _esquive > 0.12: var de := _devant(); var lat := Vector2(-de.y, de.x) * _cote if _cote else -de; but = Vector3(lat.x, 0, lat.y) * 3.0; rep = 14.0
 	elif corps.acte in Vie.TOUCHES: but = Vector3.ZERO; rep = 6.0
+	if _vers_eau != Vector3.ZERO: # il court à l'eau et se jette dès qu'il y en a assez
+		_vers_t += dt; if nage or _vers_t > 6.0 or l > 0.3 and _vers_t > 0.6: _vers_eau = Vector3.ZERO
+		else:
+			but = _vers_eau * 5.6; course = true; d = Vector2(_vers_eau.x, _vers_eau.z); l = 1.0; if surface > -5.0 and surface - fond > 0.62: var e := _vers_eau; _vers_eau = Vector3.ZERO; plonger(e)
+	var prof := surface - fond if surface > -5.0 else 0.0
+	if nage: but = but.normalized() * minf(but.length(), 2.9 if course else 1.55); rep = 2.6
+	elif prof > 0.1 and _saut <= 0: but *= 1.0 - 0.55 * clampf(prof, 0.0, 1.2)
 	velocity = Vector3(velocity.x, 0, velocity.z).lerp(but, 1.0 - exp(-dt * rep)); velocity.y = 0
 	if _saut > 0: _saut -= dt; velocity = _dir_saut * 4.2
-	elif global_position.y < -0.35: velocity *= 1.0 - minf(1.0, dt * 9.0) # dans l'eau, il avance moins vite
 	if q and not course: var r := q.pos - corps.pos; corps.cap = lerp_angle(corps.cap, atan2(-r.x, -r.y), minf(1, dt * 12))
-	elif l > 0.1 and not frappe: corps.cap = rotate_toward(corps.cap, atan2(-d.x, -d.y), dt * (6.5 if course else 8.5))
-	var av := global_position; move_and_slide(); var sol: float = jeu.vivants.hauteur(av)
-	sol = jeu.vivants.hauteur(Vector3(global_position.x, av.y, global_position.z)); _vy -= 14.0 * dt; var ny := av.y + _vy * dt
-	if ny <= sol: _vy = 0.0; ny = minf(sol, av.y + dt * 3.4) if sol > av.y else sol
-	if av.y > -0.3 and ny <= -0.3: jeu.hud.annoncer("Plouf !"); _bruit("elan", 0.5)
-	global_position.y = ny; if jeu.quartier.eau(global_position) < -0.4: global_position = av
+	elif l > 0.1 and not frappe: corps.cap = rotate_toward(corps.cap, atan2(-d.x, -d.y), dt * (3.2 if nage else 6.5 if course else 8.5))
+	var av := global_position; move_and_slide(); _sonder(Vector3(global_position.x, av.y, global_position.z)); prof = surface - fond if surface > -5.0 else 0.0
+	var sol := fond; var ny: float; var mouille := surface > -5.0 and av.y < surface - 0.25; var avant := nage
+	nage = prof > (1.02 if nage else 1.18) and av.y < surface - 0.5 and surface > -5.0
+	if nage: # l'eau le porte : couché quand il avance, debout quand il flotte
+		if not avant: jeu.vie.apaiser(); ranger_telephone(); _attend = 0.0
+		var vh := Vector2(velocity.x, velocity.z).length(); var niv := surface - lerpf(1.40, 1.02 if course else 1.10, smoothstep(0.3, 1.0, vh)) + 0.035 * sin(Time.get_ticks_msec() * 0.0021); _vy += (clampf(niv - av.y, -0.6, 0.6) * 16.0 - _vy * 5.5) * dt; ny = maxf(av.y + _vy * dt, fond)
+	else:
+		_vy -= 14.0 * dt; ny = av.y + _vy * dt
+		if ny <= sol: _vy = 0.0; ny = minf(sol, av.y + dt * 3.4) if sol > av.y else sol
+	if surface > -5.0 and _vy < -2.0 and av.y > surface - 0.55 and ny <= surface - 0.55 and prof > 0.5: _bruit("plouf"); jeu.effets.exploser(Vector3(global_position.x, surface + 0.1, global_position.z), 2.2, Color(0.93, 0.97, 1.0)); if prof < 1.1: _vy = 0.0
+	elif surface > -5.0 and not mouille and ny < surface - 0.25: _bruit("brasse", 1.1)
+	global_position.y = ny
 	corps.pos = Vector2(global_position.x, global_position.z); var v := Vector2(velocity.x, velocity.z).length(); cadence = 1.0
+	if nage: anim = ("crawl" if course else "nage") if v > 0.5 and _saut <= 0 else "flotte"; cadence = clampf(v / (2.6 if course else 1.4), 0.7, 1.3) if v > 0.5 else 1.0; return
 	if q and not course or parade: anim = "parade" if parade else "garde_pas" if v > 0.35 else "garde"
-	elif _saut > 0 or global_position.y > sol + 0.5: anim = "vol"
+	elif _saut > 0 or global_position.y > maxf(sol, surface - 1.1) + 0.5: anim = "vol"
 	elif v > 0.3: anim = "course" if course and v > 2.6 else "marche"; _attend = 0.0
 	else: # au repos, il change d'attitude s'il attend longtemps
 		_attend += dt; var k := int(_attend / 9.0) % 4; anim = "repos" if k == 0 or _attend < 9.0 else ["repos", "repos_hanche", "repos", "repos_bras"][k]
 	if telephone != "" and v < 0.3 and anim != "garde" and anim != "parade": anim = "telephone" if telephone == "appel" else "ecran"
-	_pas += v * dt; if _pas > (1.35 if v > 3.4 else 0.72): _pas = 0.0; _bruit("pas", 1.1 if v > 3.4 else 0.95)
+	_pas += v * dt; if _pas > (1.35 if v > 3.4 else 0.72): _pas = 0.0; _bruit("brasse" if surface > -5.0 and global_position.y < surface - 0.1 else "pas", 1.1 if v > 3.4 else 0.95)
 var _pas := 0.0
 var _attend := 0.0
 
 ## Le téléphone dans la main droite, quand il s'en sert.
-func sortir_telephone(mode: String) -> void: telephone = mode
+func sortir_telephone(mode: String) -> void: if not nage: telephone = mode
 func ranger_telephone() -> void: telephone = ""
 func tenir(_dt: float) -> void:
 	var on := telephone != "" and corps.derniere in ["telephone", "ecran"] and corps.fondu <= 0.05

@@ -9,7 +9,7 @@ ICI = os.path.dirname(os.path.abspath(__file__)); G = os.path.join(ICI, "..", "g
 BUT = {"hotel_tour": (190, 0), "tour_bceao": (130, 0), "tour_cedeao": (120, 0), "siege_gta": (95, 0), "banque_tour": (100, 0), "tour_verre": (150, .45), "ceet_siege": (80, 0), "hotel_grand": (75, 0), "immeuble_bureaux": (95, .5),
        "immeuble_3": (62, .45), "siege": (72, 0), "immeuble_etroit_2": (52, .55), "immeuble_barre": (62, .5), "immeuble_loggias": (48, .5), "immeuble_2": (44, .5), "hotel": (48, 0), "hotel_brique": (46, .5), "banque_lames": (70, 0),
        "coin_orange": (42, .5), "hopital": (40, 0), "immeuble_djidjole": (40, .5), "appart_djidjole": (38, .5), "immeuble_carrele": (36, .5), "immeuble_1": (34, .55), "immeuble_etroit_1": (33, .55), "hotel_petit": (34, 0), "universite": (32, 0), "chantier": (30, .4), **{f"villa_{i}": (19.6, .99) for i in (1, 2, 3, 4)}, "villa_cube": (16.8, .5), "villa_portail": (17.3, .5), "boutique": (23.3, .7), "commissariat": (19.3, 0)}
-ENTRER = {"siege_gta", "hopital", "banque", "banque_tour", "siege"} # bâtiments à étages où l'on entre : déjà à leur vraie taille (lome_immeubles.py)
+ENTRER = {"hotel_tour", "palais_lome", "port_siege", "sarakawa", "elfa", "patio", "ambassadors", "harmonie", "siege_gta", "hopital", "banque", "banque_tour", "siege"} # bâtiments à étages où l'on entre : déjà à leur vraie taille (lome_immeubles.py)
 FORCE = {"siege_gta": (27.1, 3.75), "villa_1": (3.4, 3.4), "villa_2": (3.4, 3.4), "villa_3": (3.4, 3.4), "villa_4": (3.4, 3.4), "villa_cube": (3.4, 3.5), "villa_portail": (3.6, 3.4), "boutique": (3.95, 3.2), "commissariat": (4.2, 3.2)} # tranche donnée à la main : bas, hauteur
 MONUMENT = {"colombe": (1.6, 1.7), "lions": (1.75, 1.9), "independance": (1.15, 2.0), "palais": (1.0, 1.7), "cathedrale": (1.05, 1.9), "mosquee": (1.0, 1.9), "eglise": (1.0, 1.7), "temple": (1.0, 1.5), "marche": (1.0, 1.8), "stade": (1.0, 1.6), "grande_roue": (1.7, 1.9), "banque": (1.0, 1.6), "aerogare": (1.0, 1.5), "maison_anges": (1.0, 1.3), "halle": (1.0, 1.35), "supermarche": (1.0, 1.35)} # largeur, hauteur
 T = {5126: "<f4", 5123: "<u2", 5125: "<u4", 5121: "u1"}; C = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
@@ -179,7 +179,7 @@ def donnees(E): # gabarits, enseignes, boîtes lointaines
                 if not t: perdu += 1; continue
                 x, y, k, gr, c_, s_, te = t[0]; f = F[k]; h = f[4]; e = E.get(k)
                 if e and e["part"]: h -= retrait(round(e["part"] * e["n"]), gr) * e["h"]
-                u, v, lx, ly = (f[0] + f[2]) / 2, -(f[1] + f[3]) / 2, f[2] - f[0], f[3] - f[1]; r[[0, 2, 3, 5, 8, 10, 11]] = [c_ * lx, s_ * ly, x + c_ * u + s_ * v, h, -s_ * lx, c_ * ly, y - s_ * u + c_ * v]
+                u, v, lx, ly = (f[0] + f[2]) / 2, -(f[1] + f[3]) / 2, f[2] - f[0], f[3] - f[1]; lx, ly, h = (1.3, 9.6, .78) if k == "pirogue" else (lx, ly, h); r[[0, 2, 3, 5, 8, 10, 11]] = [c_ * lx, s_ * ly, x + c_ * u + s_ * v, h, -s_ * lx, c_ * ly, y - s_ * u + c_ * v]
                 r[15] = 0 if F[k][5] else 1 # petits bâtiments : vrais modèles seulement de près
                 if k in NOMS: r[15] += 2 * (1 + NOMS.index(k)); r[12:15] = te # numéro de façade, et la teinte propre à ce bâtiment
                 if k.startswith("villa_") and int(r[18]) == 1: r[18] -= 1

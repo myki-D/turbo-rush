@@ -45,7 +45,7 @@ func _go() -> void:
 				im.blit_rect(t, Rect2i(0, 0, 480, 270), Vector2i(i % 4 * 480, i / 4 * 270))
 			im.save_png(a[1] + "/" + a[5] + ".png")
 		"modeles": # modeles <nom> <colonnes> <modèle,modèle…> [lacet] : planche de modèles du kit
-			var l := a[7].split(","); var nc := int(a[6]); var im: Image; var tw := 400; var th := 270
+			var l := a[7].split(","); var nc := int(a[6]); var im: Image; var tw := 660; var th := 430
 			for i in l.size():
 				var sv := SubViewport.new(); sv.size = Vector2i(tw, th); sv.own_world_3d = true; sv.msaa_3d = Viewport.MSAA_4X; sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS; var e := Environment.new(); e.background_mode = Environment.BG_COLOR; e.background_color = Color("#a9c4dc"); e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; e.ambient_light_color = Color("#b9c8da"); e.ambient_light_energy = 0.42; e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 				var we := WorldEnvironment.new(); we.environment = e; sv.add_child(we); var so := DirectionalLight3D.new(); so.rotation_degrees = Vector3(-42, 38, 0); so.light_energy = 0.62; so.shadow_enabled = true; so.directional_shadow_max_distance = 260; sv.add_child(so)
@@ -75,6 +75,9 @@ func _go() -> void:
 		"etages_a": await _etages(["cours_lumiere", "cours_lumiere_2"])
 		"etages_b": await _etages(["hopital", "banque"])
 		"etages_c": await _etages(["siege_gta", "salle_sport", "siege", "banque_tour", "yas_agence"])
+		"etages_d": await _etages(["sarakawa", "palais_lome", "port_siege"])
+		"etages_e": await _etages(["hotel_tour", "elfa", "harmonie"])
+		"etages_f": await _etages(["patio", "ambassadors"])
 		"chocs": # chocs <rien> : pousse une berline, une moto, un bus, une file ; rend les vitesses, les déplacements et les dégâts
 			for c: Array in [["v_berline", 14.0, 0.0, 0.0], ["v_berline", 14.0, PI / 2, 1.2], ["v_zem", 12.0, 0.0, 0.0], ["v_bus", 16.0, 0.0, 0.3], ["v_taxi", 25.0, PI, 0.4], ["v_berline", 3.0, 0.0, 0.0]]:
 				var x := await _heurt(c[0], c[1], c[2], c[3], 150); print("choc %-10s à %2.0f km/h -> moi %.0f km/h, lui parti à %.0f km/h, déplacé de %.1f m, tourné de %.0f°, couché %.1f, bosses lui %d moi %d, dégâts %.2f, hors route %s" % [c[0], c[1] * 3.6, x[0], x[1], x[2], x[3], x[4], x[5], v._bosses.size(), v.degats, x[6]])
@@ -196,6 +199,34 @@ func _go() -> void:
 				var a0: int = fa.call(q._paquets[m].mesh); var a1: int = fa.call(q._milieux[m][0].mesh); l.append([nb * a1 / 1000, m, nb, a0, a1]); t += Vector2(a0, a1) * nb / 1000.0
 			l.sort(); l.reverse(); print("total ville : entier %d k, allégé %d k" % [t.x, t.y]); for x: Array in l.slice(0, 40): print(x)
 			get_tree().quit()
+		"nage": # entre dans la mer, la lagune et chaque piscine avec le bouton « Nager », avance, puis ressort
+			jeu.vie.auto_max = 0; RenderingServer.render_loop_enabled = false; jeu.hud.visible = false; await attendre(10); var ou := _eaux()
+			for e: Array in ou:
+				await _au_bord(e); var pi: Pieton = jeu.pieton; var tx: String = jeu.vivants.offre.get("texte", "-"); var y0 := pi.global_position.y; if tx != "-": jeu.vivants.agir()
+				var t := 0; while not pi.nage and t < 420: await get_tree().physics_frame; t += 1
+				var de := pi.global_position; _touche(KEY_W, true); _touche(KEY_SHIFT, true); var cap: float = jeu.camera._cap; var bas := 9.0; var n_ := 0
+				for i in 90: jeu.camera._cap = cap; await get_tree().physics_frame; bas = minf(bas, pi.global_position.y); n_ += int(pi.nage)
+				var fait := Vector2(pi.global_position.x - de.x, pi.global_position.z - de.z).length(); var y1 := pi.global_position.y; var sf := pi.surface; var an := pi.anim; var k := 0
+				while (pi.surface > -5.0 or pi.global_position.y < -0.1) and k < 1500: jeu.camera._cap = e[2] + PI; await get_tree().physics_frame; k += 1
+				_touche(KEY_W, false); _touche(KEY_SHIFT, false); print("%-22s bouton %s, à l'eau en %.1f s, nage %d/90, %.1f m en 1,5 s (%s), y %.2f pour une eau à %.2f ; sorti en %.1f s à y %.2f" % [e[0], tx, t / 60.0, n_, fait, an, y1, sf, k / 60.0, pi.global_position.y])
+		"quilles": # quilles [photo] : le joueur lance trois boules au bowling
+			jeu.vie.auto_max = 0; RenderingServer.render_loop_enabled = false; var l: Vivants.Lieu; for x: Vivants.Lieu in jeu.vivants.lieux: if x.modele == "harmonie": l = x; break
+			for k in l.fiche.niveaux.size(): for q: Array in l.fiche.niveaux[k].pieces:
+				if q[0] != "bowling": continue
+				var t := l.tr * Transform3D(Basis(Vector3.UP, q[3]), Vector3(q[1], l.fiche.niveaux[k].y, q[2])); jeu.voiture.placer(l.tr * Transform3D(Basis(Vector3.UP, PI), Vector3(0.0, 0.05, l.cadre.end.y + 9.0))); jeu.pieton.sortir(t * Vector3(3.5, 0.1, -4.7), l.a + float(q[3]) + PI / 2); jeu.hud.a_pied(true); await attendre(20); l.etages.charger(k); jeu.pieton.global_position = t * Vector3(3.5, 0.1, -4.7); jeu.camera._pret = false; await attendre(30)
+				for i in 3:
+					jeu.camera._cap = l.a + float(q[3]) + PI / 2; print("offre ", jeu.vivants.offre.get("texte", "-")); jeu.vivants.agir(); for j in 62: await get_tree().physics_frame
+					if i == 2: RenderingServer.render_loop_enabled = true; await attendre(3); await photo(a[5]); RenderingServer.render_loop_enabled = false
+					for j in 120: await get_tree().physics_frame; jeu.camera._cap = l.a + float(q[3]) + PI / 2
+					print("affiché : ", jeu.hud._annonce.text if "_annonce" in jeu.hud else "?")
+		"bain": # bain <nom> <rang dans la liste des eaux> <nage|crawl|flotte> <heure> [recul] : photo du joueur dans l'eau
+			jeu.vie.auto_max = 0; jeu.heure = "Cycle"; jeu.horloge = float(a[8]); jeu.eclairer(); RenderingServer.render_loop_enabled = false; await attendre(8); var e: Array = _eaux()[int(a[6])]; await _au_bord(e); var pi: Pieton = jeu.pieton; jeu.vivants.agir(); var t := 0
+			while not pi.nage and t < 420: await get_tree().physics_frame; t += 1
+			if a[7] != "flotte": _touche(KEY_W, true)
+			if a[7] == "crawl": _touche(KEY_SHIFT, true)
+			for i in 70: jeu.camera._cap = float(e[2]) + 0.9; await get_tree().physics_frame
+			jeu.camera._zoom = float(a[9]) if a.size() > 9 else 1.0; for i in 12: jeu.camera._cap = float(e[2]) + 0.9; await get_tree().physics_frame
+			RenderingServer.render_loop_enabled = true; await attendre(5); await photo(a[5])
 		"trous": # trous : en roulant, avec des changements de qualité comme sur un téléphone lent, cherche les bâtiments dont ni la boîte ni le vrai modèle n'est affiché
 			var q: Quartier = jeu.quartier; jeu.set_process(false); jeu.set_physics_process(false); jeu.vie.set_process(false); var mt: ShaderMaterial = q._mat_loin; var hz := func(k: Vector2i) -> Vector2: return (Vector2(k) + Vector2(0.5, 0.5)) * q.CASE + q.origine
 			for e: Array in [[20.0, 60.0, 0], [33.0, 20.0, 0], [20.0, 20.0, 90], [6.0, 12.0, 40]]: # vitesse, images par seconde, changement de qualité toutes les n images
@@ -716,7 +747,7 @@ func _etages(modeles: Array) -> void:
 		jeu.horloge = 9.0; var l: Vivants.Lieu = li[0]; var e: Array = l.fiche.entrees[0]; pi.pose = {}; pi.global_position = l.tr * Vector3(e[0], 0.05, e[1]); for i in 3: vi._charger(pi.global_position); await tick
 		for i in 12: await get_tree().process_frame
 		var et: Etages = l.etages; if et == null: ok.append([g + " : pas d'étages", false]); continue
-		var r := await _aller_a(l, PackedVector2Array([Vector2(e[0], -1.6), Vector2(e[0] - 3.1, -2.9), Vector2(e[0] - 3.1, -10.5)]), 4.0 if l.fiche.niveaux[0].pieces.is_empty() else 24.0); var p: Vector3 = l.inv * pi.global_position; ok.append(["%s : entré jusqu'au couloir (%.1f %.1f %.1f), pièces ouvertes %d" % [g, p.x, p.y, p.z, et.salles.filter(func(s: Etages.Salle) -> bool: return s.noeud != null).size()], r or l.fiche.niveaux[0].pieces.is_empty()])
+		var r := await _aller_a(l, PackedVector2Array([Vector2(e[0], -1.6), Vector2(e[0] - 3.1, -2.9), Vector2(e[0] - 3.1, -10.5)]), 4.0 if l.fiche.niveaux[0].pieces.is_empty() else 24.0 + maxf(0.0, e[1] - 12.0) * 0.8); var p: Vector3 = l.inv * pi.global_position; ok.append(["%s : entré jusqu'au couloir (%.1f %.1f %.1f), pièces ouvertes %d" % [g, p.x, p.y, p.z, et.salles.filter(func(s: Etages.Salle) -> bool: return s.noeud != null).size()], r or l.fiche.niveaux[0].pieces.is_empty()])
 		var haut: int = l.fiche.niveaux.size() - 1; var asc: Array = et.salles.filter(func(s: Etages.Salle) -> bool: return s.nom == "ascenseur");
 		if haut > 0 and asc.size():
 			var a: Etages.Salle = asc[0]
@@ -848,3 +879,17 @@ func _facades(dossier: String) -> void:
 	var H := ceili(bas / 64.0) * 64; var pl := Image.create(L, H, false, Image.FORMAT_RGBA8)
 	for b: Array in bandes: for i in 5: pl.blit_rect(b[3][i], Rect2i(Vector2i.ZERO, b[3][i].get_size()), Vector2i(fiches[b[2]][0] + b[4][i], fiches[b[2]][1]))
 	pl.save_png(dossier + "/facades.png"); var w := FileAccess.open(dossier + "/facades.json", FileAccess.WRITE); w.store_string(JSON.stringify({"taille": [L, H], "liste": d.facades.map(func(k: String) -> Array: return fiches[k])})); w.close(); print("planche ", L, " x ", H); get_tree().quit()
+func _eaux() -> Array: # [nom, point au bord, cap vers l'eau]
+	var l := []; var q: Quartier = jeu.quartier
+	for c: Array in [["mer", Vector3(300, 0, 300), Vector3(0, 0, 1)], ["mer à l'est", Vector3(1700, 0, -330), Vector3(0, 0, 1)], ["lagune", Vector3(960, 0, -520), Vector3(0, 0, 1)]]:
+		var p: Vector3 = c[1]; var k := 0; while (q.rive(p) > 5.0 or q.rive(p) < 2.0) and k < 400: p += c[2]; k += 1
+		var m := 99.0; var v := Vector3.BACK; for i in 16: var d := Vector3(sin(i * TAU / 16), 0, cos(i * TAU / 16)); if q.rive(p + d * 12.0) < m: m = q.rive(p + d * 12.0); v = d
+		l.append([c[0], p, atan2(-v.x, -v.z)])
+	for m: String in ["sarakawa", "hotel_tour", "patio", "ambassadors", "harmonie", "cascade", "cours_lumiere", "cours_lumiere_2"]:
+		for x: Vivants.Lieu in jeu.vivants.lieux:
+			if x.modele != m: continue
+			for a: Array in x.fiche.actions: if a[0] == "plonger": l.append([m, x.tr * Vector3(a[1], a[2] + 0.05, a[3]), x.a + float(a[4])]); break
+			break
+	return l
+func _au_bord(e: Array) -> void:
+	var p: Vector3 = e[1]; jeu.voiture.placer(jeu.quartier.retour(p, Vector3.FORWARD)); jeu.pieton.sortir(p, e[2]); jeu.hud.a_pied(true); jeu.camera._pret = false; jeu.camera.recentrer(); await attendre(3); jeu.camera._cap = e[2]; for i in 50: jeu.camera._cap = e[2]; await get_tree().physics_frame

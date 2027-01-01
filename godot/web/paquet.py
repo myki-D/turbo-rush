@@ -11,7 +11,7 @@ import numpy as np, zstandard
 from PIL import Image
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 PLUS_TARD = re.compile(r"(^|/)(radio_|ecrans\.|vignettes/(?!t2\.|jante_))")
-HD = "terre murs ombre feuillage affiches bitume".split() # au départ, ces images sont deux fois plus petites ; les vraies suivent dans le paquet « hd »
+HD = "terre murs ombre feuillage affiches bitume facades".split() # au départ, ces images sont deux fois plus petites ; les vraies suivent dans le paquet « hd »
 
 def lire(chemin):
     b = open(chemin, "rb").read(); base, rep = struct.unpack("<QQ", b[24:40]); o = rep + 4; r = []

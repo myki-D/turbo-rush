@@ -79,7 +79,8 @@ func _cadrer(dt: float) -> void:
 ## À pied : par-dessus l'épaule. La vue revient doucement derrière le marcheur et garde l'adversaire en face.
 var _pres := 0.0 # à l'intérieur, la vue se rapproche
 func _a_pied(dt: float) -> void:
-	var o := pieton.get_global_transform_interpolated().origin; recul = false; _repos += dt; _secousse *= exp(-dt * 7); var v := Vector2(pieton.velocity.x, pieton.velocity.z).length()
+	var o := pieton.get_global_transform_interpolated().origin; if pieton.surface > -5.0: o.y = maxf(o.y, pieton.surface - (0.75 if pieton.nage else 9.0))
+	recul = false; _repos += dt; _secousse *= exp(-dt * 7); var v := Vector2(pieton.velocity.x, pieton.velocity.z).length()
 	if not _pret: _cap = voiture.global_rotation.y; _leve = 0.0; _lacet = 0.0; _pente = 0.0; _pos = o
 	_cap = wrapf(_cap + _lacet, -PI, PI); _lacet = 0.0
 	if not tenu and _repos > 0.9 and not pieton.ko:
@@ -88,7 +89,7 @@ func _a_pied(dt: float) -> void:
 		elif v > 0.6: k = 1.5 * maxf(0.0, cos(wrapf(vise_cap - _cap, -PI, PI)) + 0.25)
 		_cap = lerp_angle(_cap, vise_cap, 1 - exp(-dt * k)); if v > 0.6: _pente *= exp(-dt * 1.5)
 	_pos = o if not _pret else _pos.lerp(o, 1 - exp(-dt * 16)); _pret = true; var av := Vector3(-sin(_cap), 0, -cos(_cap)); var dr := Vector3(-av.z, 0, av.x); var c := _pos + Vector3.UP * 1.5 + dr * 0.38; var el := 0.16 + _pente * 0.8; _pres = lerpf(_pres, 1.0 if pieton.jeu.vivants.abrite else 0.0, 1 - exp(-dt * 4)); var d := lerpf(3.5, 2.5, _pres) * _zoom
-	var but := c + (-av * cos(el) + Vector3.UP * sin(el)) * d; but.y = maxf(but.y, o.y + 0.3); var r := PhysicsRayQueryParameters3D.create(_pos + Vector3.UP * 1.5, but, 2 | 32); var h := get_world_3d().direct_space_state.intersect_ray(r); if h: but = h.position + (c - h.position).normalized() * 0.25
+	var but := c + (-av * cos(el) + Vector3.UP * sin(el)) * d; but.y = maxf(but.y, maxf(o.y, pieton.surface) + 0.3); var r := PhysicsRayQueryParameters3D.create(_pos + Vector3.UP * 1.5, but, 2 | 32); var h := get_world_3d().direct_space_state.intersect_ray(r); if h: but = h.position + (c - h.position).normalized() * 0.25
 	# la vue passe au-dessus de la voiture au lieu d'entrer dedans
 	var inv := voiture.global_transform.affine_inverse(); var b: Array = voiture.fiche.boite; var dl: float = voiture.fiche.get("demi_l", 0.93); var haut := 0.0
 	for i in 4:

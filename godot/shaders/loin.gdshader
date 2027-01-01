@@ -8,6 +8,7 @@ varying vec3 loc; varying vec3 nl; varying flat vec3 teinte; varying flat vec4 g
 void vertex() {
 	g = INSTANCE_CUSTOM; vec2 c = (g.xy + 0.5) * carre + origine; vec3 t = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz)); float k = floor(g.z);
 	if ((k == 0.0 || k == 2.0) && VERTEX.y > 0.7) { if (VERTEX.y > 0.9) { VERTEX.xz *= 2.5; } VERTEX.y = 1.0; }
+	if (k == 2.0 && t.y < 1.0) { float e = mix(0.55, 1.0, VERTEX.y); VERTEX.xz = vec2(VERTEX.x - VERTEX.z, VERTEX.x + VERTEX.z) * e * vec2(1.25, 1.0); VERTEX.z *= 0.5; VERTEX.x *= 0.5; VERTEX.y += VERTEX.y * 0.9 * VERTEX.z * VERTEX.z * 4.0; NORMAL = normalize(vec3(NORMAL.x - NORMAL.z, NORMAL.y, NORMAL.x + NORMAL.z)); } // pirogue : coque en amande, les deux bouts relevés
 	loc = VERTEX * t; nl = NORMAL; teinte = COLOR.rgb;
 	int nf = k > 1.5 ? 0 : int(COLOR.a * 0.5 + 0.1); pl = nf > 0 ? plan[nf - 1] : vec4(0.0); de = nf > 0 ? debuts[nf - 1] : vec4(0.0); ta = t;
 	float f = k > 2.5 ? arbres : mod(floor(COLOR.a + 0.5), 2.0) < 0.5 ? bas : 1.0; bool la = distance(c, centre) < rayon * f, avant = distance(c, ancien) < ancien_rayon * f; reste = la && !avant ? fondu : 1.0;

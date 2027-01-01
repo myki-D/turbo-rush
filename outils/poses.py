@@ -112,6 +112,17 @@ cycle("boxe", 24, frappe_)
 cycle("couche", 24, lambda t: dict(racine=-90, hG=3, hD=3, gG=6, gD=5, yG=9, yD=11, bG=6 + 1.2 * S_(t), bD=6 + 1.2 * S_(t), oG=12, oD=13, eG=22, eD=24, rG=10, rD=10, tete=8, regard=7 * S_(t), tronc=1.5 + .9 * S_(t), av=-.42)) # allongé sur un lit
 cycle("insulte", 20, lambda t: dict(hG=6, hD=-5, gG=5, gD=6, bG=52 + 24 * S_(t), bD=58 - 24 * S_(t), eG=62 + 24 * S_(t, 0, 2), eD=60 - 24 * S_(t, 0, 2), oG=26 + 12 * S_(t), oD=28 - 12 * S_(t), rG=0, rD=0, mG=-20 * S_(t, 0, 2), mD=20 * S_(t, 0, 2), tronc=8 + 5 * S_(t, 0, 2), tete=-5 + 6 * S_(t, .1, 2), tourne=9 * S_(t), pench=3 * S_(t)))
 
+# ------------------------------------------------------------------ dans l'eau : le corps est tenu par l'eau, pas par le sol
+def brasse_(t): # glisse, tirage, ramené des bras et des genoux, coup de ciseau
+    f = lambda *K: float(np.interp(t, *zip(*K))); u = lambda *K: lisse(min(1, max(0, f(*K)))); ti, ra, ci = u((0, 0), (.15, 0), (.42, 1), (.58, 1), (.80, 0), (1, 0)), u((0, 0), (.32, 0), (.52, 1), (.60, 1), (.82, 0), (1, 0)), u((0, 0), (.36, 0), (.62, 1), (.68, 1), (.88, 0), (1, 0))
+    return dict(racine=74 - 16 * ra, tete=-38 - 8 * ra, tronc=-4 - 6 * ra, bG=168 - 78 * ti, bD=168 - 78 * ti, oG=4 + 38 * ti * (1 - ra), oD=4 + 38 * ti * (1 - ra), eG=6 + 92 * ra, eD=6 + 92 * ra, rG=20 + 40 * ra, rD=20 + 40 * ra, hG=4 + 62 * ci, hD=4 + 62 * ci, gG=6 + 104 * ci, gD=6 + 104 * ci, yG=6 + 42 * ci, yD=6 + 42 * ci, cG=-34 + 52 * ci, cD=-34 + 52 * ci, vol=1)
+cycle("nage", 28, brasse_)
+def bras_crawl(t): # entrée loin devant, traction sous l'eau, retour coude haut
+    b = float(np.interp(t % 1, (0, .12, .30, .48, .62, .80, 1), (172, 160, 92, 8, -62, -128, -188))); r = math.exp(-((t % 1 - .74) / .14) ** 2); q = math.exp(-((t % 1 - .30) / .13) ** 2); return b, 8 + 92 * r + 62 * q, 6 + 34 * r
+def crawl_(t): (g, eg, og), (d, ed, od) = bras_crawl(t), bras_crawl(t + .5); k = S_(t, .05); return dict(racine=77, bt=20 * k, tourne=30 * k, tete=-22, regard=34 * max(0, S_(t, .30)), tronc=-3, bG=g, bD=d, eG=eg, eD=ed, oG=og, oD=od, rG=12, rD=12, hG=4 + 15 * S_(t, 0, 3), hD=4 - 15 * S_(t, 0, 3), gG=12 + 9 * S_(t, .2, 3), gD=12 - 9 * S_(t, .2, 3), cG=-38, cD=-38, yG=2, yD=2, vol=1)
+cycle("crawl", 32, crawl_)
+cycle("flotte", 28, lambda t: dict(racine=9 + 2 * S_(t), tete=-7, tronc=3, bG=52 + 9 * S_(t, 0, 2), bD=52 + 9 * S_(t, .1, 2), oG=46 + 26 * S_(t, 0, 2), oD=46 + 26 * S_(t, .5, 2), eG=44 + 16 * C_(t, 0, 2), eD=44 + 16 * C_(t, .5, 2), rG=26 + 26 * C_(t, 0, 2), rD=26 + 26 * C_(t, .5, 2), hG=38 + 24 * S_(t), hD=38 - 24 * S_(t), gG=58 + 34 * S_(t, .22), gD=58 - 34 * S_(t, .22), yG=20, yD=20, cG=-16, cD=-16, regard=8 * S_(t, .1), vol=1))
+
 for n_ in POSES_:
     for i in range(ANIM[n_][0], sum(ANIM[n_])): A[i] = appuis(A[i])
 def matrices(p, J): # une matrice 4x4 par os

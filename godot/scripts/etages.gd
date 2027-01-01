@@ -81,7 +81,7 @@ func _tri() -> void: # lampes et gestes des pièces ouvertes
 		if s.noeud == null and s.nom != "couloir": continue
 		for x: Array in s.f.lampes: var o := s.tr * Vector3(x[0], x[1], x[2]); lampes.append([o.x, o.y, o.z, x[3], x[4], x[5], x[6], x[7], x[8], s])
 		for a: Array in s.f.actions:
-			var o := s.tr * Vector3(a[1], a[2], a[3]); var ex: Variant = a[6]; if ex is Array: var e := s.tr * Vector3(ex[0], 0.05, ex[1]); ex = [e, s.ang + float(ex[2])]
+			var o := s.tr * Vector3(a[1], a[2], a[3]); var ex: Variant = a[6]; if ex is Array: var e := s.tr * Vector3(ex[0], 0.05, ex[1]); ex = [e, s.ang + (float(ex[2]) if ex.size() > 2 else 0.0)]
 			actions.append([a[0], o.x, o.y, o.z, s.ang + float(a[4]), a[5], ex, s])
 	if niv == 0: for q: Array in l.fiche.lampes: lampes.append(q.slice(0, 9) + [null])
 	if l.fiche.get("anneau") != null: for q: Array in _plan(niv).marche: lampes.append([q[0], _plan(niv).y + 2.9, q[1], 0.7, 1.0, 0.89, 0.72, 0.1, 0, null])
@@ -288,6 +288,9 @@ func agir(o: Dictionary) -> bool:
 			viv._pose("tableau", "tableau", o); for e: MeshInstance3D in s.ecrans: if not e.get_meta("film", false): var mt: ShaderMaterial = e.material_override.duplicate(); mt.set_shader_parameter("ecrit", 0.0); e.material_override = mt; create_tween().tween_method(func(v: float) -> void: mt.set_shader_parameter("ecrit", v), 0.0, 1.0, 9.0)
 		"cinema": viv._pose("assis", "assis", o, o.extra); hud.annoncer("« Une nuit à Lomé » · bon film !")
 		"lire": viv._pose("assis", "assis_ecrit", o, o.extra); hud.annoncer("« Contes du Golfe de Guinée »")
+		"bowling": # la boule roule jusqu'aux quilles, puis le râteau descend et les relève
+			var t: Transform3D = Transform3D(Basis(Vector3.UP, l.a + float(o.cap)), l.tr * o.ou); pi.global_position = Vector3(t.origin.x, pi.global_position.y, t.origin.z); pi.corps.pos = Vector2(t.origin.x, t.origin.z); pi.corps.cap = l.a + float(o.cap); jeu.vie.acte(pi.corps, "caisse", 1.1); var n := mini(10, int(pow(randf(), 0.55) * 11.5)); var dx := (10 - n) * 0.05 * (1.0 if randf() < 0.5 else -1.0)
+			viv._suite.append([0.45, func() -> void: viv.lancer("boule", t * Vector3(0.0, 0.25, -0.9), t * Vector3(dx, 0.25, -8.9), 0.0, 1.5, func() -> void: pi._bruit("coup", 1.7); hud.annoncer("Strike ! 10 quilles" if n == 10 else "Dans la rigole !" if n == 0 else "%d quilles" % n); _rateau(t)), self])
 		"laver": jeu.vie.acte(pi.corps, "caisse", 2.2); hud.annoncer("Mains propres")
 		"discours": viv._pose("tableau", "explique", o); viv._tournee = 6.0; hud.annoncer("La salle t'écoute")
 		"accueil":
@@ -305,6 +308,9 @@ func agir(o: Dictionary) -> bool:
 		"lingots": jeu.vie.acte(pi.corps, "porte", 2.4); var d := viv._vus.filter(func(h: Vivants.Hote) -> bool: return h.role == "gardien"); hud.annoncer("Un lingot : 12,4 kg d'or !"); if d.size(): hud.dire(d[0].g, "Reposez ça tout de suite !")
 		_: return false
 	return true
+func _rateau(t: Transform3D) -> void:
+	var b := MeshInstance3D.new(); var q := BoxMesh.new(); q.size = Vector3(1.06, 0.62, 0.05); b.mesh = q; var c := StandardMaterial3D.new(); c.albedo_color = Color(0.05, 0.05, 0.07); c.roughness = 0.4; b.material_override = c; b.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; b.top_level = true; add_child(b); var ht := t * Transform3D(Basis(), Vector3(0, 1.25, -8.25)); var bs := t * Transform3D(Basis(), Vector3(0, 0.50, -8.25)); b.global_transform = ht
+	var w := create_tween(); w.tween_property(b, "global_transform", bs, 0.25); w.tween_interval(1.6); w.tween_property(b, "global_transform", ht, 0.5); w.tween_callback(b.queue_free)
 func _guichet(g: String) -> void:
 	var m: Missions = jeu.missions; var q: Array = []; var f := func(a: int, c: int, d: int, t: String) -> void: m.argent += a; m.compte += c; m.dette += d; jeu.sauver(); jeu.hud.annoncer(t); viv.fermer()
 	if g == "pret":

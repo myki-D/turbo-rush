@@ -362,6 +362,13 @@ func eau(p: Vector3) -> float:
 	var q := ((Vector2(p.x, p.z) - origine) / _pas_zone).floor(); if lire(p).x < 1.5: return 99.0
 	return (128.0 - zones.get_pixel(clampi(int(q.x), 0, zones.get_width() - 1), clampi(int(q.y), 0, zones.get_height() - 1)).r * 255.0) / 4.0
 
+## La même, sans marches d'escalier : le fond descend en pente douce pour celui qui entre dans l'eau.
+func rive(p: Vector3) -> float:
+	if lire(p).x < 1.5: return 99.0
+	var q := (Vector2(p.x, p.z) - origine) / _pas_zone - Vector2(0.5, 0.5); var b := q.floor(); var f := q - b; var w := zones.get_width() - 1; var h := zones.get_height() - 1
+	var v := func(i: int, j: int) -> float: return zones.get_pixel(clampi(int(b.x) + i, 0, w), clampi(int(b.y) + j, 0, h)).r
+	return (128.0 - lerpf(lerpf(v.call(0, 0), v.call(1, 0), f.x), lerpf(v.call(0, 1), v.call(1, 1), f.x), f.y) * 255.0) / 4.0
+
 ## Direction de la rue sous un point, dans le sens de la marche ; nul dans un carrefour.
 func sens(p: Vector3, cap: Vector3) -> Vector2:
 	var c := lire(p); if c.x > 0 or fmod(c.w, 32.0) < 9.0: return Vector2.ZERO
