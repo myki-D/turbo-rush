@@ -264,7 +264,10 @@ def yas_agence_(): # l'agence Yas garde sa façade et sa boutique ; deux étages
     garde, e = [], m.e # ce qui est au-dessus du rez-de-chaussée ne se voit que du dehors
     for k, f in enumerate(m.F):
         zs = [m.V[i].z for i in f]; P = [tuple(m.V[i]) for i in f]
-        if min(zs) >= 4.9 and max(zs) <= 13.5 and max(zs) - min(zs) > .01 and all(-12.2 < p[0] < 12.2 and -.5 < p[1] < 12.6 for p in P): e.V += [Vector(p) for p in P]; n = len(e.V); e.F.append(tuple(range(n - len(P), n))); [getattr(e, q).append(getattr(m, q)[k]) for q in "CKUZN"]
+        plat = max(zs) - min(zs) < .01; t = .7 if plat else 0 # les corniches traversent toute la largeur : elles noieraient les étages
+        if min(zs) >= 4.9 and max(zs) <= 13.5 and all(-12.2 - t < p[0] < 12.2 + t and -.5 - t < p[1] < 12.6 + t for p in P):
+            plat = plat and max(p[1] for p in P) - min(p[1] for p in P) > 11; d = -min(p[1] for p in P); Q = [(p[0] * 11.52 / (11.5 + d), 6 + (p[1] - 6) * 6.02 / (6 + d), p[2]) for p in P] if plat else [] # une corniche devient un simple rebord, sans dalle en travers des pièces
+            for P_ in [[P[j], P[(j + 1) % len(P)], Q[(j + 1) % len(P)], Q[j]] for j in range(len(P))] if plat else [P]: e.V += [Vector(p) for p in P_]; n = len(e.V); e.F.append(tuple(range(n - len(P_), n))); [getattr(e, q).append([(0, 0)] * len(P_) if q == "U" and plat else getattr(m, q)[k]) for q in "CKUZN"]
         else: garde.append(k)
     m.F, m.C, m.K, m.U, m.Z, m.N = ([L_[k] for k in garde] for L_ in (m.F, m.C, m.K, m.U, m.Z, m.N)); i = m.i
     i.en() if hasattr(i, "en") else None; i.boite((-11.4, 4.75, 0), (-11.3, 6.25, 2.45), "#12357f"); i.boite((-11.32, 4.9, .06), (-11.27, 5.49, 2.3), "#b9bfc4", "dore"); i.boite((-11.32, 5.51, .06), (-11.27, 6.1, 2.3), "#b9bfc4", "dore"); i.boite((-11.38, 6.4, 1.05), (-11.33, 6.55, 1.35), "#26292d"); i.boite((-11.33, 6.44, 1.16), (-11.32, 6.51, 1.24), "#ffb13a", "lumiere"); i.boite((-11.38, 4.9, 2.55), (-11.34, 6.1, 2.85), "#ffd21f")

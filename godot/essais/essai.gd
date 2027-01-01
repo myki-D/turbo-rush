@@ -745,7 +745,7 @@ func _interieurs() -> void:
 	ok.append(["plongeon : %.2f m" % pi.global_position.y, pl and pi.global_position.y < -0.9]); v = await _aller_a(l, PackedVector2Array([Vector2(2, -51), Vector2(2, -58)]), 14.0); ok.append(["sortie de l'eau : %.2f m" % pi.global_position.y, v and pi.global_position.y > 0.2])
 	for g: String in ["ceet_agence", "ceet_siege", "yas_agence", "restaurant", "lounge", "paillote", "bar"]:
 		var li: Array = vi.lieux.filter(func(x: Vivants.Lieu) -> bool: return x.modele == g); if li.is_empty(): ok.append([g + " absent", false]); continue
-		l = li[0]; jeu.horloge = 22.0 if g == "lounge" else 9.0 if l.genre in ["ecole", "ceet", "yas"] else 13.0; var e: Array = l.fiche.entrees[0]; pi.pose = {}; pi.global_position = l.tr * Vector3(e[0], 0.05, e[1]); vi._charger(pi.global_position); await tick; vi._charger(pi.global_position); await tick; vi._charger(pi.global_position); for i in 3: await get_tree().process_frame
+		l = li[0]; jeu.horloge = 22.0 if g == "lounge" else 19.5 if g == "bar" else 9.0 if l.genre in ["ecole", "ceet", "yas"] else 13.0; var e: Array = l.fiche.entrees[0]; pi.pose = {}; pi.global_position = l.tr * Vector3(e[0], 0.05, e[1]); vi._charger(pi.global_position); await tick; vi._charger(pi.global_position); await tick; vi._charger(pi.global_position); for i in 3: await get_tree().process_frame
 		var but := Vector2.INF; if not l.fiche.actions.is_empty(): but = Vector2(l.fiche.actions[0][1], l.fiche.actions[0][3])
 		else: for q: Array in l.fiche.postes: if q[4] == "table" and q[2] > -11: but = Vector2(q[0], q[2]); break
 		var c: Array = vi.chemin(l, "essai", Vector2(e[0], e[1]), but); var p: PackedVector2Array = c[0]; p.remove_at(p.size() - 1); var arrive := await _aller_a(l, p, 32.0); vi._proposer()

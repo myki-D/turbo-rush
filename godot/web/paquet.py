@@ -2,13 +2,16 @@
 """Allège les fichiers de la version web, sans rien perdre. Usage : python3 web/paquet.py   (besoin : pip install zstandard)
 - les modèles sont sortis de leur compression Godot, puis tout est compressé en xz, bien plus serré que gzip ;
 - le plan des routes devient un fichier à part, canal par canal, écart par écart (la page le remet en place) ;
+- les grandes images arrivent en deux temps : légères au départ, complètes quelques secondes après (Jeu._images) ;
 - radios et vignettes passent dans le paquet « lieux », téléchargé une fois la partie commencée.
 Écrit export/page/*.bin et les empreintes des fichiers dans export/page/index.html."""
-import glob, hashlib, json, lzma, os, re, struct, sys, zlib
+import glob, hashlib, io, json, lzma, os, re, struct, sys, zlib
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np, zstandard
+from PIL import Image
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-PLUS_TARD = re.compile(r"(^|/)(radio_|vignettes/(?!t2\.|jante_))")
+PLUS_TARD = re.compile(r"(^|/)(radio_|ecrans\.|vignettes/(?!t2\.|jante_))")
+HD = "terre murs ombre feuillage affiches bitume".split() # au départ, ces images sont deux fois plus petites ; les vraies suivent dans le paquet « hd »
 
 def lire(chemin):
     b = open(chemin, "rb").read(); base, rep = struct.unpack("<QQ", b[24:40]); o = rep + 4; r = []
@@ -47,6 +50,16 @@ def brut(b): # modèle compressé par Godot -> le même, à plat
         o = chaine(o); d = u(o, "Q"); assert d < total and 2 < u(d) < 60 and bytes(r[d + 4:d + 4 + u(d)]).rstrip(b"\0").isalnum(), "adresse interne inattendue"; avancer(o); o += 8
     return b"RSRC" + bytes(r)
 
+def alleger(b): # image de Godot (un WebP sans perte par taille) -> la même sans sa plus grande taille, à peine compressée ; la taille annoncée ne change pas
+    assert b[:4] == b"GST2" and struct.unpack("<I", b[36:40])[0] == 2, "image inattendue"; w, h, n, fmt = struct.unpack("<2H2I", b[40:52])
+    if n == 0: im = Image.open(io.BytesIO(b[56:])); x = io.BytesIO(); im.resize((w // 2, h // 2), Image.BOX).save(x, "WEBP", quality=90, method=6, exact=True); d = x.getvalue(); return b[:40] + struct.pack("<2H2I", w // 2, h // 2, 0, fmt) + struct.pack("<I", len(d)) + d
+    o = 52; r = b""
+    for i in range(n + 1):
+        t = struct.unpack("<I", b[o:o + 4])[0]; d = b[o + 4:o + 4 + t]; o += 4 + t
+        if i and t > 3000: im = Image.open(io.BytesIO(d)); x = io.BytesIO(); im.save(x, "WEBP", quality=90, method=6, exact=True); y = x.getvalue(); d = y if len(y) < t and Image.open(io.BytesIO(y)).mode == im.mode else d
+        if i: r += struct.pack("<I", len(d)) + d
+    assert o == len(b); return b[:40] + struct.pack("<2H2I", w // 2, h // 2, n - 1, fmt) + r
+
 def serrer(a):
     nom, b = a; f = [dict(id=lzma.FILTER_LZMA2, preset=9 | lzma.PRESET_EXTREME, dict_size=1 << 25)]; c = lzma.compress(b, check=lzma.CHECK_CRC32, filters=f)
     open("export/page/" + nom, "wb").write(c); return nom, [len(c), hashlib.sha256(c).hexdigest()[:16]], len(b)
@@ -65,6 +78,8 @@ if __name__ == "__main__":
             part = lambda f: f[0] in noms or f[0] in liens
             paquets["voiture-lieux"] = (tete, paquets["voiture-lieux"][1] + [f for f in L if part(f)]); L = [f for f in L if not part(f) and f[0] != "donnees/lome.bin"]
             L = [(n, zlib.decompress(d) if n == "donnees/decor.bin" else d, f) for n, d, f in L]; cle = "ville"
+            gr = {n: re.match(r"\.godot/imported/(\w+)\.png-", n) for n, _, _ in L}; gr = {n: m[1] for n, m in gr.items() if m and m[1] in HD}; assert sorted(gr.values()) == sorted(HD), gr
+            paquets["voiture-hd"] = (tete, [("hd/%s.ctex" % gr[n], d, f) for n, d, f in L if n in gr]); L = [(n, alleger(d) if n in gr else d, f) for n, d, f in L]
         else: cle = "voiture-" + cle
         paquets[cle] = (tete, L)
     T = [("moteur.bin", open("export/web/index.wasm", "rb").read()), ("routes.bin", routes())] + [(k + ".bin", ecrire(t, sorted(L, key=ordre))) for k, (t, L) in paquets.items()]

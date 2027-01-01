@@ -267,10 +267,20 @@ func _telecharger(cle: String) -> void:
 ## Le garage et les pièces des autres lieux arrivent dès que la partie commence.
 func _telecharger_lieux() -> void:
 	if ResourceLoader.exists("res://modeles/kit/g_t2.glb"): vivants.reserver(); return
+	var hd := JavaScriptBridge.create_callback(func(a: Array) -> void:
+		var f := FileAccess.open("user://hd.pck", FileAccess.WRITE); if f == null: return
+		f.store_buffer(JavaScriptBridge.js_buffer_to_packed_byte_array(a[0])); f.close(); if ProjectSettings.load_resource_pack("user://hd.pck"): _images())
+	_retours.append(hd); JavaScriptBridge.get_interface("window").chargerVoiture("hd", hd)
 	var ok := JavaScriptBridge.create_callback(func(a: Array) -> void:
 		var f := FileAccess.open("user://lieux.pck", FileAccess.WRITE); if f == null: return
 		f.store_buffer(JavaScriptBridge.js_buffer_to_packed_byte_array(a[0])); f.close(); if ProjectSettings.load_resource_pack("user://lieux.pck"): vivants.meubler(); hud.revoir_vignettes(); if ambiance.station: ambiance.regler(ambiance.station))
 	_retours.append(ok); JavaScriptBridge.get_interface("window").chargerVoiture("lieux", ok)
+
+## Les grandes images du décor : légères au départ pour jouer plus tôt, puis les vraies, une par une (web/paquet.py).
+func _images() -> void:
+	for n: String in ["bitume", "murs", "feuillage", "terre", "affiches", "ombre"]:
+		if FileAccess.file_exists("res://hd/%s.ctex" % n): (load("res://textures/%s.png" % n) as CompressedTexture2D).load("res://hd/%s.ctex" % n); await get_tree().create_timer(0.7).timeout
+	print("images complètes")
 
 var _rue: AudioStreamPlayer3D
 var _voix: AudioStreamPlayer3D

@@ -106,7 +106,7 @@ func suivre(p: Vector3, vite := false) -> void:
 	if neuf or chez != av: for s in salles: if s.noeud: s.noeud.visible = chez == null or s == chez or s.d < 9.0 or chez.nom.begins_with("accueil")
 ## Une personne n'est dessinée que si elle peut se voir : sa pièce, ou celle dont la porte est en face.
 func vu(h: Vivants.Hote) -> bool:
-	if h.piece == null: return niv == 0 and l.genre == "yas" and h.role != "passage" or chez == null and (niv == 0 or l.genre != "yas" or h.role == "passage") or h.role == "passage" or chez.nom in ["terrasse", "accueil_ecole"]
+	if h.piece == null: return niv == 0 and l.genre == "yas" and h.role != "passage" or chez == null and (niv == 0 or l.genre != "yas" or h.role == "passage") or h.role == "passage" or chez != null and chez.nom in ["terrasse", "accueil_ecole"]
 	var s: Salle = h.piece; return s == chez or s.noeud != null and (chez == null and s.d < 5.0 or s.nom.begins_with("accueil") and chez == null or s.nom in ["terrasse", "guichets"])
 
 func _ouvrir(s: Salle) -> void:
