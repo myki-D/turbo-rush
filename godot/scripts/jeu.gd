@@ -15,7 +15,7 @@ const NIVEAUX := [
 	{haut = 480, msaa = 0, ombre = 32.0, coupes = 1, atlas = 1024, r = 85.0, lueur = false, autos = 9, gens = 14, riche = false},
 	{haut = 600, msaa = 0, ombre = 42.0, coupes = 1, atlas = 1024, r = 105.0, lueur = false, autos = 13, gens = 22, riche = false},
 	{haut = 720, msaa = 0, ombre = 52.0, coupes = 1, atlas = 2048, r = 130.0, lueur = true, autos = 17, gens = 32, riche = false},
-	{haut = 900, msaa = 0, ombre = 65.0, coupes = 1, atlas = 2048, r = 160.0, lueur = true, autos = 21, gens = 44, riche = true},
+	{haut = 900, msaa = 0, ombre = 65.0, coupes = 1, atlas = 2048, r = 160.0, lueur = true, autos = 21, gens = 44, riche = false},
 	{haut = 1080, msaa = 1, ombre = 90.0, coupes = 1, atlas = 2048, r = 175.0, lueur = true, autos = 26, gens = 60, riche = true},
 	{haut = 1440, msaa = 1, ombre = 150.0, coupes = 2, atlas = 4096, r = 240.0, lueur = true, autos = 32, gens = 80, riche = true},
 	{haut = 2160, msaa = 2, ombre = 300.0, coupes = 4, atlas = 4096, r = 330.0, lueur = true, autos = 38, gens = 120, riche = true},
@@ -174,17 +174,18 @@ func reglage() -> void:
 	var plein := RenderingServer.get_current_rendering_method() == "forward_plus"; var v := get_viewport()
 	v.scaling_3d_scale = _echelle(); v.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][n.msaa]
 	soleil.shadow_enabled = true; soleil.directional_shadow_mode = {1: DirectionalLight3D.SHADOW_ORTHOGONAL, 2: DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, 4: DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS}[n.coupes]
+	if vivants.clos: n.ombre = minf(n.ombre, 30.0) # entre des murs, la ville lointaine ne se voit presque pas
 	soleil.directional_shadow_max_distance = n.ombre; soleil.directional_shadow_split_1 = 0.22 if n.coupes == 2 else 0.07; soleil.directional_shadow_split_2 = 0.2; soleil.directional_shadow_split_3 = 0.48; soleil.directional_shadow_blend_splits = n.coupes > 1; soleil.directional_shadow_fade_start = 0.75; soleil.shadow_bias = 0.04; soleil.shadow_normal_bias = 1.4
 	RenderingServer.directional_shadow_atlas_set_size(n.atlas, true); RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW if niveau < 4 or simple else RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)
-	env.glow_enabled = n.lueur; quartier.herbes.visible = niveau > 0; quartier.herbes.multimesh.visible_instance_count = [0, 900, 1600, 2600, 3800, 5000, 5000][niveau]; quartier.portee_ombre = n.ombre; quartier.portee(n.r); vie.nombre(n.autos, n.gens); effets.niveau(niveau); lumiere.niveau(niveau, simple)
+	env.glow_enabled = n.lueur; quartier.herbes.visible = niveau > 0 and not vivants.clos; quartier.herbes.multimesh.visible_instance_count = [0, 900, 1600, 2600, 3800, 5000, 5000][niveau]; quartier.portee_ombre = n.ombre; quartier.portee(minf(n.r, 65.0) if vivants.clos else n.r); vie.nombre(n.autos, n.gens); vie.detail = 420.0 if niveau > 3 else 190.0; effets.niveau(niveau); lumiere.niveau(niveau, simple)
 	Matieres.richesse(n.riche); quartier.ombres(niveau > 2); if web: JavaScriptBridge.eval("window.lignes=%d" % (DEFINITIONS[definition] if definition else [900, 900, 1080, 1080, 1440, 2160, 4320][niveau])); Matieres.shader("sol").set_shader_parameter("pas", 0 if web or doigts() or niveau < 4 else 16 if niveau < 6 else 32)
 
 ## Une définition choisie est respectée, même au-delà de l'écran (l'image est alors calculée plus fine puis réduite).
-func _echelle() -> float: var h := maxf(1.0, get_window().size.y); return clampf(DEFINITIONS[definition] / h, 0.3, 2.0) if definition else clampf(NIVEAUX[niveau].haut / h, 0.4, 1.0)
+func _echelle() -> float: var h := maxf(1.0, get_window().size.y); var e := clampf(DEFINITIONS[definition] / h, 0.3, 2.0) if definition else clampf(NIVEAUX[niveau].haut / h, 0.4, 1.0); return maxf(0.3, e * _finesse)
 func nom_definition() -> String: return ["Auto", "720p", "1080p", "1440p", "4K"][definition]
 func changer_definition() -> void: definition = (definition + 1) % DEFINITIONS.size(); _reprendre(); appliquer()
 func changer_compteur() -> void: compteur = not compteur; sauver()
-func _reprendre() -> void: _attente = 45.0; _plafond = 6; _fige = false; _debut = 0.0; _pause = 2.0; _lent = 0; _temps.clear()
+func _reprendre() -> void: _finesse = 1.0; _attente = 45.0; _plafond = 6; _fige = false; _debut = 0.0; _pause = 2.0; _lent = 0; _temps.clear()
 func nom_image() -> String:
 	var s := get_window().size; var e := _echelle(); return "%d × %d · %s%s" % [roundi(s.x * e), roundi(s.y * e), nom_qualite() if qualite else "Auto %d/6" % (niveau + 1), " · " + puce if puce else ""]
 ## Sans carte graphique, le navigateur dessine au processeur : aucun réglage ne peut alors atteindre 60 images par seconde.
@@ -195,7 +196,7 @@ func nom_qualite() -> String: return QUALITES[qualite]
 ## Vise 60 images par seconde : descend vite quand ça rame, remonte prudemment, et retient ce qui n'a pas tenu.
 func _surveiller() -> void:
 	var t := Time.get_ticks_usec(); var ms := (t - _dernier) / 1000.0; _dernier = t
-	if qualite or _fige or ms > 400: _temps.clear(); return
+	if _fige or ms > 400: _temps.clear(); return
 	if _pause > 0: _pause -= ms / 1000.0; return
 	_temps.append(ms); if _temps.size() < 40 and not (_temps.size() == 12 and Array(_temps).min() > 27.0): return # nettement trop lent : on réagit en 12 images
 	var l := _temps.duplicate(); l.sort(); var med: float = l[l.size() / 2]; var haut: float = l[int(l.size() * 0.85)]; _temps.clear()
@@ -203,6 +204,9 @@ func _surveiller() -> void:
 		_lent += 1; if _lent < (2 if med < 23 else 1): return # un à-coup isolé ne compte pas
 		_lent = 0
 		if _debut == 0.0: _debut = med
+		if qualite: # réglage choisi : les matières restent, seule la finesse de l'image suit la machine
+			if _finesse > 0.5: _finesse = maxf(0.5, _finesse * (0.72 if med > 27 else 0.86)); _pause = 1.0; _stable = 0.0; get_viewport().scaling_3d_scale = _echelle()
+			return
 		_stable = 0.0
 		_attente = minf(_attente * 2.0, 1200.0) # chaque essai raté espace les suivants : pas d'à-coups répétés
 		if niveau > 0: _plafond = niveau - 1; _niveau(maxi(0, niveau - (3 if med > 45 else 2 if med > 27 else 1)))
@@ -210,10 +214,15 @@ func _surveiller() -> void:
 		elif med > _debut * 0.9 and _debut > 0: _fige = true; _niveau(1) # l'écran ou la machine bloque ailleurs : inutile d'enlaidir
 		else: _fige = true
 	else:
+		if qualite:
+			_lent = 0; _stable += 40.0 * med / 1000.0
+			if _stable > 20.0 and _finesse < 1.0 and med < 17.2: _stable = 0.0; _finesse = minf(1.0, _finesse * 1.12); _pause = 1.0; get_viewport().scaling_3d_scale = _echelle()
+			return
 		_lent = 0; _stable += 40.0 * med / 1000.0; _calme += 40.0 * med / 1000.0
 		if _calme > _attente: _calme = 0.0; _plafond = mini(_plafond + 1, 5) # on réessaie plus beau de temps en temps
 		if _stable > 7.0 and niveau < mini(_plafond, 5): _stable = 0.0; _niveau(niveau + 1)
 var _calme := 0.0
+var _finesse := 1.0
 var _attente := 45.0
 func _niveau(n: int) -> void: _calme = 0.0; niveau = n; _pause = 1.2; appliquer()
 
@@ -240,7 +249,7 @@ func _telecharger(cle: String) -> void:
 	_retours.append(ok); JavaScriptBridge.get_interface("window").chargerVoiture(cle, ok)
 ## Le garage et les pièces des autres lieux arrivent dès que la partie commence.
 func _telecharger_lieux() -> void:
-	if ResourceLoader.exists("res://modeles/kit/g_t2.glb"): return
+	if ResourceLoader.exists("res://modeles/kit/g_t2.glb"): vivants.reserver(); return
 	var ok := JavaScriptBridge.create_callback(func(a: Array) -> void:
 		var f := FileAccess.open("user://lieux.pck", FileAccess.WRITE); if f == null: return
 		f.store_buffer(JavaScriptBridge.js_buffer_to_packed_byte_array(a[0])); f.close(); if ProjectSettings.load_resource_pack("user://lieux.pck"): vivants.meubler())

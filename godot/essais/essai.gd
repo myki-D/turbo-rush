@@ -64,6 +64,48 @@ func _go() -> void:
 			jeu.heure = "Cycle"; jeu.horloge = float(a[6]); jeu.eclairer(); jeu.chez_soi(); jeu.hud.tactile = a[7] == "1"; await attendre(25); if a.size() > 8 and a[8] == "1": jeu.hud.telephone.muet = false; jeu.hud.telephone.commencer(); jeu.hud.telephone._prochain = 0.1; await attendre(25)
 			await photo(a[5])
 		"interieurs": await _interieurs()
+		"accrocs": # temps pris d'un coup quand un lieu se charge, puis pires images en approchant
+			var vi: Vivants = jeu.vivants; jeu.heure = "Cycle"; jeu.horloge = 20.0 ; while Telephone.jour_semaine(jeu.jour) != 3: jeu.jour += 1
+			jeu.monter(); await attendre(60)
+			for g: String in ["villa", "restaurant", "lounge", "cours_lumiere", "yas_agence", "ceet_siege", "paillote", "bar"]:
+				jeu.horloge = 9.5 if g in ["cours_lumiere", "yas_agence", "ceet_siege"] else 21.0; var li := vi.lieux.filter(func(x: Vivants.Lieu) -> bool: return x.modele == g and x.corps == null); if li.is_empty(): print(g, " rien"); continue
+				var l: Vivants.Lieu = li[-1]; var u := Time.get_ticks_usec(); vi._corps(l); var t1 := Time.get_ticks_usec(); vi._ouvrir(l); var t2 := Time.get_ticks_usec(); jeu.voiture.global_position = l.tr * Vector3(0, 0.3, 14); vi.dessiner(0.016); var t3 := Time.get_ticks_usec(); var pire := 0; var t4 := t3; var som := 0
+				for i in 60: vi._im += 1; vi.dessiner(0.016); var t5 := Time.get_ticks_usec(); pire = maxi(pire, t5 - t4); som += t5 - t4; t4 = t5
+				print("accroc %-14s corps %.1f  ouvrir %.1f  1re scène %.1f  puis moyenne %.2f pire %.1f ms (%d murs, %d gens)" % [g, (t1 - u) / 1000.0, (t2 - t1) / 1000.0, (t3 - t2) / 1000.0, som / 60000.0, pire / 1000.0, l.fiche.murs.size(), l.hotes.size()])
+			get_tree().quit()
+		"cout": # cout <salon|rue|garage|resto|nuit> : image figée, complète puis sans chaque partie (ms, relatif) et temps de calcul
+			var ou: String = a[5]; jeu.heure = "Cycle"; jeu.horloge = 13.0; jeu.eclairer(); var vi: Variant = jeu.get("vivants")
+			if ou == "rue": jeu.aller(Vector2(-453, 250))
+			elif ou == "resto" or ou == "nuit":
+				if ou == "nuit": jeu.horloge = 23.0; jeu.jour += posmod(6 - Telephone.jour_semaine(jeu.jour), 7); jeu.eclairer()
+				var l: Variant = vi.lieux.filter(func(x: Variant) -> bool: return x.modele == ("lounge" if ou == "nuit" else "restaurant"))[0]; jeu.chez_soi(); jeu.pieton.global_position = l.tr * Vector3(l.fiche.entrees[0][0], 0.1, l.fiche.entrees[0][1])
+			else: jeu.chez_soi(); if ou == "garage": jeu.pieton.global_position = vi.villa.tr * Vector3(-36, 0.05, -18)
+			jeu.qualite = 1; jeu.niveau = 3; jeu.reglage(); await attendre(75); var t0 := Time.get_ticks_usec(); RenderingServer.render_loop_enabled = false; for i in 240: await get_tree().process_frame
+			print("cout %s calcul %.2f ms" % [ou, (Time.get_ticks_usec() - t0) / 240000.0]); jeu.vie.set_process(false); jeu.vie.set_physics_process(false); jeu.set_process(false); jeu.hud.set_process(false); if vi: vi.set_process(false)
+			RenderingServer.render_loop_enabled = true; var g: Array = jeu.find_children("*", "GeometryInstance3D", true, false).filter(func(n: Node) -> bool: return n.is_visible_in_tree())
+			var l := {"tout": func(_o: bool) -> void: pass, "sol léger": func(o: bool) -> void: Matieres.richesse(not o), "sans ombres": func(o: bool) -> void: jeu.soleil.shadow_enabled = not o, "sans vie": func(o: bool) -> void: jeu.vie.visible = not o, "sans sol": func(o: bool) -> void: jeu.quartier.get_node("Sol").visible = not o, "sans lueur": func(o: bool) -> void: jeu.env.glow_enabled = not o, "ville cachée": func(o: bool) -> void: jeu.quartier.visible = not o, "3D coupée": func(o: bool) -> void: get_viewport().disable_3d = o, "sans affichage": func(o: bool) -> void: jeu.hud.visible = not o}
+			var q_: Quartier = jeu.quartier; var visibles := {}
+			if vi: l["sans coque"] = func(o: bool) -> void: for x: Variant in vi.lieux: if x.coque: x.coque.visible = not o
+			l["maisons"] = func(o: bool) -> void:
+				for n: Node3D in q_._noeuds_mm.values():
+					if o: visibles[n] = n.visible; n.visible = false
+					elif visibles.has(n): n.visible = visibles[n]; visibles.erase(n)
+			l["loin"] = func(o: bool) -> void:
+				for n: Node in q_.get_children():
+					if n is MultiMeshInstance3D and not n in q_._noeuds_mm.values() and n != q_.herbes: if o: visibles[n] = n.visible; n.visible = false
+					elif visibles.has(n): n.visible = visibles[n]; visibles.erase(n)
+			l["herbe"] = func(o: bool) -> void: if o: visibles[q_.herbes] = q_.herbes.visible; q_.herbes.visible = false
+			l["_"] = func(o: bool) -> void: if not o and visibles.has(q_.herbes): q_.herbes.visible = visibles[q_.herbes]
+			if vi: l["sans pièces"] = func(o: bool) -> void: vi.visible = not o; l["sans lampes"] = func(o: bool) -> void: for w: WeakRef in Matieres._pieces: var x: ShaderMaterial = w.get_ref(); if x: x.set_shader_parameter("nb_lampes", 0 if o else 12)
+			if OS.get_environment("COURT"): for n: String in l.keys(): if not n in ["tout", "sans coque", "maisons", "loin", "herbe", "_", "sans pièces"]: l.erase(n)
+			var m := "cout %s dessins %d, %d k" % [ou, RenderingServer.get_rendering_info(2), RenderingServer.get_rendering_info(1) / 1000]
+			for n: String in l: l[n].call(true); for i in 2: await get_tree().process_frame
+			for n: String in l:
+				l[n].call(false); for x: String in l: l[x].call(x == n and n != "tout")
+				for i in 2: await get_tree().process_frame
+				var t1 := Time.get_ticks_usec(); for i in 4: await get_tree().process_frame
+				m += " | %s %.0f" % [n, (Time.get_ticks_usec() - t1) / 4000.0]; if n != "tout": l[n].call(false)
+			print(m); get_viewport().get_texture().get_image().save_png(a[0 + 1] + "/cout_" + ou + ".png") if a[1].begins_with("/") else null; get_tree().quit()
 		"voitures": await _voitures()
 		"menu": jeu.choisir(a[6], a[7] if a.size() > 7 else ""); jeu.hud.tactile = true; jeu.hud.ouvrir_choix(true); await attendre(8); await photo(a[5])
 		"menujantes": # menujantes <nom> <voiture> <jante> <finition> <tactile 0/1>
@@ -565,13 +607,18 @@ func _interieurs() -> void:
 		l = li[0]; jeu.horloge = 22.0 if g == "lounge" else 9.0 if l.genre in ["ecole", "ceet", "yas"] else 13.0; var e: Array = l.fiche.entrees[0]; pi.pose = {}; pi.global_position = l.tr * Vector3(e[0], 0.05, e[1]); vi._charger(pi.global_position); await tick; vi._charger(pi.global_position); await tick; vi._charger(pi.global_position); for i in 3: await get_tree().process_frame
 		var but := Vector2.INF; if not l.fiche.actions.is_empty(): but = Vector2(l.fiche.actions[0][1], l.fiche.actions[0][3])
 		else: for q: Array in l.fiche.postes: if q[4] == "table" and q[2] > -11: but = Vector2(q[0], q[2]); break
-		var c: Array = vi.chemin(l, "essai", Vector2(e[0], e[1]), but); var p: PackedVector2Array = c[0]; p.remove_at(p.size() - 1); var arrive := await _aller_a(l, p, 32.0); vi._proposer(); var n := l.hotes.filter(func(h: Vivants.Hote) -> bool: return h.la).size(); var loin: Vector3 = l.inv * pi.global_position; ok.append(["%s : entré (%.0f m), %d personnes, geste « %s »" % [g, c[1][c[1].size() - 1], n, vi.offre.get("texte", "")], arrive and n > 2 and not vi.offre.is_empty()])
+		var c: Array = vi.chemin(l, "essai", Vector2(e[0], e[1]), but); var p: PackedVector2Array = c[0]; p.remove_at(p.size() - 1); var arrive := await _aller_a(l, p, 32.0); vi._proposer()
+		if vi.offre.is_empty(): print("   personne au repos : ", l.hotes.filter(func(h: Vivants.Hote) -> bool: return h.g.pos.distance_to(pi.corps.pos) < 1.6).map(func(h: Vivants.Hote) -> Array: return [h.role, h.la, h.bouge]))
+		for i in 300: if vi.offre.is_empty(): await tick; vi._proposer()
+		var n := l.hotes.filter(func(h: Vivants.Hote) -> bool: return h.la).size(); var loin: Vector3 = l.inv * pi.global_position; ok.append(["%s : entré (%.0f m), %d personnes, geste « %s »" % [g, c[1][c[1].size() - 1], n, vi.offre.get("texte", "")], arrive and n > 2 and not vi.offre.is_empty()])
 		if not arrive: print("   bloqué en ", loin, " vers ", but)
 		if l.genre in ["restaurant", "lounge", "paillote", "maquis"]:
 			var libre: Array = l.hotes.filter(func(h: Vivants.Hote) -> bool: return h.role in ["table", "comptoir", "salon"] and not h.la); if libre.is_empty(): continue
 			var h: Vivants.Hote = libre[0]; pi.pose = {}; pi.global_position = l.tr * (h.p + Basis(Vector3.UP, h.cap) * Vector3(0.4, 0, 0.5)); await get_tree().process_frame; vi.offre = {texte = "", genre = "place", lieu = l, hote = h, ou = h.p, cap = h.cap, extra = h.assise}; vi.agir(); var ar: int = jeu.missions.argent; var ouvert := vi._menu.visible; vi.touche(1); for i in 200: await get_tree().process_frame
 			ok.append(["%s : carte, plat servi, payé %d" % [g, ar - jeu.missions.argent], ouvert and ar > jeu.missions.argent and pi.pose.get("objet", "") != ""]); vi.lever()
-	l = vi.villa; pi.global_position = l.tr * Vector3(-36, 0.05, -20); vi._charger(pi.global_position); await tick; vi._charger(pi.global_position); var a: Array = l.autos[2]; pi.global_position = l.tr * Vector3(a[3][0] + 2.3, 0.05, a[3][1]); vi._charger(pi.global_position); vi._proposer(); var auto: bool = vi.offre.get("genre", "") == "auto"; if auto: vi.agir()
+	l = vi.villa; pi.global_position = l.tr * Vector3(-36, 0.05, -20); vi._charger(pi.global_position); await tick; vi._charger(pi.global_position)
+	for i in 45: await tick
+	var a: Array = l.autos[2]; pi.global_position = l.tr * Vector3(a[3][0] + 2.3, 0.05, a[3][1]); vi._charger(pi.global_position); vi._proposer(); var auto: bool = vi.offre.get("genre", "") == "auto"; if auto: vi.agir()
 	for i in 30: await tick
 	ok.append(["prendre %s au garage" % a[0].nom, auto and not pi.actif and jeu.voiture.fiche.cle == a[0].cle]); var o: Vector3 = jeu.voiture.global_position; jeu.set_physics_process(false); jeu.voiture.gaz = 0.5; for i in 60: await tick
 	ok.append(["elle roule (%.1f m)" % o.distance_to(jeu.voiture.global_position), o.distance_to(jeu.voiture.global_position) > 1.0]); var rate := 0

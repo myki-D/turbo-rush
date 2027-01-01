@@ -17,7 +17,7 @@ vec2 pente(vec2 q, vec2 t, float e, float px) { vec2 f = fract(q / t) - 0.5, a =
 void fragment() {
 	int m = int(id + 0.5); vec3 n = normalize(nl); vec2 q = abs(n.y) > 0.6 ? loc.xz : vec2(dot(loc, normalize(cross(vec3(0.0, 1.0, 0.0), n) + vec3(1e-5))), loc.y);
 	float px = max(length(dFdx(q)), length(dFdy(q))), pres = 1.0 - smoothstep(45.0, 130.0, -VERTEX.z); float g1 = bruit(grain, q * 9.0 + monde.xz * 0.3), g2 = nuage(grain, q * 1.3 + monde.xz * 0.21);
-	vec3 c = COLOR.rgb, w = vec3(0.0); vec2 qm = q + (monde.xz - loc.xz) * 0.37; vec4 e = texture(murs, qm / 3.7), e2 = texture(murs, qm.yx / 0.83 + 0.31); float fin = 0.0; float ru = 0.8, me = 0.0, sp = 0.35; vec3 em = vec3(0.0); bool enduit = false;
+	vec3 c = COLOR.rgb, w = vec3(0.0); vec2 qm = q + (monde.xz - loc.xz) * 0.37; vec4 e = texture(murs, qm / 3.7), e2 = vec4(0.5); if (VERTEX.z > -38.0) { e2 = mix(textureLod(murs, qm.yx / 0.83 + 0.31, max(0.0, log2(px * 1234.0))), vec4(0.5), smoothstep(-28.0, -38.0, VERTEX.z)); } float fin = 0.0; float ru = 0.8, me = 0.0, sp = 0.35; vec3 em = vec3(0.0); bool enduit = false;
 	if (m == 1 || m == 2) { // enduit peint
 		c *= m == 1 ? tt.rgb : vec3(0.93 + 0.12 * tt.a); float us = smoothstep(0.60, 0.80, e.a * 0.55 + g2 * 0.55 + 0.10 * tt.a - 0.05 + 0.10 * (1.0 - smoothstep(0.0, 1.6, loc.y))); c *= (0.44 + 1.12 * e.b) * (0.68 + 0.64 * e2.b) * (0.84 + 0.32 * g2); c = mix(c, c * 0.45 + lin(vec3(0.62, 0.58, 0.51)) * (0.25 + 0.7 * e.a) * 0.62, us * 0.62); // peinture passée, ciment qui reparaît
 		ru = 0.88; sp = 0.25; w = vec3(e.r - 0.5, e.g - 0.5, 0.0) * 2.6; fin = 1.5; enduit = true;

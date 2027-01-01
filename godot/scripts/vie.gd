@@ -30,6 +30,7 @@ class Passant:
 	var duree_f := 0.2; var place := Transform3D(); var va := 0.0; var gel := 0.0; var chute := false; var lent := 0.0; var dpos := Vector2.INF; var dcap := 0.0; var vu := 0.0; var pli := Vector2.ZERO; var tenue := "repos"; var tenue_t := 0.0; var tourne := 1.0  # allure lissée, arrêt bref à l'impact, chute, inclinaison du corps, attitude au repos, sens du pas chassé
 	# état : 0 marche, 1 projeté, 2 à terre, 3 se relève, 4 proteste, 5 vient vers la voiture ou le joueur, 6 secoue la portière, 7 se bat
 
+var detail := 420.0 # carré de la distance où les passants sont complets
 var voiture: Voiture
 var quartier: Quartier
 var auto_max := 18
@@ -345,7 +346,7 @@ func _dessiner(g: Passant, p: Vector2, cap: float, anim: String, cad: float, dt:
 	if g.etat == 1 and not g.chute: t = Transform3D(Basis(Vector3.UP, g.cap) * Basis(Vector3.RIGHT, g.bascule), Vector3(p.x, y + g.y, p.y)) * Transform3D(Basis(), Vector3(0, -0.95, 0))
 	else: t = Transform3D(Basis(Vector3.UP, cap) * Basis(Vector3.RIGHT, g.pli.x) * Basis(Vector3.BACK, g.pli.y), Vector3(p.x, y, p.y))
 	g.place = t
-	var niv := 0 if fc * fc + dc * 0.3 < (60.0 if g.dedans else 420.0) else 1; var nb: Array = _nb[g.modele]; var mm: MultiMesh = _gm[g.modele][niv]; var rg: int = nb[niv]; if rg >= mm.instance_count: return
+	var niv := 0 if fc * fc + dc * 0.3 < (30.0 if g.dedans else detail) else 1; var nb: Array = _nb[g.modele]; var mm: MultiMesh = _gm[g.modele][niv]; var rg: int = nb[niv]; if rg >= mm.instance_count: return
 	nb[niv] = rg + 1; mm.set_instance_transform(rg, t); mm.set_instance_custom_data(rg, Color(ra, rb, g.graine, floorf(g.teint * 9.0) + me * 0.97))
 
 func acte(g: Passant, nom: String, duree: float) -> void: g.acte = nom; g.acte_t = 0.0; g.acte_d = duree

@@ -23,8 +23,8 @@ vec3 bande(float s, float g) { return mix(lin(vec3(0.72, 0.20, 0.14)), lin(vec3(
 #define TERRE2 t1
 #define B2 b1
 #else
-#define TERREF texture(terre, p.yx / 1.27 + 0.19)
-#define BF texture(bitume, q.yx / 0.47 + 0.23)
+#define TERREF textureLod(terre, p.yx / 1.27 + 0.19, max(0.0, log2(px * 560.0)))
+#define BF textureLod(bitume, q.yx / 0.47 + 0.23, max(0.0, log2(px * 1500.0)))
 #define TERRE2 texture(terre, p / 23.0 + 0.37)
 #define B2 texture(bitume, q / 11.0)
 #endif
@@ -33,7 +33,7 @@ void fragment() {
 	vec4 c = texture(carte, uz), z = texture(zones, uz); { vec4 k = texelFetch(carte, clamp(ivec2(uz * vec2(textureSize(carte, 0))), ivec2(0), textureSize(carte, 0) - 1), 0); if (abs(k.a - c.a) > 2.0 || abs(k.g - c.g) > 2.5 || abs(k.b - c.b) > 2.5) { c.gba = k.gba; } } // pas de mélange entre deux rues
 	 float px = max(fwidth(p.x) + fwidth(p.y), 0.002), e = c.r, am = abs(c.b); int ty = int(floor(c.a / 32.0)); float aut = c.a - float(ty) * 32.0 - 6.0; bool ds = all(greaterThan(uz, vec2(0.0))) && all(lessThan(uz, vec2(1.0))); if (!ds) { e = 40.0; ty = 0; aut = 20.0; }
 	float gros = bruit(grain, p / 9.0), g2 = nuage(grain, p / 34.0), g3 = nuage(grain, p / 3.1); vec4 t1 = texture(terre, p / 5.3), t2 = TERRE2;
-	float prs = 1.0 - smoothstep(0.006, 0.03, px); vec4 tf = TERREF; // grain fin, de près
+	float prs = 1.0 - smoothstep(0.006, 0.03, px); vec4 tf = vec4(0.5); if (prs > 0.01) { tf = TERREF; } // grain fin, de près
 	// terre, sable de rue, herbe sèche, plage
 	float vert = smoothstep(0.50, 0.66, g2 + (t1.b - 0.5) * 0.3 + z.b * 0.45 - 0.05); vec3 col = mix(mix(laterite, orange, smoothstep(0.42, 0.62, nuage(grain, p / 71.0 + 5.0))), plage, z.g) * (0.34 + 1.26 * t1.b) * (1.0 + (tf.b - 0.5) * 1.5 * prs); col = mix(col, mix(herbe, lin(vec3(0.62, 0.56, 0.36)), smoothstep(0.35, 0.7, g3) * (1.0 - z.b * 0.7)) * (0.16 + 1.63 * t1.b), vert * (1.0 - z.g)); col *= 0.64 + 0.72 * t2.b;
 	float mir = 0.0, om = 1.0, rug = 0.95, spec = 0.2; vec3 n = normalize(vec3((t1.r - 0.5) * 1.9 + (t2.r - 0.5) * 0.9 + (tf.g - 0.5) * 1.1 * prs, 1.0, (t1.g - 0.5) * 1.9 + (t2.g - 0.5) * 0.9 + (tf.r - 0.5) * 1.1 * prs));
@@ -53,7 +53,7 @@ void fragment() {
 #ifndef LEGER
 				if (loin > 0.0 && pas > 0) { float s = 1.0 / float(pas), hh = 0.0; vec2 st = -v.xz / max(v.y, 0.14) * PROF * loin * s; float a = creux(q, l, k), b = a; for (int i = 0; i < pas; i++) { if (a <= hh) { break; } b = a; hh += s; q += st; a = creux(q, l, k); } if (hh > 0.0) { float u = a - hh, w = b - hh + s, y = w / max(1e-4, w - u); q += st * (y - 1.0); cr = hh + s * (y - 1.0); } }
 #endif
-				vec4 r = textureLod(relief, q / RELIEF, l), b1 = texture(bitume, q / 1.7), b2 = B2, bf = BF; float eps = max(0.04, exp2(l) * 0.03);
+				vec4 r = textureLod(relief, q / RELIEF, l), b1 = texture(bitume, q / 1.7), b2 = B2, bf = vec4(0.5); if (prs > 0.01) { bf = BF; } float eps = max(0.04, exp2(l) * 0.03);
 #ifdef LEGER
 				vec2 g = vec2(0.0);
 #else

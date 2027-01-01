@@ -31,6 +31,7 @@ var _vus: Array = [] # gens dessinés près du joueur
 var _tournee := 0.0
 var _noir := ColorRect.new()
 
+var clos := false; var _clos := 0; var _reserve: Array = []
 var _mats: Array[ShaderMaterial] = []; var _murs: Array[ShaderMaterial] = []
 func _ready() -> void:
 	_fiches = JSON.parse_string(FileAccess.get_file_as_string("res://donnees/interieurs.json")); var noms := {}
@@ -69,6 +70,7 @@ const HORAIRES := {"restaurant": "ouvre à 10 h 30", "maquis": "ouvre à 10 h", 
 
 # ------------------------------------------------------------------ chargement autour du joueur
 func _process(dt: float) -> void:
+	if not _a_garer.is_empty(): _garer_une.callv(_a_garer.pop_front())
 	_im += 1; var p: Vector3 = jeu.foyer(); var pied: bool = jeu.pieton.actif; if _im % 10 == 1: _charger(p)
 	if _im % 20 == 3: _lampes(p)
 	for x: Array in _suite.duplicate(): x[0] -= dt; if x[0] <= 0: _suite.erase(x); x[1].call()
@@ -89,7 +91,7 @@ func _charger(p: Vector3) -> void:
 			continue
 		var q: Vector3 = l.inv * p; var c := Vector2(q.x, q.z); l.ecart = c.distance_to(c.clamp(l.cadre.position, l.cadre.end))
 		if l.ecart < 130.0 and l.corps == null: _corps(l); n += 1
-		if l.ecart < 34.0:
+		if l.ecart < (34.0 if jeu.pieton.actif else 24.0):
 			if l.dedans == null and n < 2: _ouvrir(l); n += 2
 		elif l.ecart > 46.0 and l.dedans: _vider(l, false)
 		if l.ecart <= 0.3: ici = l
@@ -97,6 +99,9 @@ func _charger(p: Vector3) -> void:
 	if jeu.pieton.actif and ici:
 		var r := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 1.7, p + Vector3.UP * 6.0, 2 | 32); abrite = not get_world_3d().direct_space_state.intersect_ray(r).is_empty()
 	else: abrite = false
+	_clos = clampi(_clos + (1 if abrite else -1), 0, 6)
+	if clos != (_clos > (1 if clos else 4)): clos = not clos; jeu.reglage()
+	if jeu.pret and not _reserve.is_empty() and _im % 40 == 1: var nom: String = _reserve.pop_back(); if ResourceLoader.exists("res://modeles/kit/%s.glb" % nom): Matieres.maille(nom) # préparés un par un : pas d'à-coup en arrivant
 
 func _corps(l: Lieu) -> void: # les vrais obstacles : murs, tables, comptoirs ; les plafonds n'arrêtent que la vue
 	l.corps = StaticBody3D.new(); l.corps.collision_layer = 2; l.corps.collision_mask = 0; l.corps.transform = l.tr; var haut := StaticBody3D.new(); haut.collision_layer = 32; haut.collision_mask = 0
@@ -110,7 +115,7 @@ func _ouvrir(l: Lieu) -> void:
 		l.dedans.mesh = Matieres.maille("i_" + l.modele); l.mat = _mats.pop_back() if _mats else Matieres.piece(); for i in l.dedans.mesh.get_surface_count(): l.dedans.set_surface_override_material(i, l.mat)
 		l.dedans.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if l.coque: # les lampes éclairent aussi la terrasse et la façade
-		l.mur = _murs.pop_back() if _murs else Matieres.piece(); l.mur.set_shader_parameter("occlusion", 1.0)
+		l.mur = _murs.pop_back() if _murs else Matieres.piece(); l.mur.set_shader_parameter("occlusion", 1.0); l.mur.render_priority = -2
 		for i in l.coque.mesh.get_surface_count(): if l.coque.mesh.surface_get_material(i) == Matieres.shader("bati"): l.coque.set_surface_override_material(i, l.mur)
 	add_child(l.dedans); var groupes := {}
 	for i in l.fiche.postes.size():
@@ -132,18 +137,27 @@ func _vider(l: Lieu, tout: bool) -> void:
 	l.autos.clear()
 	if tout and l.corps: l.corps.queue_free(); l.corps = null
 
-## Les pièces viennent d'arriver : les lieux déjà ouverts sont refaits avec leurs meubles.
+func reserver() -> void:
+	_reserve.clear(); for l in lieux: if not "i_" + l.modele in _reserve: _reserve.append("i_" + l.modele)
+## Les pièces viennent d'arriver : elles se préparent une à une, et les lieux déjà ouverts sont refaits avec leurs meubles.
 func meubler() -> void:
+	reserver()
 	for l in lieux:
-		if l.dedans and (l.mat == null or not l.fiche.parc.is_empty() and l.autos.is_empty()): _vider(l, false); _ouvrir(l)
+		if l.dedans == null: continue
+		if l.mat == null: _vider(l, false); _ouvrir(l)
+		elif not l.fiche.parc.is_empty() and l.autos.is_empty(): _garer(l)
 
 ## Le garage : toutes les voitures du jeu, chacune à sa place.
 const TEINTES := ["#c8102e", "#f2f2f2", "#17181c", "#1f4fa0", "#e86a10", "#c9b48a", "#8fa3ad", "#3d5a45", "#f2c21a", "#5b1f6a"]
 func _garer(l: Lieu) -> void:
 	if not ResourceLoader.exists("res://modeles/kit/g_t2.glb"): return # version web : pas encore téléchargé
-	var v: Array = Voiture.fiches().filter(func(f: Dictionary) -> bool: return f.cle not in ["bus", "camion"]); var k := 0
-	for q: Array in l.fiche.parc:
-		var f: Dictionary = v[k % v.size()]; var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.use_custom_data = true; mm.mesh = Matieres.maille("g_" + f.cle); mm.instance_count = 1; var c := Color(str(f.get("teintes", f.get("couleur", TEINTES[k % 10])))) if k < v.size() and not f.get("teintes", "") is Array else Color(TEINTES[(k * 3) % 10]); mm.set_instance_transform(0, Transform3D.IDENTITY); mm.set_instance_color(0, Color.WHITE); mm.set_instance_custom_data(0, c.srgb_to_linear()); var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.transform = l.tr * Transform3D(Basis(Vector3.UP, q[2] + PI), Vector3(q[0], 0.02, q[1])); mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; mi.layers = 2; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi); l.autos.append([f, c, mi, q]); k += 1
+	var v: Array = Voiture.fiches().filter(func(f: Dictionary) -> bool: return f.cle not in ["bus", "camion"]); _a_garer.clear()
+	for k in l.fiche.parc.size(): _a_garer.append([l, v, k])
+var _a_garer: Array = [] # une voiture par image : pas d'à-coup
+func _garer_une(l: Lieu, v: Array, k: int) -> void:
+	if l.dedans == null: return
+	var q: Array = l.fiche.parc[k]; var f: Dictionary = v[k % v.size()]
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.use_custom_data = true; mm.mesh = Matieres.maille("g_" + f.cle); mm.instance_count = 1; var c := Color(str(f.get("teintes", f.get("couleur", TEINTES[k % 10])))) if k < v.size() and not f.get("teintes", "") is Array else Color(TEINTES[(k * 3) % 10]); mm.set_instance_transform(0, Transform3D.IDENTITY); mm.set_instance_color(0, Color.WHITE); mm.set_instance_custom_data(0, c.srgb_to_linear()); var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.transform = l.tr * Transform3D(Basis(Vector3.UP, q[2] + PI), Vector3(q[0], 0.02, q[1])); mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; mi.layers = 2; mi.visibility_range_end = 30.0; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi); l.autos.append([f, c, mi, q])
 
 ## Les lampes du lieu le plus proche éclairent la pièce et les gens.
 func _lampes(p: Vector3) -> void:
