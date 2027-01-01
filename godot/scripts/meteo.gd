@@ -36,6 +36,7 @@ func fixer(x: float) -> void: pluie = x; ciel = x; mouille = x; _tombe = x > 0.5
 
 func _pousser() -> void:
 	_vu = ciel; _sol = mouille
+	for c in Matieres._coques: c.set_shader_parameter("mouille", mouille)
 	for n: String in ["sol", "bati"]: Matieres.shader(n).set_shader_parameter("mouille", mouille)
 	Matieres.shader("sol").set_shader_parameter("pluie", pluie); jeu.voiture.mouille = mouille
 

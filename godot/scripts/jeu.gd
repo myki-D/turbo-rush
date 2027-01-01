@@ -77,7 +77,7 @@ func _ready() -> void:
 	sonde.size = Vector3(260, 90, 260); sonde.origin_offset = Vector3(0, 1.4, 0); sonde.max_distance = 420; sonde.cull_mask = 1; sonde.enable_shadows = false; sonde.update_mode = ReflectionProbe.UPDATE_ONCE; sonde.blend_distance = 20; add_child(sonde)
 	voiture = Voiture.new(); voiture.quartier = quartier; voiture.conduite = conduite; voiture.drapeau = f.get_value("jeu", "drapeau", true); add_child(voiture); voiture.jante = _jante; voiture.finition = _finition; voiture.changer(_cle, _couleur); _telecharger(_cle); voiture.placer(Transform3D(Basis(Vector3.UP, quartier.angle_depart), quartier.depart + Vector3.UP * 0.05))
 	camera = CameraSuiveuse.new(); camera.voiture = voiture; add_child(camera); camera.make_current(); voiture.choc.connect(func(x: float) -> void: camera.secouer(x); if x > 4.0 and hud.tactile: Input.vibrate_handheld(int(clampf(x * 6.0, 20, 120))))
-	vie = Vie.new(); vie.voiture = voiture; vie.quartier = quartier; add_child(vie); voiture.contact.connect(vie.heurter); vie.klaxon.connect(_klaxon_rue); vie.cri.connect(_voix_rue)
+	vie = Vie.new(); vie.voiture = voiture; vie.quartier = quartier; add_child(vie); voiture.trafic = vie; vie.klaxon.connect(_klaxon_rue); vie.cri.connect(_voix_rue)
 	pieton.jeu = self; add_child(pieton); vie.joueur = pieton; camera.pieton = pieton; vie.portiere.connect(_arracher); vie.bagarre = bagarre; voiture.eclat.connect(effets.exploser)
 	AudioServer.set_bus_mute(0, not son)
 	for i in 6: var l := OmniLight3D.new(); l.omni_range = 19; l.light_color = Color("#ffc98a"); l.light_energy = 16; l.omni_attenuation = 1.3; l.visible = false; add_child(l); _lampes.append(l)
@@ -105,17 +105,17 @@ func _echauffer() -> void:
 	for tour in 2 if web else 1: # dans le navigateur : un tour pour tout commander d'un coup, un tour pour tout dessiner une fois prêt
 		if tour: await _programmes()
 		lumiere.preparer(not doigts(), niveau, RenderingServer.get_current_rendering_method() == "gl_compatibility"); await im.call(1)
-		voiture.echauffer(true); meteo.echauffer(true); missions.echauffer(true); env.glow_enabled = true; await im.call(2)
-		voiture.echauffer(false); meteo.echauffer(false); missions.echauffer(false); Matieres.richesse(not riche); await im.call(2)
+		voiture.echauffer(true); meteo.echauffer(true); vie.echauffer(true); missions.echauffer(true); env.glow_enabled = true; await im.call(2)
+		voiture.echauffer(false); meteo.echauffer(false); vie.echauffer(false); missions.echauffer(false); Matieres.richesse(not riche); await im.call(2)
 		Matieres.richesse(riche); env.glow_enabled = lueur
 		effets._rochers.visible = true; quartier.herbes.visible = true; quartier.herbes.multimesh.visible_instance_count = maxi(900, quartier.herbes.multimesh.visible_instance_count); effets._vent.visible = true; effets._chauffe = 99
 		for c: Array in [[true, true], [true, false], [false, true], [false, false]]: # lampadaires et phares, ensemble puis séparément
 			for l in _lampes: l.omni_range = 900.0; l.light_energy = 0.001; l.visible = c[0]; l.position = foyer()
 			voiture.phares(c[1], true)
-			for r: Array in [[false, false], [true, false]] + ([] if doigts() else [[true, true]]): env.glow_enabled = r[0]; Matieres.richesse(r[1]); voiture.echauffer(true); meteo.echauffer(true); await im.call(1) # halo et sol fin : les trois familles de niveaux
+			for r: Array in [[false, false], [true, false]] + ([] if doigts() else [[true, true]]): env.glow_enabled = r[0]; Matieres.richesse(r[1]); voiture.echauffer(true); meteo.echauffer(true); vie.echauffer(true); await im.call(1) # halo et sol fin : les trois familles de niveaux
 	effets._chauffe = 1; reglage()
 	for l in _lampes: l.omni_range = 19.0; l.light_energy = 16.0; l.visible = vu[0]
-	voiture.echauffer(false); meteo.echauffer(false); voiture.phares(nuit > 0.2 or meteo.ciel > 0.6); lumiere.preparer(false, niveau, RenderingServer.get_current_rendering_method() == "gl_compatibility"); vp.scaling_3d_scale = ech
+	voiture.echauffer(false); meteo.echauffer(false); vie.echauffer(false); voiture.phares(nuit > 0.2 or meteo.ciel > 0.6); lumiere.preparer(false, niveau, RenderingServer.get_current_rendering_method() == "gl_compatibility"); vp.scaling_3d_scale = ech
 	if not "essai" in OS.get_cmdline_user_args(): chez_soi() # la route est prête : la partie commence au salon
 	await im.call(4); if web: await _programmes(); await im.call(2)
 	pret = true; _temps.clear(); _pause = 2.0
@@ -307,9 +307,6 @@ func _physics_process(dt: float) -> void:
 	voiture.klaxon_tenu = Input.is_physical_key_pressed(KEY_K) or c.klaxon
 	if voiture.klaxon_tenu: _klaxon_t -= dt; if _klaxon_t <= 0: _klaxon_t = 0.7; vie.avertir()
 	voiture.nitro_on = Input.is_physical_key_pressed(KEY_SHIFT) or Input.is_joy_button_pressed(0, JOY_BUTTON_A) or c.nitro
-	if conduite == "Facile" and not voiture.frein: # la voiture lève le pied puis freine seule avant de toucher un véhicule
-		var vf := (-voiture.global_basis.z).dot(voiture.velocity)
-		if vf > 3.0: var d := vie.libre(); if d < 2.0 + vf * 0.75: voiture.gaz = 0.0; voiture.nitro_on = false; if d < 1.5 + vf * 0.42: voiture.velocity -= voiture.velocity.normalized() * minf(vf, 22.0 * dt)
 
 ## Le joueur, au volant ou à pied.
 func foyer() -> Vector3: return pieton.global_position if pieton.actif else voiture.global_position
@@ -437,7 +434,7 @@ func changer_meteo() -> void: meteo.changer(); hud.annoncer("Météo : " + meteo
 func changer_radio() -> void: ambiance.regler(ambiance.station + 1); hud.annoncer("Radio : " + ambiance.nom()); sauver()
 func changer_drapeau() -> void: voiture.drapeau = not voiture.drapeau; voiture.planter(); sauver()
 func changer_casse() -> void:
-	casse = not casse; voiture.casse = casse; if not casse: voiture.reparer()
+	casse = not casse; voiture.casse = casse; if not casse: voiture.reparer(); vie.reparer()
 	sauver()
 func reparer() -> void: # 500 F au garage, offert quand la caisse est vide
 	if voiture.degats < 0.02: return

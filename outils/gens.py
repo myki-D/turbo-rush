@@ -65,14 +65,35 @@ def simplifier(V, F, C, W, tris): # Blender : garde couleurs et poids
     e.to_mesh_clear(); bpy.data.objects.remove(o); return v.reshape(-1, 3).astype(float), t.reshape(-1, 3), c.reshape(-1, 4).astype(float), w
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "poses.py"), encoding="utf-8").read())
 # ------------------------------------------------------------------ habillage
+def vetir(pieces, X, F, C, s, a, z, n): # découpe nette du tissu là où s = 0, puis ourlet replié vers l'intérieur
+    T = np.concatenate([F[:, [0, 1, 2]], F[:, [0, 2, 3]]]); k = (s[T] > 0).sum(1); dedans = T[k == 3]; nv, nc, nw, nn, neuf, bord, memo = [], [], [], [], [], [], {}
+    def coupe(i, j):
+        q = (min(i, j), max(i, j))
+        if q not in memo: u = s[i] / (s[i] - s[j]); memo[q] = N + len(nv); nv.append(X[i] + (X[j] - X[i]) * u); nc.append(np.append(C[i, :3], C[i, 3])); nw.append(P[i] + (P[j] - P[i]) * u); nn.append(n[i] + (n[j] - n[i]) * u)
+        return memo[q]
+    for t in T[(k > 0) & (k < 3)]:
+        poly, b_ = [], []
+        for i, j in zip(t, np.roll(t, -1)):
+            if s[i] > 0: poly.append(i)
+            if (s[i] > 0) != (s[j] > 0): c = coupe(i, j); poly.append(c); b_.append(c)
+        neuf += [(poly[0], poly[q], poly[q + 1]) for q in range(1, len(poly) - 1)]
+        if len(b_) == 2 and b_[0] != b_[1]: bord.append(b_)
+    if not nv: pieces.append((X, dedans, C, a, z)); return
+    X2, C2, W2 = np.r_[X, nv], np.r_[C, nc], np.r_[P, nw]; nn = np.array(nn); nn /= np.linalg.norm(nn, axis=1, keepdims=True); pieces.append((X2, np.r_[dedans, neuf], C2, a, z, W2))
+    d = np.zeros((len(nv), 3)); nv = np.array(nv); m = len(nv); b_ = np.array(bord) - N
+    h = nv - nn * .010; cc = np.array(nc); cc[:, :3] *= .5; Xo = np.r_[nv + nn * .0015, h]; Fo = np.r_[np.c_[b_, b_[:, 1] + m], np.c_[b_[:, 0], b_[:, 1] + m, b_[:, 0] + m]]; pieces.append((Xo, Fo, np.r_[np.array(nc), cc], 240, 0, np.r_[nw, nw]))
 PEAU, HAUT, WAX, PANT, CHEV_, CHAUS, FOUL, FIXE, OEIL = range(9)
-def fabrique(genre, age="young", manche=.55, jambe=.93, haut=HAUT, bas=PANT, jupe=None, boubou=False, foulard=False, sac=False, bassine=False, chaussure="#2a221c", gros="averageweight", poing=34, chignon=False, muscle="averagemuscle"):
+def fabrique(genre, age="young", manche=.55, jambe=1.04, haut=HAUT, bas=PANT, jupe=None, boubou=False, foulard=False, sac=False, bassine=False, chaussure="#2a221c", gros="averageweight", poing=34, chignon=False, muscle="averagemuscle"):
     V = V0 + cible(f"african-{genre}-{age}") + cible(f"universal-{genre}-{age}-{muscle}-{gros}"); V = V * .1; J = np.array([V[SK["joints"][SK["bones"][TETES[i]]["head"]]].mean(0) for i in range(16)]); V[:, 1] -= V[CORPS].reshape(-1, 3)[:, 1].min(); J = np.array([V[SK["joints"][SK["bones"][TETES[i]]["head"]]].mean(0) for i in range(16)])
     for c_ in ".L", ".R": # doigts repliés : main détendue, ou poing fermé
         for d_ in range(1, 6):
             for q_ in (1, 2, 3):
                 o_, e_ = (V[SK["joints"][SK["bones"][f"finger{d_}-{q_}{c_}"][x_]]].mean(0) for x_ in ("head", "tail")); ids_ = np.nonzero(DOIGT[d_, q_, c_])[0]; f_ = (e_ - o_) / np.linalg.norm(e_ - o_); pa = np.array([V[SK["joints"][SK["bones"][f"finger{x_}-1{c_}"]["head"]]].mean(0) for x_ in (2, 5)]); tr_ = (pa[1] - pa[0]) / np.linalg.norm(pa[1] - pa[0]); w_ = DOIGT[d_, q_, c_][ids_, None]; an = math.radians(poing * ((.55, .5, .6) if d_ == 1 else (1, 1.15, .8))[q_ - 1]) * (1 if c_ == ".L" else -1)
                 tr_ = tr_ - f_ * (tr_ @ f_); tr_ /= np.linalg.norm(tr_); K_ = np.array([[0, -tr_[2], tr_[1]], [tr_[2], 0, -tr_[0]], [-tr_[1], tr_[0], 0]]); R_ = np.eye(3) + math.sin(an) * K_ + (1 - math.cos(an)) * K_ @ K_; V[ids_] += ((V[ids_] - o_) @ R_.T + o_ - V[ids_]) * w_
+    # le corps est modelé bras le long du corps : épaules et aisselles restent justes quand il marche
+    J0 = J.copy(); B = matrices({**{c_: 0. for c_ in CLEFS}, "oG": 9., "oD": 9., "eG": 14., "eD": 14., "rG": 14., "rD": 14.}, J); B[10:] = np.eye(4); V = np.einsum("nb,bij,nj->ni", P, B, np.c_[V, np.ones(N)])[:, :3]; J = np.array([(B[i] @ np.append(J[i], 1))[:3] for i in range(16)])
+    ma = np.clip(5 * P[:, [4, 5]].sum(1) * P[:, 2], 0, 1)[:, None]
+    for Q_ in (CORPS, COLL): ma = np.maximum(ma, lisser(np.tile(ma, 3), Q_, 4)[:, :1]); V = V + (lisser(V, Q_, 7) - V) * np.clip(ma * 1.4, 0, 1)
     BOUT = {4: J[6], 5: J[7], 6: J[8], 7: J[9], 10: J[12], 11: J[13], 12: J[14], 13: J[15]}; dom = P.argmax(1)
     def lelong(F): # os dominant et position le long du membre, au centre des faces
         c = V[F].mean(1); b = P[F].sum(1).argmax(1); t = np.zeros(len(F))
@@ -88,8 +109,8 @@ def fabrique(genre, age="young", manche=.55, jambe=.93, haut=HAUT, bas=PANT, jup
     lv = V[(LEVRE > .55) & (V[:, 2] > oz - .05)]; ex = np.abs(oeil[:, 0]).mean(); nez = crane[(crane[:, 1] > oy - .06) & (crane[:, 1] < oy - .01)]; nz_ = nez[nez[:, 2].argmax()]
     TRAITS = [ex, oy, oz, arr, lv[:, 1].mean(), np.abs(lv[:, 0]).max(), (lv[:, 1].max() - lv[:, 1].min()) / 2, nz_[1], J[3][1] + .02, 1. if foulard else 0., ht] # les traits du visage sont peints par la matière, au pixel près
     pm = P[:, [8, 9]].sum(1) > .5; paume = pm & (n[:, 1] < -.25); cp[paume, :3] = lin("#c08d70")
-    pp = np.isin(dom, [14, 15]); cp[pp] = np.append(lin(chaussure), CHAUS / 8); lf = lisser(V, CORPS, 9); bas_ = V[pp][:, 1].min(); vb[pp] = lf[pp] + normales(lf, CORPS)[pp] * .011; vb[pp, 1] = np.maximum(vb[pp, 1], bas_)
-    pieces += [(vb, CORPS[tete], cp, 2300, 360), (vb, CORPS[vis_bras], cp, 520, 60), (vb, CORPS[vis_jambe | pied], cp, 420, 70)]
+    pp = np.isin(dom, [14, 15]); cp[pp] = np.append(lin(chaussure), CHAUS / 8); lf = lisser(V, CORPS, 22); bas_ = V[pp][:, 1].min(); vb[pp] = lf[pp] + normales(lf, CORPS)[pp] * .015; vb[pp, 1] = np.maximum(vb[pp, 1], bas_)
+    pieces += [(vb, CORPS[tete], cp, 2700, 360), (vb, CORPS[vis_bras], cp, 800, 60), (vb, CORPS[vis_jambe | pied], cp, 620, 70)]
     # yeux : blanc, iris sombre
     ce = couleur(lin("#f3eee6"), OEIL)
     for s in (1, -1): q = YEUX[np.sign(V[YEUX[:, 0], 0]) == s]; w = V[q].reshape(-1, 3); o = (w.min(0) + w.max(0)) / 2; r = (w.max(0) - w.min(0))[1] / 2; d = np.hypot(V[:, 0] - o[0], V[:, 1] - o[1]); ii = np.unique(q); ii = ii[(d[ii] < r * .46) & (V[ii, 2] > o[2])]; ce[ii, :3] = lin("#1a0f0a")
@@ -97,11 +118,18 @@ def fabrique(genre, age="young", manche=.55, jambe=.93, haut=HAUT, bas=PANT, jup
     # vêtements : la forme « collant » lissée puis écartée du corps
     L = lisser(V, COLL, 5); c, b, t = lelong(COLL); bras = np.isin(b, [4, 5]); av = np.isin(b, [6, 7]); mb = t * .5 + np.where(av, .5, 0); jb = np.where(np.isin(b, [12, 13]), .5 + t * .5, t * .5); nt = normales(L, COLL); cu = np.isin(b, [10, 11, 12, 13])
     f_haut = ((np.isin(b, [1, 2]) & ((jupe is not None) | (c[:, 1] > y0 + .055))) | ((b == 0) & (c[:, 1] > y0 - .03) & ((jupe is not None) | (c[:, 1] > y0 + .055))) | ((b == 3) & (c[:, 1] < J[3][1] + .018)) | ((bras | av) & (mb < manche))); hh = L + nt * (.017 + (.012 * np.clip((J[2][1] - L[:, 1]) / .3, 0, 1))[:, None])
-    bm = P[:, [4, 5, 6, 7]].sum(1); hh += nt * (.004 * bm)[:, None]; bh = np.clip((y0 + .16 - L[:, 1]) / .06, 0, 1) * (jupe is None); hh -= nt * (.017 * bh)[:, None]
+    bm = P[:, [4, 5, 6, 7]].sum(1)
+    def long_v(x, k, e): d = e - J[k]; return ((x - J[k]) @ d) / (d @ d)
+    mv = np.where(dom == 4, long_v(V, 4, J[6]), 0) * .5 + np.where(dom == 5, long_v(V, 5, J[7]), 0) * .5 + np.where(dom == 6, .5 + .5 * long_v(V, 6, J[8]), 0) + np.where(dom == 7, .5 + .5 * long_v(V, 7, J[9]), 0) + np.isin(dom, [8, 9]) * 1.05 # le long du bras, 0 épaule, 1 poignet
+    jv = np.where(dom == 10, long_v(V, 10, J[12]), 0) * .5 + np.where(dom == 11, long_v(V, 11, J[13]), 0) * .5 + np.where(dom == 12, .5 + .5 * long_v(V, 12, J[14]), 0) + np.where(dom == 13, .5 + .5 * long_v(V, 13, J[15]), 0) + np.isin(dom, [14, 15]) * 1.05
+    hh += nt * (.011 * np.clip(mv / max(manche, .1), 0, 1) ** 1.5 * np.isin(dom, [4, 5, 6, 7]))[:, None]; bh = np.clip((y0 + .16 - L[:, 1]) / .06, 0, 1) * (jupe is None); hh -= nt * (.017 * bh)[:, None]
+    Y_ = V[:, 1]; tr_h = np.isin(dom, [0, 1, 2, 10, 11, 12, 13]); s_haut = np.where(np.isin(dom, [4, 5, 6, 7, 8, 9]), manche - mv, np.where(dom == 3, (J[3][1] + .018 - Y_) * 3, np.where(dom >= 14, -1., (Y_ - (y0 + .055 if jupe is None else y0 - .03)) * 3)))
+    s_bas = np.where(tr_h & (dom >= 10), jambe - jv, np.where(dom >= 14, jambe - jv, np.where(dom <= 1, (y0 + .13 - Y_) * 3, -1.)))
+    if boubou: s_haut = np.where(np.isin(dom, [0, 1, 2]), 1., s_haut)
     if boubou: hh = L + nt * (.03 + .03 * bm + .05 * np.clip((J[3][1] - .25 - L[:, 1]) / .8, 0, 1))[:, None]; f_haut |= (b == 0)
     ck = couleur(blanc, haut)
-    pieces.append((hh, COLL[f_haut], ck, 760, 210))
-    if jupe is None: f_bas = ((b == 0) | (cu & (jb < jambe))); f_bas |= (b == 1) & (c[:, 1] < y0 + .13); ll = L + nt * (.016 + .010 * np.clip(P[:, [12, 13]].sum(1), 0, 1) + .008 * (L[:, 1] > y0 + .05))[:, None]; pieces.append((ll, COLL[f_bas], couleur(blanc if bas != FIXE else lin("#6d5a3a"), bas), 560, 170))
+    vetir(pieces, hh, COLL, ck, s_haut, 1500, 210, nt)
+    if jupe is None: f_bas = ((b == 0) | (cu & (jb < jambe))); f_bas |= (b == 1) & (c[:, 1] < y0 + .13); ll = L + nt * (.016 + .010 * np.clip(P[:, [12, 13]].sum(1), 0, 1) + .008 * (L[:, 1] > y0 + .05))[:, None]; vetir(pieces, ll, COLL, couleur(blanc if bas != FIXE else lin("#6d5a3a"), bas), s_bas, 1100, 170, nt)
     else:
         Jp = lisser(V, JUPE, 3); q = Jp[JUPE].mean(1); nj = normales(Jp, JUPE); bas_y = J[14][1] * .4 + .03 if jupe == "longue" else J[12][1] - .06; k = q[:, 1] > bas_y - .02; pieces.append((Jp + nj * (.05 if boubou else .012), JUPE[k], couleur(blanc, WAX if not boubou else haut), 420, 110))
     objs = []
@@ -119,22 +147,24 @@ def fabrique(genre, age="young", manche=.55, jambe=.93, haut=HAUT, bas=PANT, jup
     niveaux = []
     for lod in (0, 1):
         Vs, Ns, Cs, Ws, Fs = [], [], [], [], []; base = 0
-        for X, F, C, a, z in pieces:
+        for X, F, C, a, z, *Wp in pieces:
+            Wp = Wp[0] if Wp else P
             k = z if lod else a
             if k == 0 or len(F) == 0: continue
             ids = np.round(C[F][:, :, 3] * 8).astype(int); fk = np.sort(ids, 1)[:, 2] # une matière par morceau, pour ne jamais mélanger deux numéros
             for q in np.unique(fk):
                 Fq = F[fk == q]; Cq = C.copy(); bon = np.round(C[:, 3] * 8) == q; u = np.unique(Fq); Cq[u[~bon[u]], :3] = C[u[bon[u]], :3].mean(0) if bon[u].any() else 1; Cq[:, 3] = q / 8
-                v, f, cc, w = simplifier(X, Fq, Cq, P, max(14, int(k * len(Fq) / len(F)))); cc[:, 3] = q / 8; Vs.append(v); Ns.append(normales(v, f)); Cs.append(cc); Ws.append(w); Fs.append(f + base); base += len(v)
+                v, f, cc, w = simplifier(X, Fq, Cq, Wp, max(14, int(k * len(Fq) / len(F)))); cc[:, 3] = q / 8; Vs.append(v); Ns.append(normales(v, f)); Cs.append(cc); Ws.append(w); Fs.append(f + base); base += len(v)
         for v, F, cc, w in objs: f = np.concatenate([F[:, [0, 1, 2]], F[:, [0, 2, 3]]]); Vs.append(v); m = normales(v, f); s = np.sign(((v - v.mean(0)) * m).sum()); Ns.append(m * s); Cs.append(cc); Ws.append(w); Fs.append(f + base); base += len(v)
         niveaux.append([np.concatenate(x) for x in (Vs, Ns, Cs, Ws, Fs)])
-    return niveaux, J, ht, TRAITS
+    return niveaux, J, ht, TRAITS, J0, B
 MODELES = {"homme": dict(genre="male"), "chemise": dict(genre="male", manche=.95, chaussure="#15110f"), "costaud": dict(genre="male", muscle="maxmuscle", poing=68, manche=.30, chaussure="#e8e6e0"), "gaillard": dict(genre="male", muscle="maxmuscle", poing=60, gros="maxweight", manche=.5, chaussure="#15110f"), "rond": dict(genre="male", gros="maxweight", manche=.5, jambe=.55, chaussure="#6b4a2c"), "boubou": dict(genre="male", manche=.9, boubou=True, jupe="longue", chaussure="#5b3d24"), "femme": dict(genre="female", manche=.3, haut=WAX, jupe="longue", foulard=True, chaussure="#5a3a28"), "tresses": dict(genre="female", manche=.28, chignon=True, chaussure="#d8d4cc"), "vendeuse": dict(genre="female", manche=.42, jupe="longue", foulard=True, bassine=True, chaussure="#5a3a28"), "ecolier": dict(genre="male", age="child", manche=.4, jambe=.5, haut=FIXE, bas=FIXE, sac=True)}
 tete, blobs = {"os": 16, "anim": ANIM, "modeles": {}}, b""
 for nom, o in MODELES.items():
+    if os.environ.get("GENS_SEUL") and nom not in os.environ["GENS_SEUL"].split(","): continue # fabrication en parallèle, chaque corps dans son cache
     ca = os.path.join(os.environ.get("GENS_CACHE", "/nulle/part"), nom + ".pkl"); neuf = not os.path.exists(ca); K_ = fabrique(**o) if neuf else pickle.load(open(ca, "rb"))
     if neuf and os.path.isdir(os.path.dirname(ca)): pickle.dump(K_, open(ca, "wb"))
-    niv, J, ht, traits = K_; W_ = niv[1][3] / niv[1][3].sum(1, keepdims=True); M, pas_ = poses(J, niv[1][0], W_)
+    niv, J, ht, traits, J0_, B_ = K_; W_ = niv[1][3] / niv[1][3].sum(1, keepdims=True); M, pas_ = poses(J, niv[1][0], W_, J0_, B_)
     r = {"haut": round(float(ht), 3), "foulee": pas_, "os": [[round(float(-q[0]), 4), round(float(q[1]), 4), round(float(-q[2]), 4)] for q in J], "traits": [round(float(x), 4) for x in traits], "niveaux": []}
     for v, n, c, w, f in niv:
         if nom == "ecolier": c[np.abs(c[:, 3] * 8 - FIXE) < .5, :3] = np.where((c[np.abs(c[:, 3] * 8 - FIXE) < .5, :3] > .9).all(1, keepdims=True), lin("#b08d57"), c[np.abs(c[:, 3] * 8 - FIXE) < .5, :3])

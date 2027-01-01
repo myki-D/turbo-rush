@@ -10,7 +10,18 @@ uniform vec4 lampes[18]; uniform vec4 teintes[18]; uniform int nb_lampes = 0; un
 vec3 adouci(vec3 x) { float l = max(x.r, max(x.g, x.b)); return mix(vec3(dot(x, vec3(0.3, 0.55, 0.15))), x, 0.84) / (1.0 + 0.45 * l); }
 vec3 eclairage(vec3 p, vec3 n) { vec3 s = vec3(0.0); for (int i = 0; i < nb_lampes; i++) { vec3 d = lampes[i].xyz - p; float l2 = dot(d, d); if (l2 < 110.0) { s += teintes[i].rgb * lampes[i].w * (0.30 + 0.70 * max(dot(n, d * inversesqrt(l2)), 0.0)) * (1.0 - smoothstep(30.0, 110.0, l2)) / (1.0 + 0.11 * l2) + teintes[i].rgb * lampes[i].w * teintes[i].w * 0.22 * (1.0 - smoothstep(40.0, 110.0, l2)); } } return s; }
 #endif
-void vertex() { loc = VERTEX; nl = NORMAL; id = floor(UV2.x * 32.0); tt = INSTANCE_CUSTOM; monde = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+#ifdef CHOC
+uniform vec4 peint = vec4(1.0); uniform vec4 bosses[6]; uniform vec3 axes[6]; uniform int nb_bosses = 0; // chocs reçus : endroit, profondeur et sens de l'enfoncement
+float coupe(vec3 p, int i) { float k = max(0.0, 1.0 - length((p - bosses[i].xyz) * vec3(1.0, 1.15, 1.0)) / (0.75 + 1.6 * bosses[i].w)); return k * k * (3.0 - 2.0 * k); }
+#endif
+void vertex() {
+	float rg = floor(UV2.y); // immeubles : quelques étages en moins d'un bâtiment à l'autre (outils/grandir.py)
+	if (rg > 0.5) { float h = floor((UV2.y - rg) * 160.0 + 0.5) * 0.05, r = floor(INSTANCE_CUSTOM.a * (floor((fract(UV2.x * 32.0) - 0.25) * 64.0 + 0.5) + 0.999)); if (rg > 98.5) { VERTEX.y -= r * h; } else if (rg <= r) { VERTEX = vec3(0.0, -30.0, 0.0); } }
+	loc = VERTEX; nl = NORMAL; id = floor(UV2.x * 32.0); tt = INSTANCE_CUSTOM;
+#ifdef CHOC
+	tt = peint; for (int i = 0; i < nb_bosses; i++) { float k = coupe(loc, i); VERTEX += axes[i] * k * bosses[i].w * (0.8 + 0.5 * fract(dot(floor(loc * 7.0), vec3(0.37, 0.71, 0.53)))); }
+#endif
+	monde = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 float joint(vec2 q, vec2 t, float e, float px) { vec2 f = abs(fract(q / t) - 0.5) * t; return max(smoothstep(t.x * 0.5 - e, t.x * 0.5 - e * 0.4, f.x), smoothstep(t.y * 0.5 - e, t.y * 0.5 - e * 0.4, f.y)) * (1.0 - smoothstep(0.15, 0.6, px / min(t.x, t.y))); }
 // pente d'un joint creusé entre deux carreaux ou deux briques
 vec2 pente(vec2 q, vec2 t, float e, float px) { vec2 f = fract(q / t) - 0.5, a = abs(f) * t; return sign(f) * smoothstep(t * 0.5 - e * 1.8, t * 0.5 - e * 0.5, a) * (1.0 - smoothstep(0.10, 0.45, px / min(t.x, t.y))); }
@@ -41,7 +52,21 @@ void fragment() {
 	else if (m == 19) { c *= tt.rgb; ru = 0.24; me = 0.25; sp = 0.6; c = mix(c, vec3(0.33, 0.22, 0.14), 0.45 * (1.0 - smoothstep(0.25, 0.75, loc.y)) * g2); }
 	else if (m == 20) { em = c * mix(0.35, 5.0, nuit); ru = 0.2; } else if (m == 21) { em = c * mix(0.25, 3.0, nuit) + c * tt.a * 5.0; ru = 0.2; }
 	else if (m == 22) { fin = 1.6; c *= 0.35 + 1.3 * bruit(grain, vec2(q.x * 26.0, q.y * 7.0)); ru = 0.95; sp = 0.15; }
+	else if (m == 26 || m == 27) { // monuments : pierre de taille (murs) ou pierre sculptée, sans étirement sur les formes rondes ; éclairée par des projecteurs la nuit
+		vec3 pw = pow(abs(n), vec3(4.0)); pw /= pw.x + pw.y + pw.z; vec4 t = texture(murs, loc.zy / 2.9) * pw.x + texture(murs, loc.xz / 2.9) * pw.y + texture(murs, loc.xy / 2.9) * pw.z, t2 = vec4(0.5);
+		if (VERTEX.z > -45.0) { t2 = mix(texture(murs, loc.zy / 0.61 + 0.3) * pw.x + texture(murs, loc.xz / 0.61 + 0.3) * pw.y + texture(murs, loc.xy / 0.61 + 0.3) * pw.z, vec4(0.5), smoothstep(-25.0, -45.0, VERTEX.z)); }
+		float v = nuage(grain, loc.xz * 0.45 + loc.y * 0.31), cote = 1.0 - smoothstep(0.35, 0.8, abs(n.y)); c *= (0.82 + 0.36 * t.b) * (0.84 + 0.32 * t2.b) * (0.90 + 0.20 * v) * 1.06;
+		w = vec3(t.r - 0.5, t.g - 0.5, 0.0) * 1.5; w.xy += (t2.rg - 0.5) * 1.1 * (1.0 - smoothstep(0.004, 0.02, px)); c *= 1.0 - 0.17 * cote * smoothstep(0.58, 0.86, bruit(grain, vec2(q.x * 2.4, loc.y * 0.22)));
+		if (m == 26) { vec2 b = vec2(1.44, 0.62), k = q; k.x += 0.72 * mod(floor(q.y / b.y), 2.0); c *= (0.93 + 0.14 * bruit(grain, floor(k / b) * 5.9)) * (1.0 - 0.34 * joint(k, b, 0.014, px) * cote); w.xy += pente(k, b, 0.022, px) * 0.9 * cote; }
+		c = mix(c, c * vec3(0.70, 0.73, 0.60), 0.55 * smoothstep(0.55, 0.95, n.y) * v); ru = 0.74 + 0.16 * t.a; sp = 0.38; em = c * vec3(1.0, 0.74, 0.45) * nuit * (0.16 + 1.05 * exp(-loc.y * 0.050)) * (0.60 + 0.25 * cote - 0.30 * n.y);
+	}
 	else { c *= (0.82 + 0.36 * g2) * (0.80 + 0.40 * e2.b); fin = 0.7; ru = 0.62 + 0.2 * e2.a; }
+#ifdef CHOC
+	float ab = 0.0; for (int i = 0; i < nb_bosses; i++) { ab = max(ab, coupe(loc, i) * min(1.0, bosses[i].w * 7.0)); }
+	if (ab > 0.01) { float a1 = bruit(grain, q * 7.0), a2 = bruit(grain, q * 7.0 + 0.37), a3 = bruit(grain, vec2(q.x * 3.0, q.y * 34.0));
+		if (m == 3) { c = mix(c, vec3(0.55, 0.60, 0.62), ab * smoothstep(0.50, 0.62, max(a1, a3))); em *= 1.0 - ab; ru = mix(ru, 0.7, ab); }
+		else { c = mix(c, vec3(0.20, 0.19, 0.18), smoothstep(0.52, 0.66, a3 + ab * 0.22) * ab * 1.3); c *= 1.0 - 0.55 * ab * smoothstep(0.35, 0.7, a1); w.xy += (vec2(a1, a2) - 0.5) * 6.5 * ab; em *= 1.0 - 0.9 * ab; ru = mix(ru, 0.62, ab); } }
+#endif
 	w.xy += (e2.rg - 0.5) * fin * (1.0 - smoothstep(0.004, 0.02, px));
 	if (enduit) { if (abs(n.y) < 0.5) { float cl = bruit(grain, vec2(q.x * 4.0, loc.y * 0.35)); c *= 1.0 - 0.20 * smoothstep(0.55, 0.85, cl) * smoothstep(0.3, 2.5, loc.y); c = mix(c, lin(vec3(0.60, 0.42, 0.29)), (1.0 - smoothstep(0.05, 1.1, loc.y + 0.9 * g2 - 0.4)) * 0.5); } }
 	float lum = float(m != 17 && m != 20 && m != 21 && m != 12 && m != 3 && m != 25), pied = exp(-max(loc.y, 0.0) * 1.9) * (1.0 - smoothstep(0.35, 0.75, abs(n.y))); // ombre de contact, dessous sombres, chaleur renvoyée par la latérite

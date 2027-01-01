@@ -64,6 +64,36 @@ func _go() -> void:
 			jeu.heure = "Cycle"; jeu.horloge = float(a[6]); jeu.eclairer(); jeu.chez_soi(); jeu.hud.tactile = a[7] == "1"; await attendre(25); if a.size() > 8 and a[8] == "1": jeu.hud.telephone.muet = false; jeu.hud.telephone.commencer(); jeu.hud.telephone._prochain = 0.1; await attendre(25)
 			await photo(a[5])
 		"interieurs": await _interieurs()
+		"chocs": # chocs <rien> : pousse une berline, une moto, un bus, une file ; rend les vitesses, les déplacements et les dégâts
+			for c: Array in [["v_berline", 14.0, 0.0, 0.0], ["v_berline", 14.0, PI / 2, 1.2], ["v_zem", 12.0, 0.0, 0.0], ["v_bus", 16.0, 0.0, 0.3], ["v_taxi", 25.0, PI, 0.4], ["v_berline", 3.0, 0.0, 0.0]]:
+				var x := await _heurt(c[0], c[1], c[2], c[3], 150); print("choc %-10s à %2.0f km/h -> moi %.0f km/h, lui parti à %.0f km/h, déplacé de %.1f m, tourné de %.0f°, couché %.1f, bosses lui %d moi %d, dégâts %.2f, hors route %s" % [c[0], c[1] * 3.6, x[0], x[1], x[2], x[3], x[4], x[5], v._bosses.size(), v.degats, x[6]])
+			get_tree().quit()
+		"choc": # choc <nom> <modèle> <vitesse m/s> <angle°> <décalage> <images> : photo après le choc
+			await _heurt(a[6], float(a[7]), deg_to_rad(float(a[8])), float(a[9]), int(a[10])); var o := v.global_position - v.global_basis.z * 3.0; jeu.camera.set_process(false); jeu.camera.look_at_from_position(o + v.global_basis * Vector3(3.0, 1.5, -2.6), o + v.global_basis.z * 1.2 + Vector3.UP * 0.6); jeu.camera.fov = 62; jeu.vie.set_process(false); await attendre(6); await photo(a[5]); get_tree().quit()
+		"calcul": # calcul <rien> : temps de script de chaque partie, au volant puis à pied (ms par image)
+			for pied in 2:
+				v.placer(jeu.quartier.retour(Vector3(-453, 0, 250), Vector3(0, 0, -1))); await attendre(90); if pied: v.velocity = Vector3.ZERO; await attendre(5); jeu.descendre(); await attendre(20)
+				else: v.velocity = -v.global_basis.z * 15.0; v.gaz = 1.0; await attendre(5)
+				var l := []; var d := 1.0 / 60.0
+				for q: Array in [["trafic", jeu.vie._rouler.bind(d)], ["passants", jeu.vie._marcher.bind(d)], ["vivants", jeu.vivants.dessiner.bind(d)], ["objets", jeu.vie._objets_.bind(d)], ["glisse", jeu.vie._glisser.bind(d)], ["hud", jeu.hud._process.bind(d)], ["jeu", jeu._process.bind(d)], ["jeu phys", jeu._physics_process.bind(d)], ["camera", jeu.camera._process.bind(d)], ["effets", jeu.effets._process.bind(d)], ["lumiere", jeu.lumiere._process.bind(d)], ["quartier", func() -> void: jeu.quartier.suivre(v.global_position)], ["habillage", v._habillage.bind(d, 15.0, 0.0)], ["voiture", v._physics_process.bind(d)]]:
+					if not (q[1] as Callable).is_valid(): l.append("%s ?" % q[0]); continue
+					var u := Time.get_ticks_usec(); for i in 120: q[1].call()
+					l.append("%s %.3f" % [q[0], (Time.get_ticks_usec() - u) / 120000.0])
+				print("calcul ", "à pied : " if pied else "au volant : ", ", ".join(l), " | véhicules %d, gens %d, autres %d" % [jeu.vie._autos.size(), jeu.vie._gens.size(), jeu.vivants._nb.size()])
+			get_tree().quit()
+		"fluide": # fluide <rien> : régularité du calcul et de la conduite, 25 s au volant puis 12 s à pied
+			for pied in 2:
+				v.placer(Transform3D(Basis(Vector3.UP, jeu.quartier.angle_depart), jeu.quartier.depart + Vector3.UP * 0.05)); jeu.set_physics_process(pied == 1); await attendre(100); if pied: jeu.descendre(); await attendre(30); _touche(KEY_W, true); _touche(KEY_SHIFT, true)
+				var l := []; var rang := -1; var air := 0; var u := Time.get_ticks_usec(); var vol := 0; var v0 := v.velocity.length(); var sec := 0.0; var s0 := 0.0; var k := ""; var ou := {}
+				for i in (720 if pied else 1500):
+					if not pied: rang = _piloter(rang)
+					await get_tree().physics_frame; var n := Time.get_ticks_usec(); l.append([(n - u) / 1000.0, i]); u = n
+					if pied: continue
+					air += int(v.en_air); var v1 := v.velocity.length(); var a1 := (v1 - v0) * 60.0; var k1 := "%s %s" % [v.gaz > 0, v.frein]
+					if k1 == k and absf(a1 - s0) > 4.0: vol += 1; var q1 := "rapport %d, route %s, gaz/frein %s, %d" % [v.rapport, v.sur_route, k1, int(a1 - s0) / 4 * 4]; ou[q1] = ou.get(q1, 0) + 1
+					k = k1; s0 = a1; v0 = v1; sec = maxf(sec, v.vitesse_kmh())
+				l.sort(); print("fluide %s : médiane %.2f ms, 99 %% %.2f, pires %s, en l'air %d, à-coups %d, max %.0f km/h" % ["à pied" if pied else "au volant", l[l.size() / 2][0], l[int(l.size() * 0.99)][0], l.slice(-6).map(func(q: Array) -> String: return "%.1f@%d" % q), air, vol, sec], " ", ou)
+			get_tree().quit()
 		"accrocs": # temps pris d'un coup quand un lieu se charge, puis pires images en approchant
 			var vi: Vivants = jeu.vivants; jeu.heure = "Cycle"; jeu.horloge = 20.0 ; while Telephone.jour_semaine(jeu.jour) != 3: jeu.jour += 1
 			jeu.monter(); await attendre(60)
@@ -386,6 +416,17 @@ func _go() -> void:
 				for i in nb: await get_tree().process_frame; cpu += Performance.get_monitor(Performance.TIME_PROCESS) + Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)
 				print("mesure %s : %.1f ms par image, scripts %.2f ms, %d appels, %d k triangles" % [lieu, (Time.get_ticks_usec() - t0) / 1000.0 / nb, cpu * 1000 / nb, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000])
 	get_tree().quit()
+func _heurt(modele: String, vit: float, angle: float, cote: float, images: int) -> Array:
+	var v: Voiture = jeu.voiture; var vie: Vie = jeu.vie; var o: Vie.Vehicule; v.reparer(); vie.reparer(); var t := jeu.quartier.retour(Vector3(60, 0, 150), Vector3(0, 0, -1)) as Transform3D; v.placer(t); await attendre(3)
+	for x in vie._autos: if x.modele == modele: o = x; break
+	if o == null: o = vie._autos[0]; o.modele = modele; o.demi = Vie.VEHICULES[modele][1]; if o.corps: o.corps.free(); o.corps = null
+	vie._ranger(); vie._remettre(o); var av: Vector3 = -t.basis.z; var p: Vector3 = t.origin + av * (v.fiche.boite[4] + o.demi + 3.0) + t.basis.x * cote; for x in vie._autos: if x != o and x.pos.distance_to(Vector2(p.x, p.z)) < 40: vie._naitre(x, 110, 235)
+	o.pos = Vector2(p.x, p.z); o.cap = wrapf(t.basis.get_euler().y + angle, -PI, PI); o.dir = Vector2(-sin(o.cap), -cos(o.cap)); o.pts = PackedVector2Array([o.pos, o.pos + o.dir * 15.0, o.pos + o.dir * 30.0, o.pos + o.dir * 45.0, o.pos + o.dir * 60.0, o.pos + o.dir * 75.0]); o.vits = PackedFloat32Array([0, 0, 0, 0, 0, 0]); o.i = 0; o.v = 0.0; o.arret = 3.0; await attendre(4)
+	var p0 := o.pos; var c0 := o.cap; v.velocity = av * vit; var moi := 0.0; var lui := 0.0; var couche := 0.0
+	for i in images:
+		RenderingServer.render_loop_enabled = false; await get_tree().process_frame; if lui == 0.0 and o.elan != Vector2.ZERO: lui = o.elan.length() * 3.6; moi = v.vitesse_kmh()
+		couche = maxf(couche, absf(o.couche))
+	return [moi, lui, (o.pos + o.recul).distance_to(p0), absf(rad_to_deg(angle_difference(c0, o.cap + o.tour))), couche, 0 if o.coque < 0 else vie._coques[o.coque][3].size(), not v.sur_route]
 func _physique() -> void:
 	if OS.get_cmdline_user_args().size() > 6: jeu.voiture.regler(OS.get_cmdline_user_args()[6]); jeu.vie.nombre(0, 0)
 	print("conduite ", jeu.voiture.conduite)
@@ -479,11 +520,12 @@ func _voitures() -> void:
 	var duree := float(OS.get_cmdline_user_args()[5]) if OS.get_cmdline_user_args().size() > 5 else 22.0
 	var v: Voiture = jeu.voiture; var q: Quartier = jeu.quartier; jeu.set_physics_process(false); var pas := get_tree().physics_frame
 	for f: Dictionary in Voiture.fiches():
+		if OS.get_cmdline_user_args().size() > 6 and f.cle not in OS.get_cmdline_user_args()[6].split(","): continue
 		v.changer(f.cle); v.placer(Transform3D(Basis(Vector3.UP, q.angle_depart), q.depart + Vector3.UP * 0.05)); v.gaz = 1; v.frein = false; v.volant = 0; var t := 0.0; var t100 := 0.0; var hors := 0; var bloque := 0; var vm := 0.0; var rang := -1; await pas
 		while t < duree:
 			rang = _piloter(rang); await pas; t += 1.0 / 60; vm = maxf(vm, v.vitesse_kmh()); hors += 0 if v.sur_route else 1; bloque += 1 if v.vitesse_kmh() < 3 and t > 2 else 0
 			if bloque == 40:
-				bloque += 1; print(f.nom, " coincé en ", v.global_position.snapped(Vector3.ONE * 0.1), " cap ", roundi(rad_to_deg(v.rotation.y)), " gaz ", v.gaz, " frein ", v.frein, " volant ", snappedf(v.volant, 0.1), " rang ", rang)
+				bloque += 1; print(f.nom, " coincé en ", v.global_position.snapped(Vector3.ONE * 0.1), " cap ", roundi(rad_to_deg(v.rotation.y)), " gaz ", v.gaz, " frein ", v.frein, " volant ", snappedf(v.volant, 0.1), " rang ", rang, " vit ", v.velocity.snapped(Vector3.ONE * 0.01), " proches ", jeu.vie._autos.filter(func(w: Vie.Vehicule) -> bool: return w.pos.distance_to(Vector2(v.global_position.x, v.global_position.z)) < 9).map(func(w: Vie.Vehicule) -> Array: return [w.modele, w.pos, w.recul, w.v]))
 				for h in v.get_slide_collision_count(): var kc := v.get_slide_collision(h); print("   contre ", kc.get_collider(), " ", kc.get_position().snapped(Vector3.ONE * 0.1), " normale ", kc.get_normal().snapped(Vector3.ONE * 0.1))
 			if t100 == 0 and v.vitesse_kmh() > 100: t100 = t
 		v.gaz = 0; v.volant = 0; v.frein = false; v.placer(Transform3D(Basis(Vector3.UP, q.angle_depart), q.depart + Vector3.UP * 0.05)); for i in 60: await pas

@@ -97,7 +97,7 @@ func _decor(d: Dictionary) -> void:
 	for modele: String in d.decor:
 		var l: Array = d.decor[modele]; var o := int(l[0]); var cs := {}
 		for i in range(1, l.size(), 3): cs[Vector2i(int(l[i]), int(l[i + 1]))] = Vector2i(o, int(l[i + 2])); o += int(l[i + 2])
-		_cases[modele] = cs; var mm := _paquet(Matieres.maille(modele)); mm.visible_instance_count = 0; mm.custom_aabb = AABB(Vector3(origine.x, -5, origine.y), Vector3(etendue.x, 60, etendue.y)); _paquets[modele] = mm
+		_cases[modele] = cs; var mm := _paquet(Matieres.maille(modele)); mm.visible_instance_count = 0; mm.custom_aabb = AABB(Vector3(origine.x, -5, origine.y), Vector3(etendue.x, 230, etendue.y)); _paquets[modele] = mm
 		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.visible = false; mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(mi); _noeuds_mm[modele] = mi
 		if not OMBRE_VRAIE.has(modele.get_slice("_", 0)): mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	places = d.get("places", []); var entrables := places.map(func(b: Array) -> String: return b[0])
@@ -105,7 +105,7 @@ func _decor(d: Dictionary) -> void:
 		var tr := Transform3D(Basis(Vector3.UP, b[3]), Vector3(b[1], 0, b[2])); var mi := MeshInstance3D.new(); mi.mesh = Matieres.maille(b[0]); mi.transform = tr; mi.visibility_range_end = 1700 if fiches[b[0]][4] > 25 else 900 if fiches[b[0]][4] > 6.5 else 420; add_child(mi); coques[Vector2i(roundi(b[1]), roundi(b[2]))] = mi; var f: Variant = _forme(b[0]) if not b[0] in entrables else null
 		if f: var c := StaticBody3D.new(); c.collision_layer = 2; c.collision_mask = 0; c.transform = tr; var cs := CollisionShape3D.new(); cs.shape = f[0]; cs.position = f[1]; c.add_child(cs); add_child(c)
 	_mat_loin = ShaderMaterial.new(); _mat_loin.shader = load("res://shaders/loin.gdshader"); _mat_loin.set_shader_parameter("origine", origine); _mat_loin.set_shader_parameter("carre", CASE); _mat_loin.set_shader_parameter("bas", BAS); _mat_loin.set_shader_parameter("arbres", ARBRES); _mat_loin.set_shader_parameter("centre", Vector2(1e6, 1e6)); _mat_loin.set_shader_parameter("rayon", 1.0)
-	_mm_ombre = _paquet(_maison_loin()); var mo := ShaderMaterial.new(); mo.shader = load("res://shaders/ombre_boite.gdshader"); _mm_ombre.mesh.surface_set_material(0, mo); _mm_ombre.custom_aabb = AABB(Vector3(origine.x, -5, origine.y), Vector3(etendue.x, 60, etendue.y)); var io := MultiMeshInstance3D.new(); io.multimesh = _mm_ombre; io.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; io.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(io)
+	_mm_ombre = _paquet(_maison_loin()); var mo := ShaderMaterial.new(); mo.shader = load("res://shaders/ombre_boite.gdshader"); _mm_ombre.mesh.surface_set_material(0, mo); _mm_ombre.custom_aabb = AABB(Vector3(origine.x, -5, origine.y), Vector3(etendue.x, 230, etendue.y)); var io := MultiMeshInstance3D.new(); io.multimesh = _mm_ombre; io.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; io.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(io)
 	var formes := [_maison_loin(), _arbre_loin(), _palmier_loin()]; for m: Mesh in formes: m.surface_set_material(0, _mat_loin)
 	for q: Array in d.loin:
 		if q[0] != 0: continue
@@ -117,7 +117,7 @@ func _decor(d: Dictionary) -> void:
 		for part: Array in [[int(q[3]), hauts, 1750.0 if q[0] == 0 else 1000.0], [int(q[3]) + hauts, int(q[4]) - hauts, 950.0]]: if part[1] > 0: _carre_loin(formes[int(q[0])], q, part)
 
 func _carre_loin(forme: Mesh, q: Array, part: Array) -> void:
-	var mm := _paquet(forme); mm.instance_count = part[1]; mm.buffer = _lignes.slice(part[0] * 20, (part[0] + part[1]) * 20); var o := Vector3(origine.x + q[1] * LOIN - 8, -60, origine.y + q[2] * LOIN - 8); mm.custom_aabb = AABB(o, Vector3(LOIN + 16, 90, LOIN + 16))
+	var mm := _paquet(forme); mm.instance_count = part[1]; mm.buffer = _lignes.slice(part[0] * 20, (part[0] + part[1]) * 20); var o := Vector3(origine.x + q[1] * LOIN - 8, -60, origine.y + q[2] * LOIN - 8); mm.custom_aabb = AABB(o, Vector3(LOIN + 16, 260, LOIN + 16))
 	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; mi.visibility_range_end = part[2]; add_child(mi)
 
 func _paquet(m: Mesh) -> MultiMesh: var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.use_custom_data = true; mm.mesh = m; return mm
@@ -241,7 +241,7 @@ const ARBRES := 0.6
 func _portee(modele: String) -> float:
 	var f := modele.get_slice("_", 0); if LIMITES.has(f): return minf(rayon, LIMITES[f])
 	if f in ["manguier", "flamboyant", "cocotier"] or modele == "palmier_royal": return rayon * ARBRES
-	return rayon * BAS if fiches[modele][4] < 11.0 else rayon
+	return rayon * BAS if fiches[modele][5] else rayon
 const LIMITES := {"lampe": 130.0, "poteau": 130.0, "cable": 130.0, "feu": 170.0, "kiosque": 130.0, "v": 130.0, "herbe": 95.0, "haie": 120.0, "moto": 110.0, "panneau": 150.0}
 func regarder(c: Camera3D) -> void:
 	if not _file.is_empty(): # pendant une recomposition, tout reste affiché

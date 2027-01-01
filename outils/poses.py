@@ -115,10 +115,10 @@ def matrices(p, J): # une matrice 4x4 par os
     M = []
     for i in range(16): L = np.eye(4); L[:3, :3] = R[i]; L[:3, 3] = J[i] - R[i] @ J[i]; M.append(L if PARENT[i] < 0 else M[PARENT[i]] @ L)
     return np.array(M)
-def poses(J, V, W):
-    out, W = [], np.asarray(W); V1 = np.c_[V, np.ones(len(V))]; jambe = np.linalg.norm(J[14] - J[10])
+def poses(J, V, W, J0=None, B=None): # J0 et B : squelette d'origine et pose de repos où le corps a été modelé
+    J0 = J if J0 is None else J0; Bi = np.linalg.inv(B) if B is not None else np.tile(np.eye(4), (16, 1, 1)); out, W = [], np.asarray(W); V1 = np.c_[V, np.ones(len(V))]; jambe = np.linalg.norm(J[14] - J[10])
     for p in A:
-        M = matrices(p, J); T = np.eye(4); T[0, 3] = p["lat"]; T[2, 3] = p["av"]
+        M = matrices(p, J0) @ Bi; T = np.eye(4); T[0, 3] = p["lat"]; T[2, 3] = p["av"]
         if p["vol"] < .5: T[1, 3] = -np.einsum("nb,bj,nj->n", W, M[:, 1], V1).min()
         S = np.diag([-1., 1, -1, 1]); out.append([(S @ T @ m @ S)[:3] for m in M]) # demi-tour : l'avant du jeu est -z
     O = np.array(out); pas = {}

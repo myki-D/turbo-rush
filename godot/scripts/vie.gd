@@ -22,6 +22,7 @@ class Vehicule:
 	var modele := ""; var rang := 0; var demi := 2.2; var teinte := Color.WHITE
 	var pts := PackedVector2Array(); var vits := PackedFloat32Array(); var i := 0; var pos := Vector2.ZERO; var dir := Vector2.UP; var cap := 0.0; var v := 0.0
 	var troncon := 0; var fin := 0; var voie := 0; var attente := 0.0; var bloc := 0.0; var force := 0.0; var arret := 0.0; var recul := Vector2.ZERO; var tour := 0.0; var haltes: Array = []; var but := 9.0; var n := 0; var corps: AnimatableBody3D
+	var elan := Vector2.ZERO; var vrille := 0.0; var couche := 0.0; var a_terre := 0.0; var coque := -1 # choc : glissade, rotation, moto couchée (sens de la chute), carrosserie abîmée
 class Passant:
 	var dedans := false; var modele := ""; var troncon := -1; var seg := 0; var sens := 1; var cote := 1.0; var pos := Vector2.ZERO; var ecart := Vector2.ZERO; var cap := 0.0; var allure := 1.0; var graine := 0.0; var teint := 0.5; var ancre := false; var pause := 0.0; var large := 0.0
 	var phase := 0.0; var anim := "marche"; var etat := 0; var t := 0.0; var y := 0.95; var vy := 0.0; var v := Vector2.ZERO; var bascule := 0.0; var tours := 0.0; var alerte := 0.0; var traverse := false
@@ -64,6 +65,7 @@ func _ready() -> void:
 	_rng.seed = 11; quartier.noeuds.map(func(_n: Array) -> void: _sortants.append([]))
 	for k in quartier.troncons.size(): var t: Dictionary = quartier.troncons[k]; _sortants[t.a].append([k, 1]); _sortants[t.b].append([k, -1])
 	for m: String in VEHICULES: _mm[m] = _paquet(Matieres.maille(m), 40)
+	for i in 6: var mi := MeshInstance3D.new(); var mat := Matieres.coque(); mi.material_override = mat; mi.mesh = Matieres.maille("v_berline"); mi.layers = 2; mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; mi.visible = false; add_child(mi); _coques.append([mi, mat, null, [], [], 0])
 	var co := Corps.tous()
 	for m: String in co: _gm[m] = [_paquet(co[m][0], 64), _paquet(co[m][1], 84, false), co[m][2]]; _nb[m] = [0, 0]
 	for f: Array in quartier.feux: _feux[int(f[0])] = Vector2(f[1], f[2])
@@ -107,7 +109,7 @@ func _blanchir(mm: MultiMesh) -> void:
 
 func nombre(a: int, g: int) -> void:
 	auto_max = a; gens_max = g
-	while _autos.size() > a: var v: Vehicule = _autos.pop_back(); if v.corps: v.corps.queue_free()
+	while _autos.size() > a: var v: Vehicule = _autos.pop_back(); _remettre(v); if v.corps: v.corps.queue_free()
 	while _gens.size() > g: var x: Passant = _gens.pop_back(); _tombes.erase(x); _pietons.erase(x)
 	_ranger()
 
@@ -155,7 +157,7 @@ func _naitre(v: Vehicule, mini_: float, maxi_: float) -> bool: # pose un véhicu
 		if d < mini_ or d > maxi_ or (d < 120 and mini_ > 40 and av.dot((l[i] - j) / d) > 0.5): continue
 		if _autos.any(func(o: Vehicule) -> bool: return o != v and o.pos.distance_to(l[i]) < 12 + o.demi + v.demi): continue
 		v.pts = l.slice(i); if v.pts.size() < 2: continue
-		v.vits = PackedFloat32Array(); v.vits.resize(v.pts.size()); v.vits.fill(minf(MAXI, VITESSE[t.t] * (0.85 + 0.3 * v.teinte.a))); v.i = 0; v.pos = v.pts[0]; v.dir = (v.pts[1] - v.pts[0]).normalized(); v.cap = atan2(-v.dir.x, -v.dir.y); v.v = VITESSE[t.t] * 0.7; v.troncon = k; v.voie = voie; v.fin = t.b if s > 0 else t.a; v.recul = Vector2.ZERO; v.arret = 0; v.tour = 0; v.attente = 0; v.haltes.clear(); _suite(v); return true
+		v.vits = PackedFloat32Array(); v.vits.resize(v.pts.size()); v.vits.fill(minf(MAXI, VITESSE[t.t] * (0.85 + 0.3 * v.teinte.a))); v.i = 0; v.pos = v.pts[0]; v.dir = (v.pts[1] - v.pts[0]).normalized(); v.cap = atan2(-v.dir.x, -v.dir.y); v.v = VITESSE[t.t] * 0.7; v.troncon = k; v.voie = voie; v.fin = t.b if s > 0 else t.a; _remettre(v); v.arret = 0; v.attente = 0; v.haltes.clear(); _suite(v); return true
 	return false
 
 ## Vert pour l'axe 0 ou 1 : 7 s chacun, avec 1,5 s de rouge partout entre les deux.
@@ -171,7 +173,7 @@ func degager(p: Vector2) -> void:
 func _rouler(dt: float) -> void:
 	var j := Vector2(voiture.global_position.x, voiture.global_position.z); var jv := Vector2(voiture.velocity.x, voiture.velocity.z); var fo := foyer(); var pied := a_pied()
 	for v in _autos:
-		if v.pos.distance_to(fo) > 250: _naitre(v, 110, 235)
+		if v.pos.distance_squared_to(fo) > 62500: _naitre(v, 110, 235)
 		v.force = maxf(0, v.force - dt); v.arret = maxf(0, v.arret - dt); v.n += 1
 		if (v.n + v.rang) % 3 == 0: # regarder devant une image sur trois suffit
 			v.but = v.vits[mini(v.i + 1, v.vits.size() - 1)]
@@ -203,7 +205,9 @@ func _rouler(dt: float) -> void:
 		var but := v.but
 		var rj := j + jv * 0.25 - v.pos; var fj := rj.dot(v.dir); if fj > -1 and fj < 7 + v.demi + v.v * 1.2 and absf(rj.dot(Vector2(-v.dir.y, v.dir.x))) < 2.0: but = minf(but, maxf(0, (fj - v.demi - 4.5) * 0.9))
 		if pied: rj = fo - v.pos; fj = rj.dot(v.dir); if fj > 0 and fj < 7 + v.demi + v.v * 1.3 and absf(rj.dot(Vector2(-v.dir.y, v.dir.x))) < 2.1: but = minf(but, maxf(0, (fj - v.demi - 2.2) * 0.9))
+		var ecart_cap := absf(angle_difference(v.cap, atan2(-v.dir.x, -v.dir.y))); if ecart_cap > 0.6: but = minf(but, 2.4) # après un choc, il se remet en ligne au pas
 		if v.arret > 0: but = 0
+		if v.elan != Vector2.ZERO or v.vrille != 0.0: _dessiner_auto(v, 0.0, fo); continue # il glisse : _glisser() s'en occupe
 		v.v = move_toward(v.v, but, dt * (9.0 if but < v.v else 3.2)); v.attente = v.attente + dt if v.v < 0.4 and v.arret <= 0 else 0.0
 		v.bloc = v.bloc + dt if v.v < 0.4 else maxf(0.0, v.bloc - dt * 4.0)
 		if v.attente > 1.4 + (v.rang % 5) * 0.4: v.attente = 0; v.force = 2.5; if v.pos.distance_to(fo) < 45 and _rng.randf() < 0.5: klaxon.emit(Vector3(v.pos.x, 1, v.pos.y), famille(v))
@@ -214,20 +218,92 @@ func _rouler(dt: float) -> void:
 			else: v.pos = v.pts[v.i + 1]; v.i += 1; a -= l
 		if v.i > 24: v.pts = v.pts.slice(v.i); v.vits = v.vits.slice(v.i); v.i = 0
 		if v.pts.size() - v.i < 5: _suite(v)
-		v.cap = lerp_angle(v.cap, atan2(-v.dir.x, -v.dir.y), minf(1, dt * 7)); v.recul = v.recul.move_toward(Vector2.ZERO, dt * (0.6 if v.arret > 0 else 2.2)); v.tour = move_toward(v.tour, 0, dt * 0.5)
+		var da := angle_difference(v.cap, atan2(-v.dir.x, -v.dir.y)); var pas := dt * v.v * 0.5; v.cap = wrapf(v.cap + clampf(da * minf(1, dt * 7), -pas, pas), -PI, PI); v.couche = move_toward(v.couche, 0.0, dt * 1.1) if v.arret < 1.0 else v.couche
 		var pen := clampf(angle_difference(v.cap, atan2(-v.dir.x, -v.dir.y)) * 0.9, -0.35, 0.35) if v.demi < 1.5 else 0.0
-		var p := v.pos + v.recul; var x := Transform3D(Basis(Vector3.UP, v.cap + v.tour) * Basis(Vector3.BACK, pen), Vector3(p.x, 0, p.y)); _mm[v.modele].set_instance_transform(v.rang, x)
-		var pres := p.distance_to(fo) < 70
-		if pres and v.corps == null:
-			v.corps = AnimatableBody3D.new(); v.corps.sync_to_physics = false; v.corps.collision_layer = 2; v.corps.collision_mask = 0; v.corps.set_meta("vehicule", v); var s := CollisionShape3D.new(); var b := BoxShape3D.new(); var w := 0.75 if v.demi < 1.5 else 2.5 if v.demi > 4 else 1.7; b.size = Vector3(w, 1.6, v.demi * 1.95); s.shape = b; s.position.y = 0.95; v.corps.add_child(s); v.corps.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(v.corps)
-		elif not pres and v.corps: v.corps.queue_free(); v.corps = null
-		if v.corps: v.corps.global_transform = Transform3D(Basis(Vector3.UP, v.cap + v.tour), Vector3(p.x, 0, p.y))
+		_dessiner_auto(v, pen, fo)
 
-## Le joueur a touché un véhicule : il s'arrête, recule un peu et klaxonne.
-func heurter(corps: Object, n: Vector3, f: float) -> void:
-	if corps == null or not corps.has_meta("vehicule"): return
-	var v: Vehicule = corps.get_meta("vehicule"); if v.arret < 1.0: klaxon.emit(corps.global_position, famille(v))
-	v.arret = 2.6; v.v = 0; v.recul = (v.recul - Vector2(n.x, n.z) * clampf(f * 0.09, 0.1, 1.6)).limit_length(2.6); v.tour = clampf(v.tour + _rng.randf_range(-0.02, 0.02) * f, -0.5, 0.5)
+func _dessiner_auto(v: Vehicule, pen: float, fo: Vector2) -> void:
+	var p := v.pos + v.recul; var ba := Basis(Vector3.UP, v.cap + v.tour); var pos := Vector3(p.x, 0, p.y)
+	var x := Transform3D(ba * Basis(Vector3.BACK, pen + v.couche * 1.32), pos + ba.x * v.couche * -0.35 + Vector3.UP * absf(v.couche) * 0.16)
+	if v.coque >= 0: _coques[v.coque][0].global_transform = x; x = CACHE
+	_mm[v.modele].set_instance_transform(v.rang, x)
+	var pres := p.distance_squared_to(fo) < 4900
+	if pres and v.corps == null:
+		v.corps = AnimatableBody3D.new(); v.corps.sync_to_physics = false; v.corps.collision_layer = 2; v.corps.collision_mask = 0; v.corps.set_meta("vehicule", v); var s := CollisionShape3D.new(); var b := BoxShape3D.new(); var w := 0.75 if v.demi < 1.5 else 2.5 if v.demi > 4 else 1.7; b.size = Vector3(w, 1.6, v.demi * 1.95); s.shape = b; s.position.y = 0.95; v.corps.add_child(s); v.corps.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(v.corps)
+	if v.corps: v.corps.global_transform = Transform3D(ba, pos)
+
+# ------------------------------------------------------------------ chocs : les deux véhicules se poussent selon leur poids, glissent, tournent et s'abîment
+const CACHE := Transform3D(Vector3(0.001, 0, 0), Vector3(0, 0.001, 0), Vector3(0, 0, 0.001), Vector3(0, -20, 0))
+var _coques: Array = [] # [nœud, matière, véhicule, bosses, sens, ancienneté]
+var _ordre := 0
+func echauffer(oui: bool) -> void: var n: MeshInstance3D = _coques[0][0]; n.visible = oui; n.global_transform = Transform3D(Basis.from_scale(Vector3.ONE * 0.02), voiture.global_position + Vector3.UP) # préparée pendant le chargement
+var choc_f := 0.0 # violence du dernier choc ressentie par le joueur
+static func masse(v: Vehicule) -> float: return 0.2 if v.demi < 1.5 else 5.0 if v.demi > 4 else 1.8 if v.modele == "v_minibus" else 1.0
+
+## Le joueur touche un véhicule : rend la nouvelle vitesse de sa voiture.
+func percuter(v: Vehicule, ou: Vector3, n: Vector3, avant: Vector3, m1: float) -> Vector3:
+	choc_f = 0.0; var nn := Vector2(n.x, n.z).normalized(); var va := Vector2(avant.x, avant.z); var vb := v.elan + v.dir * v.v; var f := (vb - va).dot(nn)
+	if f <= 0.02: return avant
+	var m2 := masse(v); var c := Vector2(ou.x, ou.z); var r := (c - v.pos - v.recul).limit_length(v.demi) * 0.6; var k2 := (4.0 * v.demi * v.demi + 2.9) / 12.0; var rn := r.x * nn.y - r.y * nn.x
+	var j := 1.22 * f / (1.0 / m1 + 1.0 / m2 + rn * rn / (m2 * k2)); var dv := j / m1; choc_f = maxf(dv * 1.25, f * 0.45)
+	_lancer(v, vb - nn * j / m2, (r.x * nn.y - r.y * nn.x) * j / (m2 * k2), f, c, nn)
+	var q := va + nn * dv; return Vector3(q.x, avant.y, q.y)
+
+## Un véhicule reçoit un coup au point c : il part avec cette vitesse et cette rotation.
+func _lancer(v: Vehicule, vit: Vector2, tourne: float, f: float, c: Vector2, n: Vector2) -> void:
+	if f > 1.0 and v.arret < 1.0: klaxon.emit(Vector3(v.pos.x, 1, v.pos.y), famille(v))
+	v.elan = vit.limit_length(38.0); v.v = 0.0; v.vrille = clampf(v.vrille + tourne, -5.0, 5.0); v.arret = maxf(v.arret, 2.6 + minf(f, 12.0) * 0.12)
+	if v.demi < 1.5:
+		if f > 2.0 and v.a_terre == 0.0: v.a_terre = 1.0 if n.dot(Vector2(cos(v.cap), -sin(v.cap))) > 0 else -1.0
+		if v.a_terre != 0.0: v.arret = maxf(v.arret, 4.5)
+	elif f > 2.5: _abimer(v, c, n, f)
+
+## La carrosserie garde la trace du choc. Six véhicules abîmés à la fois autour du joueur ; le plus ancien cède sa place.
+func _abimer(v: Vehicule, c: Vector2, n: Vector2, f: float) -> void:
+	if not voiture.casse: return
+	if v.coque < 0:
+		var i := 0
+		for a in _coques.size():
+			if _coques[a][2] == null: i = a; break
+			if _coques[a][5] < _coques[i][5]: i = a
+		_rendre(_coques[i]); _ordre += 1; _coques[i][5] = _ordre
+		var e: Array = _coques[i]; e[2] = v; e[3] = []; e[4] = []; v.coque = i; e[0].mesh = Matieres.maille(v.modele); e[0].visible = true; e[1].set_shader_parameter("peint", v.teinte)
+	var e: Array = _coques[v.coque]; var a := v.cap + v.tour; var d := c - v.pos - v.recul; var ou := Vector3(d.x * cos(a) - d.y * sin(a), _rng.randf_range(0.5, 0.85), d.x * sin(a) + d.y * cos(a)); var se := Vector3(-(n.x * cos(a) - n.y * sin(a)), -0.12, -(n.x * sin(a) + n.y * cos(a)))
+	var w := clampf((f - 1.0) * 0.022, 0.05, 0.30); var i := 0; while i < e[3].size() and Vector3(e[3][i].x, e[3][i].y, e[3][i].z).distance_to(ou) > 0.6: i += 1
+	if i < e[3].size(): e[3][i].w = minf(0.36, e[3][i].w + w * 0.6)
+	else:
+		if i >= 6: e[3].pop_front(); e[4].pop_front()
+		e[3].append(Vector4(ou.x, ou.y, ou.z, w)); e[4].append(se)
+	var b: Array = e[3].duplicate(); var s: Array = e[4].duplicate(); while b.size() < 6: b.append(Vector4.ZERO); s.append(Vector3.ZERO)
+	e[1].set_shader_parameter("bosses", b); e[1].set_shader_parameter("axes", s); e[1].set_shader_parameter("nb_bosses", e[3].size())
+func _rendre(e: Array) -> void:
+	if e[2] != null: e[2].coque = -1
+	e[2] = null; e[0].visible = false
+func _remettre(v: Vehicule) -> void:
+	v.elan = Vector2.ZERO; v.vrille = 0.0; v.couche = 0.0; v.a_terre = 0.0; v.recul = Vector2.ZERO; v.tour = 0.0; if v.coque >= 0: _rendre(_coques[v.coque])
+func reparer() -> void: for v in _autos: if v.coque >= 0: _rendre(_coques[v.coque])
+
+func _glisser(dt: float) -> void:
+	for v in _autos:
+		if v.a_terre != 0.0: v.couche = move_toward(v.couche, v.a_terre, dt * 3.4); if v.arret < 1.0: v.a_terre = 0.0
+		if v.elan == Vector2.ZERO and v.vrille == 0.0: continue
+		var cap := v.cap + v.tour; var ax := Vector2(-sin(cap), -cos(cap)); var la := Vector2(-ax.y, ax.x); var fr := Vector2(4.2, 7.8) if v.a_terre == 0.0 else Vector2(6.0, 6.0) # les pneus retiennent surtout de côté
+		v.elan = ax * move_toward(v.elan.dot(ax), 0.0, dt * fr.x) + la * move_toward(v.elan.dot(la), 0.0, dt * fr.y); v.vrille = move_toward(v.vrille * exp(-dt * 1.3), 0.0, dt * 1.6); var l := v.elan.length(); var p := v.pos + v.recul
+		if l > 0.4:
+			var u := v.elan / l; var bord := absf(u.dot(ax)) * v.demi + absf(u.dot(la)) * 0.9; var ex: Array[RID] = [voiture.get_rid()]; if v.corps: ex.append(v.corps.get_rid())
+			var ray := PhysicsRayQueryParameters3D.create(Vector3(p.x, 0.7, p.y), Vector3(p.x + u.x * (bord + l * dt + 0.15), 0.7, p.y + u.y * (bord + l * dt + 0.15)), 2, ex); ray.hit_from_inside = false; var t := get_world_3d().direct_space_state.intersect_ray(ray)
+			if t:
+				var nn := Vector2(t.normal.x, t.normal.z).normalized(); var c := Vector2(t.position.x, t.position.z)
+				if t.collider and t.collider.has_meta("vehicule"): # carambolage : il pousse le suivant
+					var o: Vehicule = t.collider.get_meta("vehicule"); var vo := o.elan + o.dir * o.v; var f := (v.elan - vo).dot(-nn)
+					if f > 0.1: var m1 := masse(v); var m2 := masse(o); var j := 1.2 * f / (1.0 / m1 + 1.0 / m2); var r := (c - o.pos - o.recul) * 0.6; _lancer(o, vo - nn * j / m2, (r.x * nn.y - r.y * nn.x) * j / (m2 * 2.2), f, c, nn); v.elan += nn * j / m1; if f > 2.5 and v.demi > 1.5: _abimer(v, c, nn, f)
+				else: # un mur ou un poteau
+					var f := -v.elan.dot(nn); if f > 0: v.elan = (v.elan + nn * f * 1.25) * 0.7; v.vrille *= 0.5; if f > 2.5 and v.demi > 1.5: _abimer(v, c, nn, f)
+		v.recul += v.elan * dt; v.tour += v.vrille * dt
+		if v.elan.length() < 0.08 and absf(v.vrille) < 0.05: # arrêté : il repartira d'ici
+			v.pos += v.recul; v.recul = Vector2.ZERO; v.cap = wrapf(v.cap + v.tour, -PI, PI); v.tour = 0.0; v.elan = Vector2.ZERO; v.vrille = 0.0
+			while v.i < v.pts.size() - 3 and (v.pts[v.i + 1] - v.pos).dot(v.pts[v.i + 2] - v.pts[v.i + 1]) < 0.5: v.i += 1
+		if v.corps: var q := v.pos + v.recul; v.corps.global_transform = Transform3D(Basis(Vector3.UP, v.cap + v.tour), Vector3(q.x, 0, q.y))
 
 # ------------------------------------------------------------------ passants : trottoirs et étals. Ils s'écartent s'ils voient venir la voiture ; sinon ils tombent, puis se relèvent.
 var _duo: Passant
@@ -308,7 +384,7 @@ func _marcher(dt: float) -> void:
 		if g.etat == 3 and g.t > LEVER: _relever(g, d2)
 		if g.etat == 4: anim = g.geste; var vers := r2 if not pied else p - fo; cap = lerp_angle(g.cap, atan2(vers.x, vers.y), minf(1, dt * 5)); g.cap = cap; if g.t > 3.2: g.etat = 0; g.pause = 0; _tombes.erase(g)
 		_dessiner(g, g.pos + g.ecart, cap, anim, cad, dt)
-	if pied: var g := joueur.corps; g.t += dt; _dessiner(g, g.pos, g.cap, joueur.anim, joueur.cadence, dt, joueur.global_position.y - 0.02); joueur.tenir(dt)
+	if pied: var g := joueur.corps; g.t += dt; var lisse := joueur.get_global_transform_interpolated().origin; _dessiner(g, Vector2(lisse.x, lisse.z), g.cap, joueur.anim, joueur.cadence, dt, lisse.y - 0.02); joueur.tenir(dt)
 	if vivants: vivants.dessiner(dt)
 	for m: String in _nb:
 		for i in 2: _compter(_gm[m][i], _nb[m][i])
@@ -435,15 +511,9 @@ func _projeter(g: Passant, p: Vector2, jv: Vector2, lx: float, lz: float, demi: 
 	g.pos += nez * signf(lz) * maxf(0, demi + 0.3 - absf(lz)) if absf(lz) > demi - 1.0 or demi < 1.2 else flanc * signf(lx) * 0.4
 	g.v = jv * _rng.randf_range(0.85, 1.05) + flanc * signf(lx) * _rng.randf_range(0.6, 2.4); if g.v.length() > 17: g.v = g.v.limit_length(17)
 	g.vy = 1.8 + minf(vit, 22) * 0.17; g.y = 0.95; g.bascule = 0.0; g.tours = 1.0 if vit > 15 else 0.0; g.cap = atan2(jv.x, jv.y); g.pause = _rng.randf_range(1.2, 2.6); g.alerte = 0; g.traverse = false; _pietons.erase(g); _tombes.append(g); renverses += 1
-	voiture.velocity *= 0.90; voiture.touche(clampf(vit * 0.25, 1.0, 4.9), Vector3(p.x, 1.0, p.y)); g.acte = ""; g.colere += 1.0; cri.emit(Vector3(p.x, 1.4, p.y), "mal")
+	voiture.velocity *= 0.90; voiture.touche(clampf(vit * 0.25, 1.0, 3.4), Vector3(p.x, 1.0, p.y)); g.acte = ""; g.colere += 1.0; cri.emit(Vector3(p.x, 1.4, p.y), "mal")
 
 var renverses := 0
-
-## Distance libre devant la voiture du joueur (autres véhicules et piétons), pour l'aide au freinage.
-func libre() -> float:
-	var o := voiture.global_position; var j := Vector2(o.x, o.z); var av := Vector2(-voiture.global_basis.z.x, -voiture.global_basis.z.z); var dr := Vector2(-av.y, av.x); var m := 99.0; var demi: float = voiture.fiche.boite[4]
-	for v in _autos: var r := v.pos - j; var f := r.dot(av); if f > 0 and f < 45 and absf(r.dot(dr)) < 1.5 + v.demi * absf(v.dir.dot(dr)): m = minf(m, f - demi - (v.demi if absf(v.dir.dot(av)) > 0.5 else 1.0) + maxf(0, v.dir.dot(av)) * v.v * 0.8)
-	return m
 
 ## Le klaxon : ceux qui sont devant s'écartent, les peureux sursautent, les râleurs insultent, les bagarreurs viennent s'expliquer.
 func avertir() -> void:
@@ -487,7 +557,7 @@ func _humeur(m: String) -> int:
 		"femme", "tresses", "vendeuse", "boubou": return 0 if h < 0.35 else 1 if h < 0.6 else 2
 	return 0 if h < 0.2 else 1 if h < 0.4 else 2 if h < 0.88 else 3
 
-func _physics_process(dt: float) -> void: _poser_objets(foyer()); _objets_(dt)
+func _physics_process(dt: float) -> void: _poser_objets(foyer()); _objets_(dt); _glisser(dt)
 func _process(dt: float) -> void:
 	dt = minf(dt, 0.05); _t += dt; Matieres.shader("bati").set_shader_parameter("feux", 0.0 if vert(0) else 1.0 if vert(1) else 2.0 if fmod(_t, CYCLE) < 8.6 else 3.0); var neuf := false
 	for _i in (12 if _t < 1.0 else 1): # la rue se remplit petit à petit

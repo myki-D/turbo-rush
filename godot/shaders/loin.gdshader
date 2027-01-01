@@ -8,7 +8,7 @@ void vertex() {
 	g = INSTANCE_CUSTOM; vec2 c = (g.xy + 0.5) * carre + origine; vec3 t = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz)); float k = floor(g.z);
 	if ((k == 0.0 || k == 2.0) && VERTEX.y > 0.7) { if (VERTEX.y > 0.9) { VERTEX.xz *= 2.5; } VERTEX.y = 1.0; }
 	loc = VERTEX * t; nl = NORMAL; teinte = COLOR.rgb;
-	float f = k > 2.5 ? arbres : t.y < 11.0 ? bas : 1.0; bool la = distance(c, centre) < rayon * f, avant = distance(c, ancien) < ancien_rayon * f; reste = la && !avant ? fondu : 1.0;
+	float f = k > 2.5 ? arbres : COLOR.a < 0.5 ? bas : 1.0; bool la = distance(c, centre) < rayon * f, avant = distance(c, ancien) < ancien_rayon * f; reste = la && !avant ? fondu : 1.0;
 	if (la && (avant || fondu <= 0.0)) { VERTEX = vec3(0.0, -50.0, 0.0); }
 }
 void fragment() {

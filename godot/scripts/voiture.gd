@@ -2,7 +2,7 @@ class_name Voiture extends CharacterBody3D
 ## Conduite reprise du jeu web : boîte à six rapports, nitro, dérapage, sauts. Unités : mètres et secondes.
 signal eclat(ou: Vector3, force: float, teinte: Color, feu: Color) # bouffée de particules
 signal choc(force: float)
-signal contact(corps: Object, normale: Vector3, force: float)
+var trafic: Vie # les autres véhicules : un choc les pousse
 
 const RAPPORTS := [0.2, 0.36, 0.53, 0.7, 0.86, 1.0]
 const PESANTEUR := 17.0
@@ -109,6 +109,7 @@ var _forme := CollisionShape3D.new()
 var mouille := 0.0 # chaussée humide : un peu moins d'adhérence
 var degats := 0.0
 var casse := true
+var _vrille := 0.0 # rotation donnée par un choc
 var _bosses: Array[Vector4] = []
 var _vapeur: GPUParticles3D
 var clignotant := 0 # -1 gauche, 1 droite, 2 détresse
@@ -123,6 +124,8 @@ var _direction: Node3D
 var _cabine: MeshInstance3D
 var _verre: ShaderMaterial
 var _garnis: Array[StandardMaterial3D] = []
+var _pieces: Array = [] # [nœud, surface, matière neuve, matière accidentée] : phares, calandre, pare-chocs
+var _feux_casses: ShaderMaterial
 static var _peint_dedans: Shader
 static var _creux := {} # maillage plein -> le même sans ce qui remplit l'habitacle
 
@@ -172,13 +175,13 @@ func _modele() -> void:
 		var x := Matieres.couleur(c, r, m); x.clearcoat_enabled = true; x.clearcoat = 1.0; x.clearcoat_roughness = 0.03; return x
 	var lum := func(c: Color, e: float) -> StandardMaterial3D:
 		var x := Matieres.couleur(c, 0.2); x.emission_enabled = true; x.emission = c; x.emission_energy_multiplier = e; return x
-	_verre = null; _garnis.clear()
+	_verre = null; _garnis.clear(); _pieces.clear()
 	_stop = lum.call(Color("#c4040a"), 0.35)
 	var vitre := Matieres.shader("vitre"); vitre.set_shader_parameter("teinte", {"hypercar": 0.86, "electrique": 0.84, "berline": 0.66}.get(genre, 0.56)); vitre.set_shader_parameter("dedans", float(dedans)); _verre = vitre
 	Matieres.habiller(scene, {"peinture": _peinture, "toit": vernis.call(Color(0.02, 0.02, 0.023)), "laque": vernis.call(Color(0.015, 0.016, 0.018)), "vitre": vitre, "feu_rouge": _stop, "feu_blanc": lum.call(Color("#eef4ff"), 2.2), "chrome": Matieres.couleur(Color("#e4e8ee"), 0.07, 1.0), "optique": Matieres.couleur(Color("#aab4c2"), 0.08, 0.7),
 		"alu": Matieres.couleur(Color("#b8bdc4"), 0.3, 0.9), "jante": Matieres.couleur(Color("#2b2d31"), 0.28, 0.8), "jante_usinee": Matieres.couleur(Color("#c8ccd4"), 0.2, 0.95), "pneu": Matieres.couleur(Color("#121213"), 0.86), "plastique": Matieres.couleur(Color("#161617"), 0.62), "noir": Matieres.couleur(Color("#08080a"), 0.7)})
 	for n: Node3D in scene.find_children("*", "MeshInstance3D", true, false):
-		for i in (n as MeshInstance3D).mesh.get_surface_count(): var mg := (n as MeshInstance3D).get_active_material(i); if mg is StandardMaterial3D and mg != _verre and not n.name.begins_with("Roue"): _garnis.append(mg)
+		for i in (n as MeshInstance3D).mesh.get_surface_count(): var mg := (n as MeshInstance3D).get_active_material(i); if mg is StandardMaterial3D and mg != _verre and not n.name.begins_with("Roue"): _garnis.append(mg); if not n.name.begins_with("Ombre"): _pieces.append([n, i, mg, null])
 		n.owner = null
 		n.get_parent().remove_child(n)
 		(n as VisualInstance3D).layers = 2 # invisible pour la sonde de reflets
@@ -392,6 +395,7 @@ func _vetir() -> void:
 		return
 	_peinture.shader = _peint_dedans if dedans else load("res://shaders/peinture.gdshader")
 	for m in _garnis: m.cull_mode = BaseMaterial3D.CULL_DISABLED if dedans else BaseMaterial3D.CULL_BACK
+	_marquer()
 	for n: MeshInstance3D in _caisse.find_children("*", "MeshInstance3D", true, false):
 		if n == _cabine or n.name.begins_with("Ombre") or _direction and _direction.is_ancestor_of(n): continue
 		if dedans and not n.has_meta("plein"): n.set_meta("plein", n.mesh); n.mesh = _creuser(n.mesh)
@@ -415,11 +419,22 @@ func _creuser(m: Mesh) -> Mesh:
 		r.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); r.surface_set_material(s, ma)
 	_creux[m] = r; return r
 
+## Après un choc, chaque pièce prend la matière qui s'enfonce avec la tôle ; réparée, elle retrouve la sienne.
+func _casser(oui: bool, t: Array) -> void:
+	_feux_casses = null
+	for q: Array in _pieces:
+		var o: StandardMaterial3D = q[2]
+		if oui and q[3] == null:
+			var s := ShaderMaterial.new(); s.shader = load("res://shaders/garni.gdshader"); q[3] = s
+			for c: Array in [["couleur", o.albedo_color], ["rugosite", o.roughness], ["metal", o.metallic], ["vernis", float(o.clearcoat_enabled)], ["lueur", o.emission if o.emission_enabled else Color.BLACK], ["force", o.emission_energy_multiplier]]: s.set_shader_parameter(c[0], c[1])
+		if oui: q[3].set_shader_parameter("bosses", t); q[3].set_shader_parameter("nb_bosses", _bosses.size()); if o == _stop: _feux_casses = q[3]
+		(q[0] as MeshInstance3D).set_surface_override_material(q[1], q[3] if oui else o)
 func reparer() -> void: degats = 0.0; _bosses.clear(); _marquer()
 func _marquer() -> void:
 	var t: Array = _bosses.duplicate()
 	while t.size() < 6: t.append(Vector4.ZERO)
 	if _peinture: _peinture.set_shader_parameter("bosses", t); _peinture.set_shader_parameter("nb_bosses", _bosses.size())
+	_casser(not _bosses.is_empty() and not dedans, t)
 	if _vapeur: _vapeur.emitting = degats > 0.65; _vapeur.visible = degats > 0.65
 
 ## Clignotants : à la main, ou tout seuls quand on braque à basse vitesse.
@@ -448,6 +463,8 @@ func peindre(c: Color) -> void:
 
 ## Dessine une fois chaque effet pendant le chargement.
 func echauffer(oui: bool) -> void:
+	if oui: _casser(true, [Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO]) # les matières accidentées sont prêtes avant le premier choc
+	else: _marquer()
 	for g: GPUParticles3D in _fumees + [_vapeur]: g.emitting = oui; if oui: g.restart()
 	_vapeur.visible = oui; _flamme.visible = oui; _oranges.visible = oui; _etincelles.emitting = oui; _etincelles.global_position = global_position + Vector3(0, 0.5, 0); _traces.visible_instance_count = 1 if oui else 0; if oui: _traces.set_instance_color(0, Color(0, 0, 0, 0.02)); _traces.set_instance_transform(0, Transform3D(Basis(), global_position + Vector3(0, 0.02, 2.5)))
 
@@ -552,7 +569,7 @@ func _petarade(dt: float) -> void:
 func vitesse_kmh() -> float: return Vector2(velocity.x, velocity.z).length() * 3.6
 
 func placer(t: Transform3D) -> void:
-	global_transform = t; velocity = Vector3.ZERO; rapport = 0; regime = 0.25; _haut = 0; reset_physics_interpolation()
+	global_transform = t; velocity = Vector3.ZERO; rapport = 0; regime = 0.25; _haut = 0; _vrille = 0.0; _braq = 0.0; _pied = 0.0; reset_physics_interpolation()
 
 func _physics_process(dt: float) -> void:
 	var av := -global_basis.z; var dr := global_basis.x
@@ -581,8 +598,8 @@ func _physics_process(dt: float) -> void:
 		elif rapport > 0 and vf < haut.call(rapport - 1) * 0.62: rapport -= 1
 		var bas: float = haut.call(rapport - 1) * 0.6 if rapport else 0.0; var r := clampf((vf - bas) / (haut.call(rapport) - bas), 0, 1)
 		regime += (0.25 + 0.75 * clampf(absf(vf) / haut.call(rapport), 0, 1.04) - regime) * minf(1, dt * 12)
-		var pousse := acc * 0.46 * pow(RAPPORTS[0] / RAPPORTS[rapport], 0.62) * (0.72 + 0.55 * r - 0.45 * r * r)
-		if gaz > 0 and vf >= 0 and passage <= 0: vf += pousse * maxf(gaz_, 0.25 * gaz) * dt
+		var pousse := acc * 0.46 * pow(RAPPORTS[0] / RAPPORTS[rapport], 0.62) * (0.72 + 0.55 * r - 0.45 * r * r); pousse /= pow(1.0 + pow(pousse / 14.0, 4.0), 0.25) # les pneus ne passent pas plus que leur adhérence
+		if gaz > 0 and vf >= 0: vf += pousse * maxf(gaz_, 0.25 * gaz) * (1.0 - 0.45 * sin(PI * clampf(passage / 0.2, 0.0, 1.0))) * dt # le passage se sent sans à-coup
 		elif gaz > 0 and vf < 0: vf += acc * 0.8 * dt
 		if frein:
 			_appui = move_toward(_appui, 1.0, dt * 4.5)
@@ -606,6 +623,7 @@ func _physics_process(dt: float) -> void:
 		vl *= exp(-adh * dt); vh = av * vf + dr * vl; glisse = absf(vh.dot(global_basis.x)); derape = glisse > 6.0 and vh.length() > 12
 		velocity.x = vh.x; velocity.z = vh.z; velocity.y = maxf(velocity.y, 0) if is_on_floor() and get_floor_normal().y > 0.999 else velocity.y
 		velocity.y -= PESANTEUR * dt
+	if absf(_vrille) > 0.01: rotate_y(_vrille * dt); _vrille *= exp(-dt * 3.2)
 	var avant := velocity
 	move_and_slide()
 	var pente := is_on_floor() and get_floor_normal().y < 0.999
@@ -618,7 +636,11 @@ func _physics_process(dt: float) -> void:
 		var c := get_slide_collision(i)
 		if absf(c.get_normal().y) < 0.5:
 			var f := -avant.dot(c.get_normal())
-			if f > 2: touche(f, c.get_position()); contact.emit(c.get_collider(), c.get_normal(), f)
+			if trafic and c.get_collider() and c.get_collider().has_meta("vehicule"): # les deux voitures se poussent : la nôtre perd l'élan qu'elle donne à l'autre
+				var w := trafic.percuter(c.get_collider().get_meta("vehicule"), c.get_position(), c.get_normal(), avant, float(fiche.get("masse", 1.0))); var ch := w - avant; velocity.x = w.x; velocity.z = w.z; f = trafic.choc_f
+				if f > 1.5: touche(f, c.get_position()); var bras := c.get_position() - global_position; _vrille = clampf(_vrille + (bras.z * ch.x - bras.x * ch.z) * 0.16, -1.5, 1.5); _v_tang -= ch.dot(av) * 0.02; _v_roul += ch.dot(dr) * 0.03
+				break
+			if f > 2: touche(f, c.get_position())
 			var t := velocity; t.y = 0 # contre un mur, la voiture se remet dans l'axe au lieu de rester coincée
 			if t.length() > 4: var da := wrapf(atan2(-t.x, -t.z) - rotation.y, -PI, PI); if absf(da) < 1.3: rotate_y(da * 0.12)
 			break
@@ -641,10 +663,10 @@ func _contourner(dr: Vector3, dt: float) -> void:
 ## Un choc : bruit, étincelles, secousse.
 func touche(f: float, ou: Vector3) -> void:
 	choc.emit(f); if f > 3 or not _son.choc.playing: _son.choc.volume_db = linear_to_db(clampf(f / 30, 0.05, 1)); _son.choc.pitch_scale = randf_range(0.85, 1.15); _son.choc.play()
-	if casse and f > 7:
-		degats = minf(1.0, degats + (f - 5.0) * 0.007); var p := to_local(ou); p.y = clampf(p.y, 0.55, 0.95); var w := clampf((f - 5.0) * 0.013, 0.04, 0.17); var i := 0
+	if casse and f > 3.5:
+		degats = minf(1.0, degats + (f - 2.5) * 0.007); var p := to_local(ou); p.y = clampf(p.y, 0.55, 0.95); var w := clampf((f - 2.0) * 0.022, 0.05, 0.22); var i := 0
 		while i < _bosses.size() and Vector3(_bosses[i].x, _bosses[i].y, _bosses[i].z).distance_to(p) > 0.55: i += 1
-		if i < _bosses.size(): _bosses[i].w = minf(0.20, _bosses[i].w + w * 0.6)
+		if i < _bosses.size(): _bosses[i].w = minf(0.26, _bosses[i].w + w * 0.6)
 		else:
 			if i >= 6: _bosses.pop_front()
 			_bosses.append(Vector4(p.x, p.y, p.z, w))
@@ -696,6 +718,7 @@ func _habillage(dt: float, vf: float, a: float) -> void:
 	_animer_jantes(dt, vf); _poser_roues()
 	if dedans and _interieur: for q: Array in [["regime", regime], ["vitesse", vitesse_kmh()], ["centre", Vector2(global_position.x, global_position.z)], ["cap", global_rotation.y], ["charge", nitro]]: _interieur.set_shader_parameter(q[0], q[1])
 	_stop.emission_energy_multiplier = 7.0 if frein or frein_main else 1.3 if _phares[0].visible else 0.35
+	if _feux_casses: _feux_casses.set_shader_parameter("force", _stop.emission_energy_multiplier)
 	var v := absf(vf); var patine := derape or (frein_main and v > 6) or (gaz > 0.9 and v < 9 and v > 0.5); var pous := not sur_route and v > 7
 	for i in 2:
 		var g := _fumees[i]; g.emitting = not vol and (patine or pous); (g.process_material as ParticleProcessMaterial).color = Color(0.72, 0.47, 0.31, 0.34) if not sur_route else Color(0.80, 0.78, 0.76, 0.17)
