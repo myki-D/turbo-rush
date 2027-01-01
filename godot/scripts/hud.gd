@@ -15,6 +15,7 @@ var _libre := false # double clic : la vue suit le curseur jusqu'au clic suivant
 var _tourne := false
 var _bouge := 0.0
 var carte: Carte
+var telephone := Telephone.new()
 var _k := 1.0
 var _large := 190.0  # largeur de la capsule
 var _choix: PanelContainer
@@ -36,7 +37,7 @@ var _force := ProgressBar.new() # santé de l'adversaire
 const COULEURS := ["", "#f2f2f2", "#17181c", "#c8102e", "#1f4fa0", "#e86a10", "#3d5a45", "#c9b48a", "#8fa3ad"]
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; tactile = jeu.doigts(); _faire_cadrans(); _faire_choix(); _faire_missions(); _faire_menu(); marquer(); carte = Carte.new(); carte.jeu = jeu; add_child(carte)
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; tactile = jeu.doigts(); _faire_cadrans(); _faire_choix(); _faire_missions(); _faire_menu(); marquer(); telephone.jeu = jeu; add_child(telephone); carte = Carte.new(); carte.jeu = jeu; add_child(carte)
 	for i in 4:
 		var l := Label.new(); l.visible = false; l.mouse_filter = MOUSE_FILTER_IGNORE; l.add_theme_font_size_override("font_size", 17); l.add_theme_color_override("font_color", Color("#1b1d22")); var st := StyleBoxFlat.new(); st.bg_color = Color(1, 0.98, 0.94, 0.93); st.set_corner_radius_all(13); st.content_margin_left = 12; st.content_margin_right = 12; st.content_margin_top = 5; st.content_margin_bottom = 6; l.add_theme_stylebox_override("normal", st); add_child(l); move_child(l, 0); _bulles.append([null, l, 0.0])
 	_force.visible = false; _force.show_percentage = false; _force.mouse_filter = MOUSE_FILTER_IGNORE; _force.size = Vector2(74, 7); add_child(_force); move_child(_force, 0)
@@ -82,7 +83,7 @@ func _actualiser(dt: float) -> void:
 	m.set_shader_parameter("centre", pos - q.origine); m.set_shader_parameter("cap", ca); Carte.tracer(m, jeu.trajet, q.origine, pos, 260.0)
 	var rg := clampf((v.regime - 0.25) / 0.8, 0.01, 1); var c: ShaderMaterial = _cadran.material; c.set_shader_parameter("regime", rg); c.set_shader_parameter("teinte", Color("#ff8a73") if rg > 0.88 else Color("#e8784e") if rg > 0.62 else Color("#6faee6"))
 	var doigts := []; for d: Array in _doigts.values(): doigts.append([d[0], (d[2] as Vector2).round()])
-	var ar := v.arriere; var s := [size, k, tactile, jeu.fleches, _lieu(), int(v.distance / 100), int(v.nitro * 60), v.nitro_on, jeu.camera.recul, int(ar * 5) if ar < 6 else -1, jeu.but_nom, int(jeu.reste / 10), doigts, v.feux_oranges if v.allume else 0, jeu.missions.ligne(), int(v.degats * 25), pi_.actif, int(pi_.pv), jeu.proche_voiture(), v.vitesse_kmh() < 9.0]
+	var ar := v.arriere; var s := [size, k, tactile, jeu.fleches, _lieu(), jeu.heure_dite(), telephone.page != "", int(v.nitro * 60), v.nitro_on, jeu.camera.recul, int(ar * 5) if ar < 6 else -1, jeu.but_nom, int(jeu.reste / 10), doigts, v.feux_oranges if v.allume else 0, jeu.missions.ligne(), int(v.degats * 25), pi_.actif, int(pi_.pv), jeu.proche_voiture(), v.vitesse_kmh() < 9.0]
 	if s != _signe: _signe = s; queue_redraw()
 	var vi := int(v.vitesse_kmh()); if vi != _vit_vue or size != _taille_vue: _vit_vue = vi; _taille_vue = size; _chiffres.queue_redraw()
 	_images += 1; _temps_im += dt
@@ -106,7 +107,7 @@ func _faire_menu() -> void:
 	b.call(func() -> String: return "Image : " + jeu.nom_qualite(), func() -> void: jeu.changer_qualite())
 	b.call(func() -> String: return "Définition : " + jeu.nom_definition(), func() -> void: jeu.changer_definition())
 	b.call(func() -> String: return "Compteur d'images : " + ("Oui" if jeu.compteur else "Non"), func() -> void: jeu.changer_compteur())
-	b.call(func() -> String: return "Heure : " + jeu.heure, func() -> void: jeu.changer_heure())
+	b.call(func() -> String: return "Heure : " + jeu.heure_dite(), func() -> void: jeu.changer_heure())
 	b.call(func() -> String: return "Conduite : " + jeu.conduite, func() -> void: jeu.changer_conduite())
 	b.call(func() -> String: return "Direction : " + ("Flèches" if jeu.fleches else "Volant"), func() -> void: jeu.changer_direction())
 	b.call(func() -> String: return "Accélération au doigt : " + ("Seule" if jeu.gaz_auto else "Touche"), func() -> void: jeu.changer_gaz())
@@ -205,7 +206,8 @@ func _boutons() -> Dictionary: # nom -> [centre, rayon]
 	var s := size; var m := 26 * _k; var r := (80 if jeu.grands else 68) * _k; var d := {}
 	d.auto = [Vector2(20 * _k + _large + 30 * _k, 37 * _k), 19 * _k]
 	d.mission = [Vector2(20 * _k + _large + 76 * _k, 37 * _k), 19 * _k]
-	d.pause = [Vector2(maxf(s.x / 2, d.mission[0].x + 54 * _k), 30 * _k), 22 * _k]; d.carte = [Vector2(s.x - 96 * _k, 94 * _k), 76 * _k]
+	d.tel = [Vector2(20 * _k + _large + 122 * _k, 37 * _k), 19 * _k]
+	d.pause = [Vector2(maxf(s.x / 2, d.tel[0].x + 54 * _k), 30 * _k), 22 * _k]; d.carte = [Vector2(s.x - 96 * _k, 94 * _k), 76 * _k]
 	if not tactile: return d
 	var bas := s.y - m; var dte := s.x - m; var g := m + 32 * _k; var hg := s.y * 0.36 # colonne de gauche : ce qui sert à l'arrêt
 	d.retour = [Vector2(g, hg), 29 * _k]
@@ -219,6 +221,7 @@ func _boutons() -> Dictionary: # nom -> [centre, rayon]
 	return d
 
 func _input(e: InputEvent) -> void:
+	if jeu.pret and (e is InputEventKey or e is InputEventMouseButton or e is InputEventScreenTouch): telephone.commencer() # la partie commence : le téléphone va sonner
 	if get_tree().paused: return
 	if e is InputEventScreenTouch:
 		var p := (e as InputEventScreenTouch).position # déjà en coordonnées de l'affichage
@@ -232,6 +235,7 @@ func _input(e: InputEvent) -> void:
 				"carte": carte.ouvrir(); return
 				"auto": ouvrir_choix(not _choix.visible); return
 				"mission": ouvrir_missions(not _bureau.visible); return
+				"tel": telephone.basculer(); return
 				"retour": jeu.remettre(); return
 				"vue": jeu.camera.suivante(); return
 				"klaxon": jeu.klaxonner()
@@ -264,6 +268,7 @@ func _input(e: InputEvent) -> void:
 				if e.position.distance_to(bs.carte[0]) < bs.carte[1]: carte.ouvrir(); return
 				if e.position.distance_to(bs.auto[0]) < bs.auto[1] * 1.2: ouvrir_choix(not _choix.visible); return
 				if e.position.distance_to(bs.mission[0]) < bs.mission[1] * 1.2: ouvrir_missions(not _bureau.visible); return
+				if e.position.distance_to(bs.tel[0]) < bs.tel[1] * 1.2: telephone.basculer(); return
 				if jeu.pieton.actif: if not _sur_panneau(e.position): jeu.pieton.frapper(); return
 				if not e.double_click or _sur_panneau(e.position): jeu.camera.tenu = false; return
 				_libre = true
@@ -275,7 +280,7 @@ func _touche_sous(p: Vector2) -> String: # la touche la plus proche du doigt, av
 	var n := ""; var m := 1.35; var bs := _boutons()
 	for k: String in bs: var e: float = p.distance_to(bs[k][0]) / bs[k][1]; if e < m: m = e; n = k
 	return n
-func _sur_panneau(p: Vector2) -> bool: return _choix.visible and _choix.get_global_rect().has_point(p) or _bureau.visible and _bureau.get_global_rect().has_point(p)
+func _sur_panneau(p: Vector2) -> bool: return telephone.sous(p) or _choix.visible and _choix.get_global_rect().has_point(p) or _bureau.visible and _bureau.get_global_rect().has_point(p)
 var _parti := false # l'accélération seule commence au premier appui
 func commandes() -> Dictionary:
 	var c := {volant = 0.0, gaz = 0.0, frein = false, main = false, nitro = false, klaxon = false, manche = Vector2.ZERO, courir = false, parade = false}
@@ -326,7 +331,7 @@ func _pilule(r: Rect2, a: float) -> void:
 func _draw() -> void:
 	var f := get_theme_default_font(); var v: Voiture = jeu.voiture; var k := _k; var blanc := Color(0.96, 0.95, 0.94)
 	# capsule : quartier et distance, puis filet de nitro
-	var t1: String = _lieu(); var t2 := ("%.1f km" % (v.distance / 1000)).replace(".", ","); var z := int(19 * k); var w1 := f.get_string_size(t1, 0, -1, z).x; var w2 := f.get_string_size(t2, 0, -1, z).x; var x := 20 * k; var y := 18 * k; var h := 38 * k; var w := w1 + w2 + 62 * k; _large = w
+	var t1: String = _lieu(); var t2: String = Telephone.date_dite(jeu.jour, false) + "  " + jeu.heure_dite(); var z := int(19 * k); var w1 := f.get_string_size(t1, 0, -1, z).x; var w2 := f.get_string_size(t2, 0, -1, z).x; var x := 20 * k; var y := 18 * k; var h := 38 * k; var w := w1 + w2 + 62 * k; _large = w
 	_pilule(Rect2(x, y, w, h), 0.5); draw_string(f, Vector2(x + 18 * k, y + h * 0.68), t1, 0, -1, z, blanc); draw_rect(Rect2(x + 31 * k + w1, y + h * 0.28, 1, h * 0.44), Color(1, 1, 1, 0.25)); draw_string(f, Vector2(x + 44 * k + w1, y + h * 0.68), t2, 0, -1, z, Color(blanc, 0.8))
 	var n := Rect2(x + 18 * k, y + h + 7 * k, w - 36 * k, 4.5 * k); draw_rect(n, Color(0.05, 0.06, 0.08, 0.45)); var pi_: Pieton = jeu.pieton; var pied := pi_.actif
 	if pied: draw_rect(Rect2(n.position, Vector2(n.size.x * pi_.pv / 100.0, n.size.y)), Color("#ff5b45") if pi_.pv < 35 else Color("#6fdc84")) # à pied, le filet montre la santé
@@ -359,6 +364,7 @@ func _draw() -> void:
 				for a0: Vector2 in [Vector2(-1.5, 0.45), Vector2(-1.5, -0.1), Vector2(-1.15, -0.2), Vector2(-0.8, -0.85), Vector2(0.55, -0.85), Vector2(1.0, -0.2), Vector2(1.5, 0.0), Vector2(1.5, 0.45)]: q0.append(o + a0 * i * 0.9)
 				draw_colored_polygon(q0, blanc); draw_circle(o + Vector2(-0.8, 0.45) * i, i * 0.4, blanc, true, -1, true); draw_circle(o + Vector2(0.8, 0.45) * i, i * 0.4, blanc, true, -1, true)
 			"mission": draw_circle(o, i * 1.05, Color("#ffc36b"), true, -1, true); draw_circle(o, i * 0.78, Color(0.05, 0.06, 0.08, 0.55), false, 1.6 * k, true); var zf := int(i * 1.5); draw_string(f, o + Vector2(-f.get_string_size("F", 0, -1, zf).x / 2, zf * 0.36), "F", 0, -1, zf, Color("#3a2408"))
+			"tel": var bt := StyleBoxFlat.new(); bt.bg_color = Color("#8fe0a8") if telephone.page == "sonne" else blanc; bt.set_corner_radius_all(int(3 * k)); draw_style_box(bt, Rect2(o - Vector2(0.62, 1.15) * i, Vector2(1.24, 2.3) * i)); draw_rect(Rect2(o - Vector2(0.44, 0.85) * i, Vector2(0.88, 1.5) * i), Color(0.05, 0.06, 0.08, 0.85)); draw_circle(o + Vector2(0, 0.9) * i, i * 0.13, Color(0.05, 0.06, 0.08, 0.85), true, -1, true)
 			"gaz": draw_polyline(PackedVector2Array([o + Vector2(-i, i * 0.35), o + Vector2(0, -i * 0.65), o + Vector2(i, i * 0.35)]), blanc, 5 * k, true)
 			"frein": draw_polyline(PackedVector2Array([o + Vector2(-i, -i * 0.35), o + Vector2(0, i * 0.65), o + Vector2(i, -i * 0.35)]), Color("#ff8a73"), 5 * k, true)
 			"gauche", "droite": var sg := -1.0 if nom == "gauche" else 1.0; draw_polyline(PackedVector2Array([o + Vector2(-0.35 * sg, -1) * i, o + Vector2(0.65 * sg, 0) * i, o + Vector2(-0.35 * sg, 1) * i]), blanc, 5 * k, true)

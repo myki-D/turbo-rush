@@ -18,7 +18,7 @@ void vertex() {
 vec3 pal(float h) { h = fract(h) * 10.0; return h < 1.0 ? vec3(0.88, 0.86, 0.80) : h < 2.0 ? vec3(0.13, 0.28, 0.52) : h < 3.0 ? vec3(0.60, 0.14, 0.13) : h < 4.0 ? vec3(0.84, 0.62, 0.16) : h < 5.0 ? vec3(0.13, 0.38, 0.29) : h < 6.0 ? vec3(0.38, 0.17, 0.40) : h < 7.0 ? vec3(0.78, 0.38, 0.14) : h < 8.0 ? vec3(0.36, 0.55, 0.68) : h < 9.0 ? vec3(0.26, 0.27, 0.31) : vec3(0.72, 0.72, 0.74); }
 void fragment() {
 	vec3 c = COLOR.rgb * COLOR.rgb; int m = int(tissu + 0.5); float g = bruit(grain, loc.xy * 70.0 + loc.z * 31.0), ru = 0.85, sp = 0.25, pli = bruit(grain, vec2(loc.x * 22.0 + loc.z * 17.0, loc.y * 5.0));
-	if (m == 0) { c *= 0.42 + 0.78 * floor(tt.w) / 9.0; ru = 0.62; sp = 0.35; c *= 0.94 + 0.12 * g; c.r *= 1.05;
+	if (m == 0) { c *= 0.60 + 0.72 * floor(tt.w) / 9.0; ru = 0.62; sp = 0.35; c *= 0.94 + 0.12 * g; 
 		if (loc.y > cou.x) {
 			float x = abs(loc.x), y = loc.y, z = -loc.z, e = fwidth(y) + fwidth(x) + 0.0006, av = smoothstep(oeil.z - 0.055, oeil.z - 0.035, z); vec2 o = vec2(x - oeil.x, y - oeil.y);
 			c *= 1.0 - 0.30 * av * exp(-dot(o, o) / 0.00045); c *= 1.0 + 0.10 * av * exp(-(x * x / 0.00012 + (y - bouche.w) * (y - bouche.w) / 0.0004)); c *= 1.0 - 0.22 * smoothstep(bouche.x - 0.028, bouche.x - 0.055, y) * smoothstep(oeil.z - 0.02, oeil.z - 0.06, z);
@@ -35,5 +35,5 @@ void fragment() {
 	else if (m == 3) { float h = fract(tt.z * 11.0); c = h < 0.4 ? vec3(0.060, 0.095, 0.170) : h < 0.6 ? vec3(0.040, 0.040, 0.046) : h < 0.8 ? vec3(0.30, 0.23, 0.14) : vec3(0.13, 0.145, 0.16); c *= 0.8 + 0.4 * g; }
 	else if (m == 4) { c *= 0.7 + 0.8 * g; ru = 0.95; sp = 0.1; } else if (m == 5) { ru = 0.45; sp = 0.4; } else if (m == 8) { ru = 0.18; sp = 0.6; float r = length(vec2(abs(loc.x) - oeil.x, loc.y - oeil.y)), e = fwidth(loc.y) + 0.0003; c = mix(vec3(0.62, 0.58, 0.53), vec3(0.045, 0.020, 0.011), 1.0 - smoothstep(0.0056, 0.0056 + e, r)); c = mix(c, vec3(0.004), 1.0 - smoothstep(0.0026, 0.0026 + e, r)); c *= 0.55 + 0.45 * smoothstep(0.006, -0.002, loc.y - oeil.y); }
 	if (m == 1 || m == 2 || m == 3 || m == 7) { c *= 0.78 + 0.40 * pli; }
-	ALBEDO = c; ROUGHNESS = ru; SPECULAR = sp; if (!FRONT_FACING) { NORMAL = -NORMAL; } BACKLIGHT = c * (m == 0 ? vec3(0.55, 0.16, 0.08) : vec3(0.22)); EMISSION = lisere(NORMAL, VIEW, VIEW_MATRIX) * (c * 0.6 + 0.10);
+	ALBEDO = c; ROUGHNESS = ru; SPECULAR = sp; if (!FRONT_FACING) { NORMAL = -NORMAL; } BACKLIGHT = c * (m == 0 ? vec3(0.26, 0.12, 0.08) : vec3(0.22)); EMISSION = lisere(NORMAL, VIEW, VIEW_MATRIX) * (c * 0.6 + 0.10) + c * soleil_col * 0.05; // un peu de lumière renvoyée par le sol
 }

@@ -27,7 +27,7 @@ var _sons := {}
 
 func _ready() -> void:
 	collision_layer = 16; collision_mask = 7; var f := CollisionShape3D.new(); var c := CapsuleShape3D.new(); c.radius = 0.28; c.height = 1.75; f.shape = c; f.position.y = 0.9; add_child(f); process_mode = Node.PROCESS_MODE_PAUSABLE
-	corps.modele = "costaud"; corps.graine = 0.143; corps.teint = 0.45; corps.troncon = 0
+	corps.modele = "costaud"; corps.graine = 0.143; corps.teint = 0.62; corps.troncon = 0
 	for n: String in ["coup", "elan", "pas"]: var a := AudioStreamPlayer.new(); a.stream = load("res://sons/%s.wav" % n); a.volume_db = {"coup": -4.0, "elan": -14.0, "pas": -26.0}[n]; add_child(a); _sons[n] = a
 	set_physics_process(false)
 

@@ -87,4 +87,4 @@ func _longueur() -> float:
 func ligne() -> String:
 	if etape == 0: return ""
 	if etape == 1: return "%s · arrêtez-vous dans la lumière" % ("Colis à prendre" if en_cours.genre == "Livraison" else "Prendre " + en_cours.qui)
-	var c := int(absf(chrono)); return "%s · %s%d:%02d" % ["Livrer " + en_cours.quoi if en_cours.genre == "Livraison" else "Déposer " + en_cours.qui, "retard " if chrono < 0 else "", c / 60, c % 60]
+	var l := fposmod(jeu.horloge + chrono / 60.0, 24.0); return "%s · %s" % ["Livrer " + en_cours.quoi if en_cours.genre == "Livraison" else "Déposer " + en_cours.qui, "avant %02d:%02d" % [int(l), int(fmod(l, 1.0) * 60.0)] if chrono > 0 else "retard %d min" % int(-chrono)]

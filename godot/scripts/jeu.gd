@@ -6,9 +6,9 @@ const HEURES := {
 	"Nuit": {soleil = Vector3(-38, 60, 0), force = 0.10, couleur = Color("#9db8ff"), haut = Color("#0a1024"), bas = Color("#2a2f4a"), halo = Color("#6f7fb8"), ciel = 0.42, ambiant = 0.85, brume = Color("#1a2038"), nuit = 1.0, expo = 1.45, douce = 5.2, etoiles = 1.6, nues = 0.36, contre = 0.6, poudre = 0.0014, rais = 0.0},
 	"Matin": {soleil = Vector3(-10, 112, 0), force = 1.35, couleur = Color("#ffcf9e"), haut = Color("#4f7fb8"), bas = Color("#f0d6bd"), halo = Color("#ffbf82"), ciel = 0.92, ambiant = 0.95, brume = Color("#e2cbb4"), nuit = 0.25, expo = 0.92, douce = 1.0, etoiles = 0.0, nues = 0.46, contre = 0.9, poudre = 0.0036, rais = 0.8},
 }
-## Mode « Cycle » : une journée entière en 16 minutes, lever et coucher du soleil compris.
+## Une seconde réelle fait une minute dans le jeu : une journée entière passe en 24 minutes, lever et coucher du soleil compris.
 const MOMENTS := [[0.0, "Nuit"], [5.2, "Nuit"], [6.6, "Matin"], [9.0, "Jour"], [16.0, "Jour"], [18.0, "Soir"], [19.6, "Nuit"], [24.1, "Nuit"]]
-const JOURNEE := 960.0
+const JOURNEE := 1440.0
 const QUALITES := ["Auto", "Léger", "Beau", "Ultra"]
 ## Du plus rapide au plus beau. haut : lignes d'image 3D ; ombre : portée ; coupes : cascades ; r : rayon des vrais modèles.
 const NIVEAUX := [
@@ -30,7 +30,7 @@ var env := Environment.new()
 var soleil := DirectionalLight3D.new()
 var sonde := ReflectionProbe.new()
 var ciel: ShaderMaterial
-var heure := "Jour"
+var heure := "Cycle" # un nom de HEURES fige la lumière (essais seulement)
 var qualite := 0 # 0 : automatique, puis Léger, Beau, Ultra
 var niveau := 4
 var definition := 0
@@ -64,9 +64,8 @@ var _plouf := 0.0
 func _ready() -> void:
 	niveau = 1 if doigts() else 3
 	var f := ConfigFile.new()
-	if f.load(REGLAGES) == OK: definition = clampi(f.get_value("image", "definition", 0), 0, 4); compteur = f.get_value("image", "compteur", false); qualite = clampi(f.get_value("image", "mode", 0), 0, 3); niveau = clampi(f.get_value("image", "niveau10", niveau), 0, 4); heure = f.get_value("image", "heure", heure); _cle = f.get_value("voiture", "cle", _cle); _couleur = f.get_value("voiture", "couleur", _couleur); _jante = f.get_value("voiture", "jante", 0); _finition = f.get_value("voiture", "finition", 0); conduite = f.get_value("jeu", "conduite", conduite); fleches = f.get_value("jeu", "fleches", fleches); gaz_auto = f.get_value("jeu", "gaz_auto", false); grands = f.get_value("jeu", "grands", false); favoris = Array(f.get_value("carte", "favoris", [])); son = f.get_value("jeu", "son", son)
+	if f.load(REGLAGES) == OK: definition = clampi(f.get_value("image", "definition", 0), 0, 4); compteur = f.get_value("image", "compteur", false); qualite = clampi(f.get_value("image", "mode", 0), 0, 3); niveau = clampi(f.get_value("image", "niveau10", niveau), 0, 4); horloge = clampf(f.get_value("temps", "horloge", 7.2), 0.0, 23.99); jour = f.get_value("temps", "jour", int(Time.get_unix_time_from_system() / 86400.0)); _cle = f.get_value("voiture", "cle", _cle); _couleur = f.get_value("voiture", "couleur", _couleur); _jante = f.get_value("voiture", "jante", 0); _finition = f.get_value("voiture", "finition", 0); conduite = f.get_value("jeu", "conduite", conduite); fleches = f.get_value("jeu", "fleches", fleches); gaz_auto = f.get_value("jeu", "gaz_auto", false); grands = f.get_value("jeu", "grands", false); favoris = Array(f.get_value("carte", "favoris", [])); son = f.get_value("jeu", "son", son)
 	if not f.has_section_key("image", "niveau10"): definition = 0; qualite = 0 # nouvelle échelle : on repart du réglage automatique
-	if not HEURES.has(heure) and heure != "Cycle" or not f.has_section_key("image", "lumiere14"): heure = "Soir" # la nouvelle lumière se découvre au soleil couchant
 	meteo.mode = f.get_value("jeu", "meteo", meteo.mode); if meteo.mode not in Meteo.MODES: meteo.mode = "Averses"
 	ambiance.station = clampi(f.get_value("jeu", "radio", 0), 0, 3); missions.argent = maxi(0, f.get_value("jeu", "argent", 0)); missions.faites = f.get_value("jeu", "courses", 0); casse = f.get_value("jeu", "casse", true); bagarre = f.get_value("jeu", "bagarre", true)
 	var w := WorldEnvironment.new(); w.environment = env; add_child(w); add_child(soleil)
@@ -128,7 +127,14 @@ func appliquer() -> void:
 
 ## Lumière du moment : heure et nuages. Ne touche à rien de lourd, pour suivre la journée en roulant.
 var nuit := 0.0
-var horloge := 7.5
+var horloge := 7.2
+var jour := 0 # jours depuis 1970
+var _garde := 0.0
+func heure_dite() -> String: return "%02d:%02d" % [int(horloge), int(fmod(horloge, 1.0) * 60.0)]
+## Saute jusqu'à une heure donnée, le lendemain si elle est déjà passée.
+func avancer(h: float) -> void:
+	if h <= horloge: jour += 1
+	horloge = h; heure = "Cycle"; eclairer(); sauver()
 var meteo := Meteo.new()
 var ambiance := Ambiance.new()
 var missions := Missions.new()
@@ -208,7 +214,7 @@ var _attente := 45.0
 func _niveau(n: int) -> void: _calme = 0.0; niveau = n; _pause = 1.2; appliquer()
 
 func sauver() -> void:
-	var f := ConfigFile.new(); f.set_value("image", "mode", qualite); f.set_value("image", "niveau10", niveau); f.set_value("image", "definition", definition); f.set_value("image", "compteur", compteur); f.set_value("image", "heure", heure); f.set_value("image", "lumiere14", true); f.set_value("jeu", "drapeau", voiture.drapeau); f.set_value("jeu", "conduite", conduite); f.set_value("jeu", "fleches", fleches); f.set_value("jeu", "son", son); f.set_value("jeu", "gaz_auto", gaz_auto); f.set_value("jeu", "grands", grands); f.set_value("carte", "favoris", favoris); f.set_value("jeu", "meteo", meteo.mode); f.set_value("jeu", "radio", ambiance.station); f.set_value("jeu", "argent", missions.argent); f.set_value("jeu", "courses", missions.faites); f.set_value("jeu", "casse", casse); f.set_value("jeu", "bagarre", bagarre); f.set_value("voiture", "cle", _cle); f.set_value("voiture", "couleur", _couleur); f.set_value("voiture", "jante", _jante); f.set_value("voiture", "finition", _finition); f.save(REGLAGES)
+	var f := ConfigFile.new(); f.set_value("image", "mode", qualite); f.set_value("image", "niveau10", niveau); f.set_value("image", "definition", definition); f.set_value("image", "compteur", compteur); f.set_value("temps", "horloge", horloge); f.set_value("temps", "jour", jour); f.set_value("jeu", "drapeau", voiture.drapeau); f.set_value("jeu", "conduite", conduite); f.set_value("jeu", "fleches", fleches); f.set_value("jeu", "son", son); f.set_value("jeu", "gaz_auto", gaz_auto); f.set_value("jeu", "grands", grands); f.set_value("carte", "favoris", favoris); f.set_value("jeu", "meteo", meteo.mode); f.set_value("jeu", "radio", ambiance.station); f.set_value("jeu", "argent", missions.argent); f.set_value("jeu", "courses", missions.faites); f.set_value("jeu", "casse", casse); f.set_value("jeu", "bagarre", bagarre); f.set_value("voiture", "cle", _cle); f.set_value("voiture", "couleur", _couleur); f.set_value("voiture", "jante", _jante); f.set_value("voiture", "finition", _finition); f.save(REGLAGES)
 
 func choisir(cle: String, couleur := "") -> void: _cle = cle; _couleur = couleur; voiture.changer(cle, couleur); hud.marquer(); sauver(); _telecharger(cle)
 ## Jantes et finition : gardées pour tous les véhicules (la moto a ses roues à rayons).
@@ -242,8 +248,10 @@ func _ambiance() -> void:
 
 func _process(_dt: float) -> void:
 	meteo.suivre(_dt); ambiance.suivre(_dt); missions.suivre(_dt)
+	hud.telephone.suivre(_dt); horloge += _dt * 24.0 / JOURNEE; if horloge >= 24.0: horloge -= 24.0; jour += 1
+	_garde += _dt; if _garde > 90.0: _garde = 0.0; sauver()
 	if heure == "Cycle":
-		horloge = fmod(horloge + _dt * 24.0 / JOURNEE, 24.0); _soleil_t -= _dt; if _soleil_t <= 0: _soleil_t = 1.0; eclairer()
+		_soleil_t -= _dt; if _soleil_t <= 0: _soleil_t = 1.0; eclairer()
 	_suivre_trajet(_dt); var p := foyer(); quartier.suivre(p, false, Vector3.ZERO if pieton.actif else voiture.velocity, _dt); quartier.regarder(camera); Matieres.shader("brins").set_shader_parameter("voiture", p); _surveiller(); var but := (p / 12.0).round() * 12.0 if niveau < 6 else p
 	but.y = 0
 	if sonde.position.distance_to(but) > 0.01: sonde.position = but
@@ -283,6 +291,10 @@ func descendre(cote := -1.0, ecart := 0.75) -> bool:
 		if quartier.eau(o) < -0.4 or not sp.intersect_shape(q, 1).is_empty(): continue
 		voiture.velocity = Vector3.ZERO; voiture.klaxon_tenu = false; voiture.conducteur = false; voiture.voir_dedans(false); voiture.claquer(); pieton.sortir(o, voiture.global_rotation.y + (PI / 2 if l.x < 0 else -PI / 2)); camera._pret = false; camera.recentrer(); camera.near = 0.08; hud.a_pied(true); return true
 	hud.annoncer("Pas la place d'ouvrir la portière"); return false
+## Le voiturier gare la voiture dans la rue la plus proche du joueur.
+func amener_voiture() -> void:
+	var t: Transform3D = quartier.retour(pieton.global_position, -camera.global_basis.z); if Vector2(t.origin.x - pieton.global_position.x, t.origin.z - pieton.global_position.z).length() < 2.6: t.origin += t.basis.z * 5.0
+	vie.degager(Vector2(t.origin.x, t.origin.z)); voiture.placer(t); hud.annoncer("Ta voiture est là")
 func proche_voiture() -> bool: # assez près pour remonter
 	var l := voiture.global_transform.affine_inverse() * pieton.global_position; var b: Array = voiture.fiche.boite; return pieton.actif and not pieton.ko and absf(l.x) < float(voiture.fiche.get("demi_l", 0.93)) + 1.7 and l.z > float(b[1]) - 1.3 and l.z < float(b[4]) + 1.3
 func monter() -> void:
@@ -304,6 +316,8 @@ func _axe(a: JoyAxis) -> float: var v := Input.get_joy_axis(0, a); return v if a
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo:
+		if e.physical_keycode == KEY_T: hud.telephone.basculer(); return
+		if e.physical_keycode == KEY_X and hud.telephone.page in ["sonne", "appel"]: hud.telephone.raccrocher(); return
 		if e.keycode == KEY_M: hud.carte.ouvrir(); return # la touche marquée M, sur tous les claviers
 		if e.physical_keycode in [KEY_ENTER, KEY_KP_ENTER]: changer_place(); return
 		if pieton.actif:
@@ -370,7 +384,10 @@ func changer_gaz() -> void: gaz_auto = not gaz_auto; sauver()
 func changer_touches() -> void: grands = not grands; sauver()
 func changer_direction() -> void: fleches = not fleches; sauver()
 func changer_son() -> void: son = not son; AudioServer.set_bus_mute(0, not son); sauver()
-func changer_heure() -> void: var k := HEURES.keys() + ["Cycle"]; heure = k[(k.find(heure) + 1) % k.size()]; appliquer()
+func changer_heure() -> void:
+	var h := 7.0
+	for x: float in [7.0, 12.0, 17.5, 21.0]: if x > horloge + 0.05: h = x; break
+	avancer(h); hud.annoncer("Il est " + heure_dite())
 func changer_meteo() -> void: meteo.changer(); hud.annoncer("Météo : " + meteo.mode); sauver()
 func changer_radio() -> void: ambiance.regler(ambiance.station + 1); hud.annoncer("Radio : " + ambiance.nom()); sauver()
 func changer_drapeau() -> void: voiture.drapeau = not voiture.drapeau; voiture.planter(); sauver()

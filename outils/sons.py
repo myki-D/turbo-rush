@@ -19,4 +19,9 @@ def voix(): # « hé ! » : une source de cordes vocales passée dans les forman
     n = int(SR * .42); t = np.arange(n) / SR; f = 190 * (1 + .35 * np.sin(np.pi * np.clip(t / .42, 0, 1)) ) * (1 + .012 * np.sin(2 * np.pi * 6 * t)); ph = np.cumsum(f) / SR; src = np.interp(ph % 1, [0, .55, .62, 1], [0, 1, -.9, 0]) + .05 * g.standard_normal(n); x = np.zeros(n)
     for fo, bw, a in ((430, 80, 1), (2050, 130, .55), (2650, 170, .4), (3500, 250, .18)): F = np.fft.rfft(src); q = np.fft.rfftfreq(n, 1 / SR); x += a * np.fft.irfft(F / (1 + ((q - fo) / bw) ** 2), n)
     ecrire("voix", x * np.minimum(1, t / .025) * np.minimum(1, (.42 - t) / .12), .7)
-if __name__ == "__main__": moteur(); klaxon(); ville(); voix()
+def telephone(): # sonnerie : deux phrases de marimba ; message : deux notes
+    def note(f, d): t = np.arange(int(SR * d)) / SR; return np.sin(2 * np.pi * f * t) * np.exp(-t * 9) + .35 * np.sin(2 * np.pi * f * 3.93 * t) * np.exp(-t * 30) + .18 * np.sin(2 * np.pi * f * 2 * t) * np.exp(-t * 14)
+    def suite(n, l, d): x = np.zeros(int(SR * d)); [x.__setitem__(slice(int(a * SR), int(a * SR) + len(y)), x[int(a * SR):int(a * SR) + len(y)] + y) for a, f in l for y in [note(f, .5)[:len(x) - int(a * SR)]]]; ecrire(n, x, .6)
+    ph = [659.3, 784, 987.8, 1174.7, 987.8, 784, 880, 1046.5]; suite("sonnerie", [(i * .135 + k * 1.25, f * (1 if k == 0 else 1.1225)) for k in (0, 1) for i, f in enumerate(ph)], 3.1); suite("message", [(0, 1174.7), (.11, 1568)], .6)
+if __name__ == "__main__":
+    import sys; fs = [moteur, klaxon, ville, voix, telephone]; [f() for f in fs if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]]

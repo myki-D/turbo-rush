@@ -8,7 +8,7 @@ func attendre(n: int) -> void:
 func photo(n: String) -> void:
 	await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png(OS.get_cmdline_user_args()[1] + "/" + n + ".png"); print("photo %s : %d objets, %d appels, %d k triangles" % [n, RenderingServer.get_rendering_info(0), RenderingServer.get_rendering_info(2), RenderingServer.get_rendering_info(1) / 1000])
 func _go() -> void:
-	var a := OS.get_cmdline_user_args(); await attendre(3); var s: String = a[2]; var v: Voiture = jeu.voiture
+	var a := OS.get_cmdline_user_args(); jeu.hud.telephone.muet = true; await attendre(3); var s: String = a[2]; var v: Voiture = jeu.voiture
 	if a.size() > 3: jeu.qualite = int(a[3]) + 1 if not OS.get_environment("NIV") else 0
 	if a.size() > 4: jeu.heure = a[4]
 	jeu.appliquer(); if OS.get_environment("NIV"): jeu.niveau = int(OS.get_environment("NIV")); jeu.reglage()
@@ -251,6 +251,28 @@ func _go() -> void:
 			jeu.hud.tactile = true; await attendre(10); jeu.choisir("t2"); if a[6] == "1": jeu.descendre()
 			if a[6] == "2": jeu.descendre(); _touche(KEY_A, true); await attendre(26); _touche(KEY_A, false)
 			await attendre(30); await photo(a[5])
+		"tel": # tel <nom> <page> [à pied 0/1]
+			if a.size() > 7 and a[7] == "1": jeu.descendre(); v.visible = false
+			await attendre(8); var te: Telephone = jeu.hud.telephone
+			if a[6] not in ["sonne", "appel"]: te.aller(a[6])
+			else: te.sonner(Telephone.APPELS[0]); if a[6] == "appel": te.decrocher()
+			if a.size() > 7 and a[7] == "1": jeu.camera._cap = jeu.pieton.corps.cap + PI - 0.5; jeu.camera.tenu = true; jeu.camera._zoom = 0.65
+			await attendre(34); await photo(a[5])
+		"telephone": # telephone : sonnerie, réponse, mission proposée, horloge et calendrier, sans image
+			var te: Telephone = jeu.hud.telephone; var ok := []; var j0: int = jeu.jour; var h0: float = jeu.horloge; for i in 120: await get_tree().process_frame
+			ok.append(["une seconde réelle = une minute du jeu (%.2f)" % ((jeu.horloge - h0) * 60.0 / 2.0), absf((jeu.horloge - h0) * 30.0 - 1.0) < 0.05]); te.muet = false; te.commencer(); var n := 0
+			while te.page != "sonne" and n < 400: n += 1; await get_tree().process_frame
+			ok.append(["il sonne après %.1f s" % (n / 60.0), te.page == "sonne" and te._sonnerie.playing]); _touche(KEY_T, true); _touche(KEY_T, false); await attendre(2); ok.append(["T décroche", te.page == "appel"]); n = 0
+			while te.page != "" and n < 1200: n += 1; await get_tree().process_frame
+			ok.append(["la conversation se termine seule (%.0f s)" % (n / 60.0), te.page == ""]); te.appeler("Kossi"); n = 0
+			while te.page != "" and n < 1200: n += 1; await get_tree().process_frame
+			ok.append(["Kossi donne une course", jeu.missions.etape == 1]); jeu.missions.arreter(); jeu.descendre(); await attendre(5); jeu.pieton.global_position += Vector3(30, 0, 0); te.appeler("Voiturier"); await attendre(30); ok.append(["téléphone à l'oreille", jeu.pieton.anim == "telephone"]); n = 0
+			while te.page != "" and n < 1200: n += 1; await get_tree().process_frame
+			ok.append(["la voiture arrive à %.0f m" % v.global_position.distance_to(jeu.pieton.global_position), v.global_position.distance_to(jeu.pieton.global_position) < 40.0]); for p: String in ["accueil", "contacts", "messages", "calendrier", "attendre"]: te.aller(p); await attendre(1)
+			jeu.horloge = 23.99; for i in 90: await get_tree().process_frame
+			ok.append(["minuit : jour suivant", jeu.jour == j0 + 1 and jeu.horloge < 1.0]); jeu.avancer(7.0); ok.append(["attendre le matin", jeu.jour == j0 + 1 and jeu.horloge == 7.0]); jeu.avancer(6.0); ok.append(["une heure passée : le lendemain", jeu.jour == j0 + 2])
+			var u := func(an: int, mo: int, d: int) -> int: return int(Time.get_unix_time_from_datetime_dict({year = an, month = mo, day = d, hour = 0, minute = 0, second = 0}) / 86400)
+			ok.append(["fêtes et jours justes", Telephone.fete(u.call(2027, 3, 28)) == "Pâques" and Telephone.fete(u.call(2026, 5, 14)) == "Ascension" and Telephone.fete(u.call(2027, 4, 27)) != "" and Telephone.jour_semaine(u.call(2027, 1, 1)) == 5]); for x: Array in ok: print("ok   " if x[1] else "RATÉ ", x[0])
 		"film": # film <nom> <marche|combat|ko> : huit instants d'un même geste, réunis sur une planche
 			jeu.hud.visible = false; jeu.vie.auto_max = 0; await attendre(10); jeu.descendre(); var pi: Pieton = jeu.pieton; var vues: Array[Image] = []; var adv: Vie.Passant
 			for g: Vie.Passant in jeu.vie._gens: if adv == null and g.modele != "ecolier": adv = g; g.modele = "gaillard"; g.humeur = 3; g.pos = pi.corps.pos + pi._devant() * (1.3 if a[6] != "marche" else 5.0); g.ecart = Vector2.ZERO
