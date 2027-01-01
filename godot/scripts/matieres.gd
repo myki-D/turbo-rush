@@ -28,7 +28,7 @@ static func richesse(oui: bool) -> void: shader("sol").shader = load("res://shad
 static func nuit(v: float) -> void:
 	for x in ["habitacle", "vitre", "vitrage", "piscine"]: shader(x).set_shader_parameter("nuit", v)
 	shader("bati").set_shader_parameter("nuit", v); if m.has("enseigne"): m["enseigne"].set_shader_parameter("nuit", v)
-	for w: WeakRef in _pieces: var s: ShaderMaterial = w.get_ref(); if s: s.set_shader_parameter("nuit", v * 0.6)
+	for w: WeakRef in _pieces: var s: ShaderMaterial = w.get_ref(); if s and not s.has_meta("voiture"): s.set_shader_parameter("nuit", v * 0.6)
 
 static func couleur(c: Color, rugosite := 0.7, metal := 0.0) -> StandardMaterial3D:
 	var s := StandardMaterial3D.new()

@@ -156,7 +156,7 @@ func _faire_choix() -> void: # bande discrète : les véhicules et leurs couleur
 	var l := HBoxContainer.new(); l.add_theme_constant_override("separation", 6); _defile.add_child(l)
 	for f: Dictionary in Voiture.fiches():
 		var b := Button.new(); b.focus_mode = FOCUS_NONE; b.custom_minimum_size = Vector2(142, 104); b.text = f.nom.replace("Jetour ", "").replace("Soueast ", "").replace("JMC ", ""); b.add_theme_font_size_override("font_size", 14); b.mouse_filter = MOUSE_FILTER_PASS
-		b.icon = load("res://vignettes/%s.png" % f.cle); b.expand_icon = true; b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER; b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		b.icon = _vignette(f.cle); b.expand_icon = true; b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER; b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		b.pressed.connect(func() -> void: _reste = 6.0; jeu.choisir(f.cle)); l.add_child(b); _cartes[f.cle] = b
 	var c := HBoxContainer.new(); c.add_theme_constant_override("separation", 10); c.alignment = BoxContainer.ALIGNMENT_CENTER; v.add_child(c)
 	for h: String in COULEURS:
@@ -181,6 +181,8 @@ func marquer() -> void: # la voiture et la couleur en cours sont entourées
 			s.bg_color = fo if rond else Color(1, 1, 1, 0.16 if on else 0.05 if etat == "normal" else 0.11); b.add_theme_stylebox_override(etat, s)
 
 func choix_ouvert() -> bool: return _choix.visible
+func _vignette(n: String) -> Texture2D: return load("res://vignettes/%s.png" % n) if ResourceLoader.exists("res://vignettes/%s.png" % n) else null
+func revoir_vignettes() -> void: for c: String in _cartes: _cartes[c].icon = _vignette(c)
 func ouvrir_choix(on: bool, jantes := false) -> void:
 	_onglet = int(jantes)
 	for i in 2: _pages[i].visible = i == _onglet; _onglets[i].modulate.a = 1.0 if i == _onglet else 0.55

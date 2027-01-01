@@ -15,12 +15,13 @@ void vertex() {
 	if (w < 0.985) { q = mix(mix(rang(b, l0, p), rang(b, l1, p), m), q, w); r = mix(rang(b, l0, n), r, w); }
 	float ep = smoothstep(1.24, 1.42, q.y) * (1.0 - smoothstep(1.50, 1.58, q.y)) * smoothstep(0.07, 0.22, abs(q.x)); q.y -= 0.050 * ep; q.x *= 1.0 - 0.09 * ep; // épaules tombantes
 	VERTEX = q; NORMAL = normalize(r + vec3(sign(q.x) * 0.25 * ep, 0.0, 0.0));
-	lueur = vec3(0.0); if (nb_lampes > 0) { vec3 mo = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, no = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); for (int i = 0; i < nb_lampes; i++) { vec3 d = lampes[i].xyz - mo; float l2 = dot(d, d); if (l2 < 110.0) { lueur += teintes[i].rgb * lampes[i].w * (0.30 + 0.70 * max(dot(no, d * inversesqrt(l2)), 0.0)) * (1.0 - smoothstep(30.0, 110.0, l2)) / (1.0 + 0.11 * l2) + teintes[i].rgb * lampes[i].w * teintes[i].w * 0.22; } } }
+	lueur = vec3(0.0); if (nb_lampes > 0) { vec3 mo = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, no = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); for (int i = 0; i < nb_lampes; i++) { vec3 d = lampes[i].xyz - mo; float l2 = dot(d, d); if (l2 < 110.0) { lueur += teintes[i].rgb * lampes[i].w * (0.30 + 0.70 * max(dot(no, d * inversesqrt(l2)), 0.0)) * (1.0 - smoothstep(30.0, 110.0, l2)) / (1.0 + 0.11 * l2) + teintes[i].rgb * lampes[i].w * teintes[i].w * 0.22 * (1.0 - smoothstep(40.0, 110.0, l2)); } } }
 }
 vec3 pal(float h) { h = fract(h) * 10.0; return h < 1.0 ? vec3(0.88, 0.86, 0.80) : h < 2.0 ? vec3(0.13, 0.28, 0.52) : h < 3.0 ? vec3(0.60, 0.14, 0.13) : h < 4.0 ? vec3(0.84, 0.62, 0.16) : h < 5.0 ? vec3(0.13, 0.38, 0.29) : h < 6.0 ? vec3(0.38, 0.17, 0.40) : h < 7.0 ? vec3(0.78, 0.38, 0.14) : h < 8.0 ? vec3(0.36, 0.55, 0.68) : h < 9.0 ? vec3(0.26, 0.27, 0.31) : vec3(0.72, 0.72, 0.74); }
 void fragment() {
 	vec3 c = COLOR.rgb * COLOR.rgb; int m = int(tissu + 0.5); float g = bruit(grain, loc.xy * 70.0 + loc.z * 31.0), ru = 0.85, sp = 0.25, pli = bruit(grain, vec2(loc.x * 22.0 + loc.z * 17.0, loc.y * 5.0));
-	if (m == 0) { c *= 0.60 + 0.72 * floor(tt.w) / 9.0; ru = 0.62; sp = 0.35; c *= 0.88 + 0.24 * g; 
+	float px = length(fwidth(loc)), pres = 1.0 - smoothstep(0.0016, 0.0060, px), ht = 0.0, avant = smoothstep(0.02, 0.06, -loc.z), reflet = 0.0; // pres : le détail fin n'existe que de près ; ht : relief en mètres
+	if (m == 0) { c *= 0.60 + 0.72 * floor(tt.w) / 9.0; ru = 0.62; sp = 0.35; c *= 0.88 + 0.24 * g; float pore = bruit(grain, loc.xy * 190.0 + loc.z * 170.0); ht = (pore - 0.5) * 0.0002 * pres; ru = 0.54 + 0.14 * pore;
 		if (loc.y > cou.x) {
 			float x = abs(loc.x), y = loc.y, z = -loc.z, e = fwidth(y) + fwidth(x) + 0.0006, av = smoothstep(oeil.z - 0.055, oeil.z - 0.035, z); vec2 o = vec2(x - oeil.x, y - oeil.y);
 			c *= 1.0 - 0.30 * av * exp(-dot(o, o) / 0.00045); c *= 1.0 + 0.10 * av * exp(-(x * x / 0.00012 + (y - bouche.w) * (y - bouche.w) / 0.0004)); c *= 1.0 - 0.22 * smoothstep(bouche.x - 0.028, bouche.x - 0.055, y) * smoothstep(oeil.z - 0.02, oeil.z - 0.06, z);
@@ -32,10 +33,27 @@ void fragment() {
 		}
 	}
 	else if (m == 1) { c = lin(pal(tt.z)); float r = fract(tt.z * 37.0); if (r > 0.92) { float fi = fwidth(loc.y) * 24.0; c = mix(c, vec3(0.62), smoothstep(0.28 - fi, 0.28 + fi, abs(fract(loc.y * 24.0) - 0.5)) * 0.7); } else if (r > 0.72) { c = mix(c, vec3(0.66), smoothstep(0.013, 0.008, abs(loc.y - 1.22)) * 0.8 + smoothstep(0.03, 0.025, abs(loc.y - 1.30)) * 0.55); } else if (r > 0.52) { vec2 q = abs(fract(vec2(loc.x + loc.z * 0.4, loc.y) * 9.0) - 0.5); c *= 1.0 - 0.35 * step(0.36, q.x) - 0.3 * step(0.36, q.y); } }
+	if (m == 1 && pres > 0.0) { // col côtelé, boutonnière ou poche, piqûres
+		float y = loc.y, x = loc.x, r2 = fract(tt.z * 53.0), pt = smoothstep(0.35, 0.5, abs(fract((x + loc.z) * 160.0) - 0.5) + 0.12);
+		float ray = length(vec2(x, loc.z - 0.012)), col = (1.0 - smoothstep(0.088, 0.090, ray)) * smoothstep(cou.x - 0.10, cou.x - 0.09, y); c *= 1.0 - 0.22 * col * pres; ht += col * (0.0012 + 0.0005 * sin((atan(x, loc.z)) * 190.0) * pres);
+		c *= 1.0 - 0.30 * pres * pt * (1.0 - smoothstep(0.0008, 0.0020, abs(ray - 0.094))) * smoothstep(cou.x - 0.10, cou.x - 0.09, y);
+		if (r2 > 0.45) { float b = 1.0 - smoothstep(0.014, 0.0155, abs(x)); ht += 0.0014 * b * avant; c *= 1.0 - 0.25 * pres * avant * (1.0 - smoothstep(0.0008, 0.002, abs(abs(x) - 0.0125))) * smoothstep(0.35, 0.5, abs(fract(y * 160.0) - 0.5) + 0.12);
+			float d = length(vec2(x, (fract(y / 0.088) - 0.5) * 0.088)), bo = (1.0 - smoothstep(0.0052, 0.0060, d)) * avant; c = mix(c, mix(vec3(0.62), c * 0.35, step(0.6, r2)), bo * pres); ht += 0.0016 * bo; ru = mix(ru, 0.35, bo); }
+		if (fract(tt.z * 37.0) < 0.72 && (r2 < 0.30 || r2 > 0.70)) { vec2 q = vec2(x - 0.082, y - 1.265); float d = max(abs(q.x) - 0.045, abs(q.y) - 0.052 - 0.10 * (0.045 - abs(q.x)) * step(q.y, 0.0)); ht += 0.0012 * avant * (1.0 - smoothstep(-0.001, 0.001, d)); c *= 1.0 - 0.32 * pres * avant * (1.0 - smoothstep(0.0006, 0.0018, abs(d + 0.004))); }
+	}
 	else if (m == 2 || m == 6) { // pagne wax : médaillons et losanges ; le foulard prend les mêmes couleurs
 		vec3 a = lin(pal(tt.z * 3.7 + 0.13)), b = lin(pal(tt.z * 7.3 + 0.41)), d = lin(pal(tt.z * 5.1 + 0.77)); vec2 q = vec2(atan(loc.x, loc.z) * 2.86, loc.y * 12.0); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 f = fract(q) - 0.5; float l = length(f), an = atan(f.y, f.x); c = mix(a, b, smoothstep(0.40, 0.37, l + 0.03 * sin(an * 8.0))); c = mix(c, d, smoothstep(0.24, 0.21, l)); c = mix(c, a, smoothstep(0.12, 0.10, l)); c = mix(c, d, step(0.44, max(abs(f.x), abs(f.y)))); if (m == 6) { c = mix(a, b, step(0.5, fract((loc.x + loc.y * 1.5) * 16.0))); } }
 	else if (m == 3) { float h = fract(tt.z * 11.0); c = h < 0.4 ? vec3(0.060, 0.095, 0.170) : h < 0.6 ? vec3(0.040, 0.040, 0.046) : h < 0.8 ? vec3(0.30, 0.23, 0.14) : vec3(0.13, 0.145, 0.16); c *= 0.8 + 0.4 * g; }
-	else if (m == 4) { c *= 0.7 + 0.8 * g; ru = 0.95; sp = 0.1; } else if (m == 5) { ru = 0.45; sp = 0.4; } else if (m == 8) { ru = 0.18; sp = 0.6; float r = length(vec2(abs(loc.x) - oeil.x, loc.y - oeil.y)), e = fwidth(loc.y) + 0.0003; c = mix(vec3(0.62, 0.58, 0.53), vec3(0.045, 0.020, 0.011), 1.0 - smoothstep(0.0056, 0.0056 + e, r)); c = mix(c, vec3(0.004), 1.0 - smoothstep(0.0026, 0.0026 + e, r)); c *= 0.55 + 0.45 * smoothstep(0.006, -0.002, loc.y - oeil.y); }
-	if (m == 1 || m == 2 || m == 3 || m == 7) { float px = fwidth(loc.y) + fwidth(loc.x), tr = sin((loc.x + loc.z) * 1400.0) * sin(loc.y * 1400.0) * (1.0 - smoothstep(0.0007, 0.0020, px)); c *= (0.58 + 0.80 * pli) * (1.0 + 0.30 * tr); }
-	ALBEDO = c; ROUGHNESS = ru; SPECULAR = sp; if (!FRONT_FACING) { NORMAL = -NORMAL; } BACKLIGHT = c * (m == 0 ? vec3(0.26, 0.12, 0.08) : vec3(0.22)); EMISSION = lisere(NORMAL, VIEW, VIEW_MATRIX) * (c * 0.6 + 0.10) + c * soleil_col * 0.05 + (c * 0.92 + 0.015) * lueur / (1.0 + 0.3 * max(lueur.r, max(lueur.g, lueur.b)) * max(c.r, max(c.g, c.b))); // un peu de lumière renvoyée par le sol
+	else if (m == 4) { c *= 0.7 + 0.8 * g; ru = 0.95; sp = 0.1; } else if (m == 5) { ru = 0.45; sp = 0.4; } else if (m == 8) { ru = 0.18; sp = 0.6; vec2 o = vec2(abs(loc.x) - oeil.x, loc.y - oeil.y); float r = length(o), e = fwidth(loc.y) * 0.8 + 0.0002, an = atan(o.y, o.x);
+		vec3 iris = mix(vec3(0.085, 0.036, 0.016), vec3(0.020, 0.009, 0.005), smoothstep(0.0036, 0.0058, r)) * (0.75 + 0.5 * bruit(grain, vec2(an * 2.6, r * 40.0)) * pres) * (1.15 - 60.0 * o.y);
+		c = mix(vec3(0.50, 0.455, 0.41) * (1.0 - 0.45 * smoothstep(0.006, 0.0125, abs(o.x))), iris, 1.0 - smoothstep(0.0058, 0.0058 + e, r)); c = mix(c, vec3(0.003), 1.0 - smoothstep(0.0024, 0.0024 + e, r)); reflet = 1.0 - smoothstep(0.0009, 0.0009 + e, length(vec2(loc.x - sign(loc.x) * oeil.x + 0.0016, o.y - 0.0019)));
+		c *= 0.55 + 0.45 * smoothstep(0.006, -0.002, loc.y - oeil.y); }
+	if (m == 1 || m == 2 || m == 3 || m == 7) { // tissu : plis larges, plis fins, trame visible de près
+		vec2 u = vec2(loc.x + loc.z * 0.8, loc.y); float f1 = bruit(grain, vec2(u.x * 24.0 + u.y * 3.0, u.y * 12.0) + 9.0 * bruit(grain, u.yx * 16.0 + 40.0) + tt.z * 97.0), f2 = bruit(grain, vec2(u.x * 70.0 - u.y * 26.0, u.y * 24.0) + tt.z * 31.0);
+		float trame = m == 3 ? sin((u.x + u.y * 1.6) * 1500.0) : sin(u.x * 1900.0) * sin(u.y * 1900.0), fin = 1.0 - smoothstep(0.0005, 0.0017, px); ht += (f1 - 0.5) * 0.017 + (f2 - 0.5) * 0.008 + trame * 0.00012 * fin;
+		if (m == 3) { float co = abs(loc.z + 0.004); c *= 1.0 - 0.30 * pres * (1.0 - smoothstep(0.0008, 0.0024, co)); c = mix(c, vec3(0.42, 0.24, 0.07), 0.6 * pres * step(0.0, 0.4 - fract(tt.z * 11.0)) * (1.0 - smoothstep(0.0006, 0.0016, abs(co - 0.006))) * smoothstep(0.35, 0.5, abs(fract(u.y * 170.0) - 0.5) + 0.12)); }
+		c *= (0.76 + 0.26 * pli + 0.34 * f2) * (1.0 + 0.24 * trame * fin); ru = 0.90; }
+	if (!FRONT_FACING) { NORMAL = -NORMAL; }
+	{ vec3 dx = dFdx(VERTEX), dy = dFdy(VERTEX), r1 = cross(dy, NORMAL), r2 = cross(NORMAL, dx); float de = dot(dx, r1); vec3 gr = sign(de) * (dFdx(ht) * r1 + dFdy(ht) * r2); NORMAL = normalize(abs(de) * NORMAL - gr * (1.0 - smoothstep(0.010, 0.022, px))); }
+	ALBEDO = c; ROUGHNESS = ru; SPECULAR = sp; BACKLIGHT = c * (m == 0 ? vec3(0.26, 0.12, 0.08) : vec3(0.22)); EMISSION = lisere(NORMAL, VIEW, VIEW_MATRIX) * (c * 0.6 + 0.10) + c * soleil_col * 0.05 + (c * 0.92 + 0.015) * lueur / (1.0 + 0.3 * max(lueur.r, max(lueur.g, lueur.b)) * max(c.r, max(c.g, c.b))); EMISSION += vec3(0.55) * reflet; // un peu de lumière renvoyée par le sol
 }

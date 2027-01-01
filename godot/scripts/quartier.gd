@@ -60,8 +60,16 @@ func _cadre(p: PackedVector2Array) -> Rect2:
 func _exit_tree() -> void:
 	for c: RID in _solides.values(): if c.is_valid(): PhysicsServer3D.free_rid(c)
 
+func _decor_brut(n: int) -> PackedByteArray:
+	var b := FileAccess.get_file_as_bytes("res://donnees/decor.bin"); return b if b.size() == n else b.decompress(n, FileAccess.COMPRESSION_DEFLATE) # déjà à plat dans la version web
+## Le plan des routes. Dans le navigateur, la page l'a déjà téléchargé et remis en place (web/paquet.py).
+func _routes(n: int) -> PackedByteArray:
+	if OS.has_feature("web"):
+		var f := JavaScriptBridge.get_interface("window")
+		if f.routes != null: var r := JavaScriptBridge.js_buffer_to_packed_byte_array(f.routes); f.routes = null; return r
+	return FileAccess.get_file_as_bytes("res://donnees/lome.bin").decompress(n, FileAccess.COMPRESSION_DEFLATE)
 func _sol() -> void:
-	pixels = Image.create_from_data(taille.x, taille.y, false, Image.FORMAT_RGBAH, FileAccess.get_file_as_bytes("res://donnees/lome.bin").decompress(taille.x * taille.y * 8, FileAccess.COMPRESSION_DEFLATE))
+	pixels = Image.create_from_data(taille.x, taille.y, false, Image.FORMAT_RGBAH, _routes(taille.x * taille.y * 8))
 	var tz: Texture2D = load("res://textures/zones.png"); zones = tz.get_image(); if zones.is_compressed(): zones.decompress()
 	var mat := Matieres.shader("sol")
 	mat.set_shader_parameter("carte", ImageTexture.create_from_image(pixels)); mat.set_shader_parameter("zones", tz); mat.set_shader_parameter("origine", origine); mat.set_shader_parameter("etendue", etendue)
@@ -85,7 +93,7 @@ func _brins(tz: Texture2D) -> void:
 
 ## Le décor est rangé par petites cases. Autour du joueur on affiche les vrais modèles, un seul paquet par modèle ; plus loin, des boîtes de quelques faces.
 func _decor(d: Dictionary) -> void:
-	_lignes = FileAccess.get_file_as_bytes("res://donnees/decor.bin").decompress(int(d.lignes) * 80, FileAccess.COMPRESSION_DEFLATE).to_float32_array()
+	_lignes = _decor_brut(int(d.lignes) * 80).to_float32_array()
 	for modele: String in d.decor:
 		var l: Array = d.decor[modele]; var o := int(l[0]); var cs := {}
 		for i in range(1, l.size(), 3): cs[Vector2i(int(l[i]), int(l[i + 1]))] = Vector2i(o, int(l[i + 2])); o += int(l[i + 2])

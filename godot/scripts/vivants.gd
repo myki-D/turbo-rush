@@ -122,7 +122,7 @@ func _ouvrir(l: Lieu) -> void:
 		var q: Array = l.fiche.postes[i]; var h := Hote.new(); h.i = i; h.p = Vector3(q[0], q[1], q[2]); h.cap = q[3]; h.role = q[4]; h.groupe = int(q[5]) if h.role in ["table", "salon", "reunion", "eleve"] else 1000 + i; h.assise = q[6]; var k: String = h.role + str(h.groupe); h.rang = groupes.get(k, 0); groupes[k] = h.rang + 1; h.g.troncon = 0; h.g.dedans = true; h.g.allure = 1.0; h.g.phase = hasard(l.graine, i, 5); l.hotes.append(h)
 	for h in l.hotes: h.nb = groupes[h.role + str(h.groupe)]
 	var mus: String = {"lounge": "radio_afro", "maquis": "radio_highlife", "paillote": "radio_zouk", "restaurant": "radio_highlife", "villa": "radio_afro"}.get(l.genre, "")
-	if mus: l.son = AudioStreamPlayer3D.new(); l.son.stream = Meteo.boucle(mus); l.son.unit_size = 5.0 if l.genre == "restaurant" else 9.0; l.son.max_distance = 75; l.son.volume_db = -16.0 if l.genre == "restaurant" else -5.0; l.son.position = l.tr * Vector3(0, 2, -7 if l.genre != "villa" else -52); add_child(l.son)
+	if mus: l.son = AudioStreamPlayer3D.new(); l.son.set_meta("air", mus); l.son.stream = Meteo.boucle(mus); l.son.unit_size = 5.0 if l.genre == "restaurant" else 9.0; l.son.max_distance = 75; l.son.volume_db = -16.0 if l.genre == "restaurant" else -5.0; l.son.position = l.tr * Vector3(0, 2, -7 if l.genre != "villa" else -52); add_child(l.son)
 	if not l.fiche.parc.is_empty(): _garer(l)
 	_lampes(jeu.foyer())
 
@@ -144,6 +144,7 @@ func meubler() -> void:
 	reserver()
 	for l in lieux:
 		if l.dedans == null: continue
+		if l.son and l.son.stream == null: l.son.stream = Meteo.boucle(l.son.get_meta("air"))
 		if l.mat == null: _vider(l, false); _ouvrir(l)
 		elif not l.fiche.parc.is_empty() and l.autos.is_empty(): _garer(l)
 
@@ -154,18 +155,23 @@ func _garer(l: Lieu) -> void:
 	var v: Array = Voiture.fiches().filter(func(f: Dictionary) -> bool: return f.cle not in ["bus", "camion"]); _a_garer.clear()
 	for k in l.fiche.parc.size(): _a_garer.append([l, v, k])
 var _a_garer: Array = [] # une voiture par image : pas d'à-coup
+## Les voitures du garage reçoivent la lumière des rampes, et leurs vitres ne s'allument pas la nuit comme celles des maisons.
+var _verni: ShaderMaterial
+func _vernis() -> ShaderMaterial:
+	if _verni == null: _verni = Matieres.piece(); _verni.render_priority = 0; _verni.set_meta("voiture", true); _verni.set_shader_parameter("nuit", 0.0)
+	return _verni
 func _garer_une(l: Lieu, v: Array, k: int) -> void:
 	if l.dedans == null: return
 	var q: Array = l.fiche.parc[k]; var f: Dictionary = v[k % v.size()]
-	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.use_custom_data = true; mm.mesh = Matieres.maille("g_" + f.cle); mm.instance_count = 1; var c := Color(str(f.get("teintes", f.get("couleur", TEINTES[k % 10])))) if k < v.size() and not f.get("teintes", "") is Array else Color(TEINTES[(k * 3) % 10]); mm.set_instance_transform(0, Transform3D.IDENTITY); mm.set_instance_color(0, Color.WHITE); mm.set_instance_custom_data(0, c.srgb_to_linear()); var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.transform = l.tr * Transform3D(Basis(Vector3.UP, q[2] + PI), Vector3(q[0], 0.02, q[1])); mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; mi.layers = 2; mi.visibility_range_end = 30.0; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi); l.autos.append([f, c, mi, q])
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.use_custom_data = true; mm.mesh = Matieres.maille("g_" + f.cle); mm.instance_count = 1; var c := Color(str(f.get("teintes", f.get("couleur", TEINTES[k % 10])))) if k < v.size() and not f.get("teintes", "") is Array else Color(TEINTES[(k * 3) % 10]); mm.set_instance_transform(0, Transform3D.IDENTITY); mm.set_instance_color(0, Color.WHITE); mm.set_instance_custom_data(0, c.srgb_to_linear()); var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.transform = l.tr * Transform3D(Basis(Vector3.UP, q[2] + PI), Vector3(q[0], 0.02, q[1])); mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; mi.material_override = _vernis(); mi.layers = 2; mi.visibility_range_end = 45.0; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi); l.autos.append([f, c, mi, q])
 
 ## Les lampes du lieu le plus proche éclairent la pièce et les gens.
 func _lampes(p: Vector3) -> void:
-	var m := 6 if jeu.niveau < 2 else 12; var mieux: Lieu = null; var t := Time.get_ticks_msec() * 0.001
+	var m := 12; var mieux: Lieu = null; var t := Time.get_ticks_msec() * 0.001
 	for l in lieux:
 		if l.dedans == null or l.mat == null and l.fiche.lampes.is_empty(): continue
 		if mieux == null or l.ecart < mieux.ecart: mieux = l
-		if l.mat or l.mur: _eclairer(l, p, m, t, [l.mat, l.mur].filter(func(x: ShaderMaterial) -> bool: return x != null))
+		if l.mat or l.mur: _eclairer(l, p, m, t, [l.mat, l.mur, _verni if not l.autos.is_empty() else null].filter(func(x: ShaderMaterial) -> bool: return x != null))
 	if mieux and mieux.ecart < 12.0: _eclairer(mieux, p, m, t, _matieres_gens())
 	else: for x: ShaderMaterial in _matieres_gens(): x.set_shader_parameter("nb_lampes", 0)
 var _gm: Array = []
@@ -313,7 +319,7 @@ func dessiner(dt: float) -> void:
 	for l in lieux:
 		if l.hotes.is_empty(): continue
 		var af := affluence(l.genre, t); var loin := 19.0 if l.genre == "ecole" else 38.0
-		if l.son: var joue := af > 0 and (l.genre != "villa" or l.hotes.any(func(h: Hote) -> bool: return h.role == "fete" and h.la)); if joue != l.son.playing: l.son.playing = joue
+		if l.son and l.son.stream: var joue := af > 0 and (l.genre != "villa" or l.hotes.any(func(h: Hote) -> bool: return h.role == "fete" and h.la)); if joue != l.son.playing: l.son.playing = joue
 		for h in l.hotes:
 			if h.bouge or not h.la and _im % 8 == h.i % 8 or _im % 24 == h.i % 24: _jouer(l, h, t, heure, af)
 			if not h.la: continue

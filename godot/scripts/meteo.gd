@@ -19,7 +19,9 @@ var _eclair := 0.0
 var _grondement := -1.0
 var _tonne := 20.0
 
-static func boucle(n: String) -> AudioStreamWAV: var w: AudioStreamWAV = load("res://sons/%s.wav" % n).duplicate(); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_end = int(w.get_length() * w.mix_rate); return w
+static func boucle(n: String) -> AudioStreamWAV:
+	if not ResourceLoader.exists("res://sons/%s.wav" % n): return null # version web : les radios arrivent juste après
+	var w: AudioStreamWAV = load("res://sons/%s.wav" % n).duplicate(); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_end = int(w.get_length() * w.mix_rate); return w
 
 func _ready() -> void:
 	_mat.shader = load("res://shaders/pluie.gdshader"); var q := QuadMesh.new(); q.size = Vector2(1, 1); q.material = _mat; var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = q; mm.instance_count = 1800; mm.custom_aabb = AABB(Vector3(-9000, -50, -9000), Vector3(18000, 200, 18000)); var al := RandomNumberGenerator.new(); al.seed = 3

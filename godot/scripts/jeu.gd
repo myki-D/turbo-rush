@@ -12,10 +12,10 @@ const JOURNEE := 1440.0
 const QUALITES := ["Auto", "Léger", "Beau", "Ultra"]
 ## Du plus rapide au plus beau. haut : lignes d'image 3D ; ombre : portée ; coupes : cascades ; r : rayon des vrais modèles.
 const NIVEAUX := [
-	{haut = 480, msaa = 0, ombre = 32.0, coupes = 1, atlas = 1024, r = 85.0, lueur = false, autos = 9, gens = 14, riche = false},
-	{haut = 600, msaa = 0, ombre = 42.0, coupes = 1, atlas = 1024, r = 105.0, lueur = false, autos = 13, gens = 22, riche = false},
-	{haut = 720, msaa = 0, ombre = 52.0, coupes = 1, atlas = 2048, r = 130.0, lueur = true, autos = 17, gens = 32, riche = false},
-	{haut = 900, msaa = 0, ombre = 65.0, coupes = 1, atlas = 2048, r = 160.0, lueur = true, autos = 21, gens = 44, riche = false},
+	{haut = 600, msaa = 0, ombre = 32.0, coupes = 1, atlas = 1024, r = 85.0, lueur = false, autos = 9, gens = 14, riche = false},
+	{haut = 720, msaa = 0, ombre = 42.0, coupes = 1, atlas = 1024, r = 105.0, lueur = false, autos = 13, gens = 22, riche = false},
+	{haut = 900, msaa = 0, ombre = 52.0, coupes = 1, atlas = 2048, r = 130.0, lueur = true, autos = 17, gens = 32, riche = false},
+	{haut = 1080, msaa = 0, ombre = 65.0, coupes = 1, atlas = 2048, r = 160.0, lueur = true, autos = 21, gens = 44, riche = false},
 	{haut = 1080, msaa = 1, ombre = 90.0, coupes = 1, atlas = 2048, r = 175.0, lueur = true, autos = 26, gens = 60, riche = true},
 	{haut = 1440, msaa = 1, ombre = 150.0, coupes = 2, atlas = 4096, r = 240.0, lueur = true, autos = 32, gens = 80, riche = true},
 	{haut = 2160, msaa = 2, ombre = 300.0, coupes = 4, atlas = 4096, r = 330.0, lueur = true, autos = 38, gens = 120, riche = true},
@@ -90,26 +90,35 @@ func _ready() -> void:
 	appliquer(); quartier.suivre(voiture.global_position, true); _echauffer()
 	if "essai" in OS.get_cmdline_user_args() and ResourceLoader.exists("res://essais/essai.gd"): var e: Node = load("res://essais/essai.gd").new(); e.jeu = self; add_child(e)
 
+## Version web : attend que le navigateur ait fini les programmes graphiques en cours (window.enCours, dans web/page.html).
+func _programmes() -> void:
+	for i in 1200:
+		await get_tree().process_frame
+		if int(JavaScriptBridge.eval("window.enCours?window.enCours():0")) == 0: return
 ## Avant « Jouer », tout ce qui peut apparaître en route (fumée, pluie, nuit, sol fin ou allégé…) est dessiné une fois : les programmes graphiques sont prêts, sans gel en conduisant.
 var pret := false
 func _echauffer() -> void:
 	if OS.get_environment("LD_VITE"): pret = true; return # photos d'essai : inutile de tout préparer
 	var im := func(n: int) -> void: for i in n: await get_tree().process_frame
 	var vp := get_viewport(); var ech := vp.scaling_3d_scale; await im.call(1); vp.scaling_3d_scale = 0.25 # très petite image : seule la fabrication des programmes compte
-	lumiere.preparer(not doigts(), niveau, RenderingServer.get_current_rendering_method() == "gl_compatibility"); await im.call(1); var lueur := env.glow_enabled; var riche: bool = NIVEAUX[niveau].riche
-	voiture.echauffer(true); meteo.echauffer(true); missions.echauffer(true); env.glow_enabled = true; await im.call(2)
-	voiture.echauffer(false); meteo.echauffer(false); missions.echauffer(false); Matieres.richesse(not riche); await im.call(2)
-	Matieres.richesse(riche); env.glow_enabled = lueur; var vu: Array = _lampes.map(func(l: OmniLight3D) -> bool: return l.visible)
-	effets._rochers.visible = true; quartier.herbes.visible = true; quartier.herbes.multimesh.visible_instance_count = maxi(900, quartier.herbes.multimesh.visible_instance_count); effets._vent.visible = true; effets._chauffe = 99
-	for c: Array in [[true, true], [true, false], [false, true], [false, false]]: # lampadaires et phares, ensemble puis séparément
-		for l in _lampes: l.omni_range = 900.0; l.light_energy = 0.001; l.visible = c[0]; l.position = foyer()
-		voiture.phares(c[1], true)
-		for r: Array in [[false, false], [true, false]] + ([] if doigts() else [[true, true]]): env.glow_enabled = r[0]; Matieres.richesse(r[1]); voiture.echauffer(true); meteo.echauffer(true); await im.call(1) # halo et sol fin : les trois familles de niveaux
+	var lueur := env.glow_enabled; var riche: bool = NIVEAUX[niveau].riche; var vu: Array = _lampes.map(func(l: OmniLight3D) -> bool: return l.visible)
+	for tour in 2 if web else 1: # dans le navigateur : un tour pour tout commander d'un coup, un tour pour tout dessiner une fois prêt
+		if tour: await _programmes()
+		lumiere.preparer(not doigts(), niveau, RenderingServer.get_current_rendering_method() == "gl_compatibility"); await im.call(1)
+		voiture.echauffer(true); meteo.echauffer(true); missions.echauffer(true); env.glow_enabled = true; await im.call(2)
+		voiture.echauffer(false); meteo.echauffer(false); missions.echauffer(false); Matieres.richesse(not riche); await im.call(2)
+		Matieres.richesse(riche); env.glow_enabled = lueur
+		effets._rochers.visible = true; quartier.herbes.visible = true; quartier.herbes.multimesh.visible_instance_count = maxi(900, quartier.herbes.multimesh.visible_instance_count); effets._vent.visible = true; effets._chauffe = 99
+		for c: Array in [[true, true], [true, false], [false, true], [false, false]]: # lampadaires et phares, ensemble puis séparément
+			for l in _lampes: l.omni_range = 900.0; l.light_energy = 0.001; l.visible = c[0]; l.position = foyer()
+			voiture.phares(c[1], true)
+			for r: Array in [[false, false], [true, false]] + ([] if doigts() else [[true, true]]): env.glow_enabled = r[0]; Matieres.richesse(r[1]); voiture.echauffer(true); meteo.echauffer(true); await im.call(1) # halo et sol fin : les trois familles de niveaux
 	effets._chauffe = 1; reglage()
 	for l in _lampes: l.omni_range = 19.0; l.light_energy = 16.0; l.visible = vu[0]
 	voiture.echauffer(false); meteo.echauffer(false); voiture.phares(nuit > 0.2 or meteo.ciel > 0.6); lumiere.preparer(false, niveau, RenderingServer.get_current_rendering_method() == "gl_compatibility"); vp.scaling_3d_scale = ech
 	if not "essai" in OS.get_cmdline_user_args(): chez_soi() # la route est prête : la partie commence au salon
-	await im.call(4); pret = true; _temps.clear(); _pause = 2.0
+	await im.call(4); if web: await _programmes(); await im.call(2)
+	pret = true; _temps.clear(); _pause = 2.0
 	if web: JavaScriptBridge.eval("window.pret&&window.pret()"); _telecharger_lieux()
 
 func appliquer() -> void:
@@ -177,15 +186,15 @@ func reglage() -> void:
 	if vivants.clos: n.ombre = minf(n.ombre, 30.0) # entre des murs, la ville lointaine ne se voit presque pas
 	soleil.directional_shadow_max_distance = n.ombre; soleil.directional_shadow_split_1 = 0.22 if n.coupes == 2 else 0.07; soleil.directional_shadow_split_2 = 0.2; soleil.directional_shadow_split_3 = 0.48; soleil.directional_shadow_blend_splits = n.coupes > 1; soleil.directional_shadow_fade_start = 0.75; soleil.shadow_bias = 0.04; soleil.shadow_normal_bias = 1.4
 	RenderingServer.directional_shadow_atlas_set_size(n.atlas, true); RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW if niveau < 4 or simple else RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)
-	env.glow_enabled = n.lueur; quartier.herbes.visible = niveau > 0 and not vivants.clos; quartier.herbes.multimesh.visible_instance_count = [0, 900, 1600, 2600, 3800, 5000, 5000][niveau]; quartier.portee_ombre = n.ombre; quartier.portee(minf(n.r, 65.0) if vivants.clos else n.r); vie.nombre(n.autos, n.gens); vie.detail = 420.0 if niveau > 3 else 190.0; effets.niveau(niveau); lumiere.niveau(niveau, simple)
-	Matieres.richesse(n.riche); quartier.ombres(niveau > 2); if web: JavaScriptBridge.eval("window.lignes=%d" % (DEFINITIONS[definition] if definition else [900, 900, 1080, 1080, 1440, 2160, 4320][niveau])); Matieres.shader("sol").set_shader_parameter("pas", 0 if web or doigts() or niveau < 4 else 16 if niveau < 6 else 32)
+	env.glow_enabled = n.lueur; quartier.herbes.visible = niveau > 0 and not vivants.clos; quartier.herbes.multimesh.visible_instance_count = [0, 900, 1600, 2600, 3800, 5000, 5000][niveau]; quartier.portee_ombre = n.ombre; quartier.portee(minf(n.r, 65.0) if vivants.clos else n.r); vie.nombre(n.autos, n.gens); effets.niveau(niveau); lumiere.niveau(niveau, simple)
+	Matieres.richesse(n.riche); quartier.ombres(niveau > 2); if web: JavaScriptBridge.eval("window.lignes=%d" % (DEFINITIONS[definition] if definition else [1080, 1080, 1080, 1440, 1440, 2160, 4320][niveau])); Matieres.shader("sol").set_shader_parameter("pas", 0 if web or doigts() or niveau < 4 else 16 if niveau < 6 else 32)
 
 ## Une définition choisie est respectée, même au-delà de l'écran (l'image est alors calculée plus fine puis réduite).
 func _echelle() -> float: var h := maxf(1.0, get_window().size.y); var e := clampf(DEFINITIONS[definition] / h, 0.3, 2.0) if definition else clampf(NIVEAUX[niveau].haut / h, 0.4, 1.0); return maxf(0.3, e * _finesse)
 func nom_definition() -> String: return ["Auto", "720p", "1080p", "1440p", "4K"][definition]
 func changer_definition() -> void: definition = (definition + 1) % DEFINITIONS.size(); _reprendre(); appliquer()
 func changer_compteur() -> void: compteur = not compteur; sauver()
-func _reprendre() -> void: _finesse = 1.0; _attente = 45.0; _plafond = 6; _fige = false; _debut = 0.0; _pause = 2.0; _lent = 0; _temps.clear()
+func _reprendre() -> void: _finesse = 1.0; _essaye = {}; _attente = 45.0; _plafond = 6; _fige = false; _debut = 0.0; _pause = 2.0; _lent = 0; _temps.clear()
 func nom_image() -> String:
 	var s := get_window().size; var e := _echelle(); return "%d × %d · %s%s" % [roundi(s.x * e), roundi(s.y * e), nom_qualite() if qualite else "Auto %d/6" % (niveau + 1), " · " + puce if puce else ""]
 ## Sans carte graphique, le navigateur dessine au processeur : aucun réglage ne peut alors atteindre 60 images par seconde.
@@ -198,6 +207,11 @@ func _surveiller() -> void:
 	var t := Time.get_ticks_usec(); var ms := (t - _dernier) / 1000.0; _dernier = t
 	if _fige or ms > 400: _temps.clear(); return
 	if _pause > 0: _pause -= ms / 1000.0; return
+	if _essaye: # on vient d'alléger l'image : si ça n'a presque rien changé, le frein est ailleurs, et on rend la netteté
+		_temps.append(ms); if _temps.size() < 40: return
+		var e := _temps.duplicate(); e.sort(); _temps.clear(); var r := _essaye; _essaye = {}
+		if e[e.size() / 2] > _avant * 0.9: _finesse = r.finesse; _plafond = maxi(_plafond, r.niveau); _niveau(r.niveau); _pause = 90.0
+		return
 	_temps.append(ms); if _temps.size() < 40 and not (_temps.size() == 12 and Array(_temps).min() > 27.0): return # nettement trop lent : on réagit en 12 images
 	var l := _temps.duplicate(); l.sort(); var med: float = l[l.size() / 2]; var haut: float = l[int(l.size() * 0.85)]; _temps.clear()
 	if med > 18.6 or haut > 30.0:
@@ -205,11 +219,11 @@ func _surveiller() -> void:
 		_lent = 0
 		if _debut == 0.0: _debut = med
 		if qualite: # réglage choisi : les matières restent, seule la finesse de l'image suit la machine
-			if _finesse > 0.5: _finesse = maxf(0.5, _finesse * (0.72 if med > 27 else 0.86)); _pause = 1.0; _stable = 0.0; get_viewport().scaling_3d_scale = _echelle()
+			if _finesse > 0.8: _essaye = {finesse = _finesse, niveau = niveau}; _avant = med; _finesse = maxf(0.8, _finesse * 0.88); _pause = 1.0; _stable = 0.0; get_viewport().scaling_3d_scale = _echelle()
 			return
 		_stable = 0.0
 		_attente = minf(_attente * 2.0, 1200.0) # chaque essai raté espace les suivants : pas d'à-coups répétés
-		if niveau > 0: _plafond = niveau - 1; _niveau(maxi(0, niveau - (3 if med > 45 else 2 if med > 27 else 1)))
+		if niveau > 0: _essaye = {finesse = _finesse, niveau = niveau}; _avant = med; _plafond = niveau - 1; _niveau(maxi(0, niveau - (3 if med > 45 else 2 if med > 27 else 1)))
 		elif definition: definition = 0; hud.annoncer("Image en Auto pour rester fluide"); _niveau(1)
 		elif med > _debut * 0.9 and _debut > 0: _fige = true; _niveau(1) # l'écran ou la machine bloque ailleurs : inutile d'enlaidir
 		else: _fige = true
@@ -223,6 +237,8 @@ func _surveiller() -> void:
 		if _stable > 7.0 and niveau < mini(_plafond, 5): _stable = 0.0; _niveau(niveau + 1)
 var _calme := 0.0
 var _finesse := 1.0
+var _essaye := {}
+var _avant := 0.0
 var _attente := 45.0
 func _niveau(n: int) -> void: _calme = 0.0; niveau = n; _pause = 1.2; appliquer()
 
@@ -252,7 +268,7 @@ func _telecharger_lieux() -> void:
 	if ResourceLoader.exists("res://modeles/kit/g_t2.glb"): vivants.reserver(); return
 	var ok := JavaScriptBridge.create_callback(func(a: Array) -> void:
 		var f := FileAccess.open("user://lieux.pck", FileAccess.WRITE); if f == null: return
-		f.store_buffer(JavaScriptBridge.js_buffer_to_packed_byte_array(a[0])); f.close(); if ProjectSettings.load_resource_pack("user://lieux.pck"): vivants.meubler())
+		f.store_buffer(JavaScriptBridge.js_buffer_to_packed_byte_array(a[0])); f.close(); if ProjectSettings.load_resource_pack("user://lieux.pck"): vivants.meubler(); hud.revoir_vignettes(); if ambiance.station: ambiance.regler(ambiance.station))
 	_retours.append(ok); JavaScriptBridge.get_interface("window").chargerVoiture("lieux", ok)
 
 var _rue: AudioStreamPlayer3D
@@ -320,6 +336,8 @@ func chez_soi() -> void:
 	var l := vivants.villa; if l == null: return
 	monter(); voiture.placer(l.tr * Transform3D(Basis(Vector3.UP, PI), Vector3(5.5, 0.05, -11.5))); var o := l.tr * Vector3(-3.0, 0.32, -32.0)
 	voiture.velocity = Vector3.ZERO; voiture.conducteur = false; pieton.sortir(o, l.a + PI); camera._pret = false; camera.near = 0.08; hud.a_pied(true); quartier.suivre(o, true); vivants.ici = l; vivants._corps(l) if l.corps == null else null
+	if l.dedans == null: vivants._ouvrir(l) # le salon est meublé avant la première image
+	vivants.abrite = true; vivants._clos = 6; vivants.clos = true; reglage()
 func proche_voiture() -> bool: # assez près pour remonter
 	var l := voiture.global_transform.affine_inverse() * pieton.global_position; var b: Array = voiture.fiche.boite; return pieton.actif and not pieton.ko and absf(l.x) < float(voiture.fiche.get("demi_l", 0.93)) + 1.7 and l.z > float(b[1]) - 1.3 and l.z < float(b[4]) + 1.3
 func monter() -> void:

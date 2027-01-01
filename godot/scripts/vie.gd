@@ -346,7 +346,7 @@ func _dessiner(g: Passant, p: Vector2, cap: float, anim: String, cad: float, dt:
 	if g.etat == 1 and not g.chute: t = Transform3D(Basis(Vector3.UP, g.cap) * Basis(Vector3.RIGHT, g.bascule), Vector3(p.x, y + g.y, p.y)) * Transform3D(Basis(), Vector3(0, -0.95, 0))
 	else: t = Transform3D(Basis(Vector3.UP, cap) * Basis(Vector3.RIGHT, g.pli.x) * Basis(Vector3.BACK, g.pli.y), Vector3(p.x, y, p.y))
 	g.place = t
-	var niv := 0 if fc * fc + dc * 0.3 < (30.0 if g.dedans else detail) else 1; var nb: Array = _nb[g.modele]; var mm: MultiMesh = _gm[g.modele][niv]; var rg: int = nb[niv]; if rg >= mm.instance_count: return
+	var niv := 0 if fc * fc + dc * 0.3 < (60.0 if g.dedans else detail) else 1; var nb: Array = _nb[g.modele]; var mm: MultiMesh = _gm[g.modele][niv]; var rg: int = nb[niv]; if rg >= mm.instance_count: return
 	nb[niv] = rg + 1; mm.set_instance_transform(rg, t); mm.set_instance_custom_data(rg, Color(ra, rb, g.graine, floorf(g.teint * 9.0) + me * 0.97))
 
 func acte(g: Passant, nom: String, duree: float) -> void: g.acte = nom; g.acte_t = 0.0; g.acte_d = duree

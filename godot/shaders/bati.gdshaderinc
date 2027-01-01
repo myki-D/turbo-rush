@@ -8,7 +8,7 @@ varying vec3 loc; varying vec3 monde; varying vec3 nl; varying flat float id; va
 #ifdef DEDANS
 uniform vec4 lampes[18]; uniform vec4 teintes[18]; uniform int nb_lampes = 0; uniform float occlusion = 0.55; // xyz et force ; couleur et fond
 vec3 adouci(vec3 x) { float l = max(x.r, max(x.g, x.b)); return mix(vec3(dot(x, vec3(0.3, 0.55, 0.15))), x, 0.84) / (1.0 + 0.45 * l); }
-vec3 eclairage(vec3 p, vec3 n) { vec3 s = vec3(0.0); for (int i = 0; i < nb_lampes; i++) { vec3 d = lampes[i].xyz - p; float l2 = dot(d, d); if (l2 < 110.0) { s += teintes[i].rgb * lampes[i].w * (0.30 + 0.70 * max(dot(n, d * inversesqrt(l2)), 0.0)) * (1.0 - smoothstep(30.0, 110.0, l2)) / (1.0 + 0.11 * l2) + teintes[i].rgb * lampes[i].w * teintes[i].w * 0.22; } } return s; }
+vec3 eclairage(vec3 p, vec3 n) { vec3 s = vec3(0.0); for (int i = 0; i < nb_lampes; i++) { vec3 d = lampes[i].xyz - p; float l2 = dot(d, d); if (l2 < 110.0) { s += teintes[i].rgb * lampes[i].w * (0.30 + 0.70 * max(dot(n, d * inversesqrt(l2)), 0.0)) * (1.0 - smoothstep(30.0, 110.0, l2)) / (1.0 + 0.11 * l2) + teintes[i].rgb * lampes[i].w * teintes[i].w * 0.22 * (1.0 - smoothstep(40.0, 110.0, l2)); } } return s; }
 #endif
 void vertex() { loc = VERTEX; nl = NORMAL; id = floor(UV2.x * 32.0); tt = INSTANCE_CUSTOM; monde = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 float joint(vec2 q, vec2 t, float e, float px) { vec2 f = abs(fract(q / t) - 0.5) * t; return max(smoothstep(t.x * 0.5 - e, t.x * 0.5 - e * 0.4, f.x), smoothstep(t.y * 0.5 - e, t.y * 0.5 - e * 0.4, f.y)) * (1.0 - smoothstep(0.15, 0.6, px / min(t.x, t.y))); }

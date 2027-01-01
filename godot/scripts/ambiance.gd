@@ -19,7 +19,7 @@ func _ready() -> void:
 	regler(station)
 
 func regler(i: int) -> void:
-	station = posmod(i, STATIONS.size()); _radio.stop(); if station: _radio.stream = Meteo.boucle(STATIONS[station][1]); _radio.play(randf() * 8.0)
+	station = posmod(i, STATIONS.size()); _radio.stop(); if station: _radio.stream = Meteo.boucle(STATIONS[station][1]); if station and _radio.stream: _radio.play(randf() * 8.0)
 func nom() -> String: return STATIONS[station][0]
 
 func suivre(dt: float) -> void:
