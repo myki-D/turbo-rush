@@ -33,6 +33,7 @@ var _file: Array = []
 var _choix: Array = []
 var _mat_loin: ShaderMaterial
 var _formes := {}
+var _solides_de := {}
 var coques := {} # position -> bâtiment visible de la rue
 var places: Array = [] # lieux où l'on entre : modèle, x, z, angle
 var _pas_zone := 2.5
@@ -43,7 +44,7 @@ var portee_ombre := 75.0
 const OMBRE_VRAIE := ["manguier", "flamboyant", "cocotier", "palmier", "lampe", "poteau", "feu", "moto", "v", "passerelle", "conteneurs", "panneau"] # le reste passe par les boîtes
 
 func _ready() -> void:
-	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://donnees/lome.json")); fiches = JSON.parse_string(FileAccess.get_file_as_string("res://donnees/lieux.json"))
+	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://donnees/lome.json")); fiches = JSON.parse_string(FileAccess.get_file_as_string("res://donnees/lieux.json")); _solides_de = JSON.parse_string(FileAccess.get_file_as_string("res://donnees/solides.json"))
 	taille = Vector2i(int(d.taille[0]), int(d.taille[1])); origine = Vector2(d.origine[0], d.origine[1]); etendue = Vector2(d.etendue[0], d.etendue[1]); resolution = d.resolution; depart = Vector3(d.depart[0], 0, d.depart[1]); angle_depart = d.depart[2]; _pas_zone = d.zones; noeuds = d.noeuds; objets = d.objets; feux = d.get("feux", []); lieux = d.lieux
 	for t: Dictionary in d.troncons:
 		var p := PackedVector2Array(); for q: Array in t.p: p.append(Vector2(q[0], q[1]))
@@ -103,7 +104,7 @@ func _decor(d: Dictionary) -> void:
 	places = d.get("places", []); var entrables := places.map(func(b: Array) -> String: return b[0])
 	for b: Array in d.reperes: # grands repères : toujours les vrais
 		var tr := Transform3D(Basis(Vector3.UP, b[3]), Vector3(b[1], 0, b[2])); var mi := MeshInstance3D.new(); mi.mesh = Matieres.maille(b[0]); mi.transform = tr; mi.visibility_range_end = 1700 if fiches[b[0]][4] > 25 else 900 if fiches[b[0]][4] > 6.5 else 420; add_child(mi); coques[Vector2i(roundi(b[1]), roundi(b[2]))] = mi; var f: Variant = _forme(b[0]) if not b[0] in entrables else null
-		if f: var c := StaticBody3D.new(); c.collision_layer = 2; c.collision_mask = 0; c.transform = tr; var cs := CollisionShape3D.new(); cs.shape = f[0]; cs.position = f[1]; c.add_child(cs); add_child(c)
+		if f: var c := StaticBody3D.new(); c.collision_layer = 2; c.collision_mask = 0; c.transform = tr; add_child(c); for q2: Array in f: var cs := CollisionShape3D.new(); cs.shape = q2[0]; cs.position = q2[1]; c.add_child(cs)
 	_mat_loin = ShaderMaterial.new(); _mat_loin.shader = load("res://shaders/loin.gdshader"); _mat_loin.set_shader_parameter("origine", origine); _mat_loin.set_shader_parameter("carre", CASE); _mat_loin.set_shader_parameter("bas", BAS); _mat_loin.set_shader_parameter("arbres", ARBRES); _mat_loin.set_shader_parameter("centre", Vector2(1e6, 1e6)); _mat_loin.set_shader_parameter("rayon", 1.0)
 	_mm_ombre = _paquet(_maison_loin()); var mo := ShaderMaterial.new(); mo.shader = load("res://shaders/ombre_boite.gdshader"); _mm_ombre.mesh.surface_set_material(0, mo); _mm_ombre.custom_aabb = AABB(Vector3(origine.x, -5, origine.y), Vector3(etendue.x, 230, etendue.y)); var io := MultiMeshInstance3D.new(); io.multimesh = _mm_ombre; io.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; io.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(io)
 	var formes := [_maison_loin(), _arbre_loin(), _palmier_loin()]; for m: Mesh in formes: m.surface_set_material(0, _mat_loin)
@@ -147,7 +148,7 @@ func _obstacles(p: Vector2, tout := false) -> void:
 					var f: Variant = _formes[modele]; if not f: continue
 					if not b.is_valid(): b = PhysicsServer3D.body_create(); PhysicsServer3D.body_set_mode(b, PhysicsServer3D.BODY_MODE_STATIC); PhysicsServer3D.body_set_collision_layer(b, 2); PhysicsServer3D.body_set_collision_mask(b, 0); PhysicsServer3D.body_set_state(b, PhysicsServer3D.BODY_STATE_TRANSFORM, Transform3D(Basis(), cen))
 					var q: Vector2i = _cases[modele][c]
-					for i in range(q.x * 20, (q.x + q.y) * 20, 20): PhysicsServer3D.body_add_shape(b, f[0].get_rid(), Transform3D(Basis(Vector3.UP, atan2(_lignes[i + 2], _lignes[i])), Vector3(_lignes[i + 3], 0, _lignes[i + 11]) - cen) * Transform3D(Basis(), f[1]))
+					for i in range(q.x * 20, (q.x + q.y) * 20, 20): var t := Transform3D(Basis(Vector3.UP, atan2(_lignes[i + 2], _lignes[i])), Vector3(_lignes[i + 3], 0, _lignes[i + 11]) - cen); for q2: Array in f: PhysicsServer3D.body_add_shape(b, q2[0].get_rid(), t * Transform3D(Basis(), q2[1]))
 				if b.is_valid(): PhysicsServer3D.body_set_space(b, get_world_3d().space)
 				_solides[c] = b; fait += 1; if not tout: return
 	if fait == 0 and _solides.size() > 90:
@@ -253,30 +254,35 @@ func regarder(c: Camera3D) -> void:
 	if ma == _mien: return
 	_mien = ma; for m: String in _masques: _noeuds_mm[m].visible = _masques[m] & ma != 0
 
+## Obstacles d'un modèle : la forme réelle du bâtiment à hauteur de voiture (outils/solides.py), jamais son encombrement : ni auvent, ni parvis, ni cour ne bloque.
 func _forme(modele: String) -> Variant:
+	if _solides_de.has(modele):
+		return (_solides_de[modele] as Array).map(func(q: Array) -> Array: var x := BoxShape3D.new(); x.size = Vector3(q[2] - q[0], q[4], q[3] - q[1]); return [x, Vector3((q[0] + q[2]) / 2.0, q[4] / 2.0, (q[1] + q[3]) / 2.0)])
 	var e: Array = fiches[modele]; var f := modele.get_slice("_", 0); var r := 0.0
 	match f:
 		"herbe", "haie", "pirogue", "cable": return null
-		"passerelle": r = 0.6
 		"lampe", "feu", "poteau": r = 0.14
 		"manguier", "flamboyant", "cocotier", "palmier": r = 0.26
-		"lions", "colombe": r = 7.0
-	if r > 0: var c := CylinderShape3D.new(); c.radius = r; c.height = 6.0; return [c, Vector3(0, 3, 0)]
+	if r > 0: var c := CylinderShape3D.new(); c.radius = r; c.height = 6.0; return [[c, Vector3(0, 3, 0)]]
 	var b := BoxShape3D.new(); b.size = Vector3(e[2] - e[0], e[4], e[3] - e[1]); var o := Vector3((e[0] + e[2]) / 2.0, e[4] / 2.0, -(e[1] + e[3]) / 2.0)
-	if f == "avion": b.size = Vector3(4, 8, 36); o = Vector3(0, 4, 0)
-	match f: # cours et parvis où l'on peut rouler
-		"yas": b.size.z = 12.8; o.z = -6.0
-		"station": b.size = Vector3(16, 4, 6); o = Vector3(0, 2, -8)
-		"bar": b.size = Vector3(11, 4, 4.4); o = Vector3(0, 2, -4)
-		"stade": b.size = Vector3(100, 20, 82); o = Vector3(0, 10, 0)
-		"independance": b.size = Vector3(13, 14, 3); o = Vector3(0, 7, 0)
-		"concession", "supermarche", "hotel", "banque": b.size.z = e[3] + 5.5; o.z = -(e[3] - 5.5) / 2.0
-	return [b, o]
+	return [[b, o]]
 
+## Le bout de la carte se voit : un mur d'enceinte à terre, des bouées dans l'eau ; jamais d'obstacle invisible.
 func _limites() -> void:
-	var a := origine + Vector2(6, 6); var b := origine + etendue - Vector2(6, 6); var corps := StaticBody3D.new(); corps.name = "Limites"; corps.collision_layer = 2; add_child(corps)
+	var a := origine + Vector2(6, 6); var b := origine + etendue - Vector2(6, 6); var corps := StaticBody3D.new(); corps.name = "Limites"; corps.collision_layer = 2; add_child(corps); var murs: Array[Transform3D] = []; var bouees: Array[Transform3D] = []; var long: float = fiches.cloture[2] - fiches.cloture[0]
 	for q in [[(a.x + b.x) / 2, a.y, b.x - a.x, 0.6], [(a.x + b.x) / 2, b.y, b.x - a.x, 0.6], [a.x, (a.y + b.y) / 2, 0.6, b.y - a.y], [b.x, (a.y + b.y) / 2, 0.6, b.y - a.y]]:
 		var s := CollisionShape3D.new(); var f := BoxShape3D.new(); f.size = Vector3(q[2], 30, q[3]); s.shape = f; s.position = Vector3(q[0], 15, q[1]); corps.add_child(s)
+		var x: bool = q[2] > q[3]; var n := ceili(maxf(q[2], q[3]) / long); var d := Vector2(q[0], q[1]) - (Vector2(q[2], 0) if x else Vector2(0, q[3])) / 2
+		for i in n:
+			var p := d + (Vector2(1, 0) if x else Vector2(0, 1)) * (i + 0.5) * long; var w := Vector3(p.x, 0, p.y)
+			if eau(w) > 1.0: murs.append(Transform3D(Basis(Vector3.UP, 0.0 if x else PI / 2) * Basis.from_scale(Vector3(1.0, 1.25, 1.0)), w))
+			elif i % 4 == 0: bouees.append(Transform3D(Basis(), w - Vector3(0, 0.55, 0)))
+	var bo := SphereMesh.new(); bo.radius = 0.55; bo.height = 1.3; bo.radial_segments = 12; bo.rings = 6; var mb := StandardMaterial3D.new(); mb.albedo_color = Color("#e8541c"); mb.roughness = 0.45; bo.material = mb
+	for q: Array in [[Matieres.maille("cloture"), murs, true], [bo, bouees, false]]:
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = q[2]; mm.use_custom_data = q[2]; mm.mesh = q[0]; mm.instance_count = q[1].size()
+		for i in mm.instance_count:
+			mm.set_instance_transform(i, q[1][i]); if q[2]: mm.set_instance_color(i, Color.WHITE); mm.set_instance_custom_data(i, Color(0.9, 0.87, 0.8, 0.5))
+		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(mi)
 
 ## Carte sous un point : x bord de la route (négatif = dessus), y longueur, z écart au milieu, w type * 32 + distance au carrefour.
 func lire(p: Vector3) -> Vector4:

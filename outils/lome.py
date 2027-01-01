@@ -336,8 +336,10 @@ if __name__ == "__main__":
     except FileNotFoundError: pass
     exec(open(os.path.join(ICI, "lome_lieux.py"), encoding="utf-8").read())
     exec(open(os.path.join(ICI, "lome_moderne.py"), encoding="utf-8").read())
-    for f_ in ("lome_interieurs.py", "lome_villa.py", "lome_societes.py", "lome_salles.py"): os.path.exists(os.path.join(ICI, f_)) and exec(open(os.path.join(ICI, f_), encoding="utf-8").read())
+    for f_ in ("lome_interieurs.py", "lome_villa.py", "lome_societes.py", "lome_salles.py", "lome_pieces.py", "lome_immeubles.py"): os.path.exists(os.path.join(ICI, f_)) and exec(open(os.path.join(ICI, f_), encoding="utf-8").read())
     bpy.ops.wm.read_factory_settings(use_empty=True); ch = os.path.join(G, "donnees", "lieux.json"); F = json.load(open(ch)) if os.path.exists(ch) else {}
+    if sys.argv[1:2] == ["pieces"]: # « pieces » : toutes ; « pieces 0/4 » : un quart ; « pieces cdi coffre » : seulement celles-là
+        Q = sys.argv[2:] or list(PIECES); Q = list(PIECES)[int(Q[0][0])::int(Q[0][2])] if "/" in Q[0] else Q; R_ = {n: exporter_piece(n, PIECES[n]()) for n in Q}; import fcntl; v = open("/tmp/pieces.verrou", "w"); fcntl.flock(v, fcntl.LOCK_EX); cp = os.path.join(G, "donnees", "pieces.json"); T = json.load(open(cp)) if os.path.exists(cp) else {}; T.update(R_); json.dump(T, open(cp, "w"), separators=(",", ":")); sys.exit()
     L = sys.argv[1:] or list(LIEUX); k = [x for x in L if "/" in x]; L = list(LIEUX)[int(k[0][0])::int(k[0][2])] if k else L # « 0/4 » : un quart des modèles
     exec(open(os.path.join(ICI, "lome_facades.py"), encoding="utf-8").read())
     for n in L:
