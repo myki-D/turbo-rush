@@ -44,7 +44,7 @@ func _ready() -> void:
 
 func a_pied(on: bool) -> void:
 	_doigts.clear(); relacher(); _parti = false; _cadran.visible = not on; _chiffres.visible = not on; queue_redraw()
-	if on and not tactile and not _appris: _appris = true; annoncer("Clic : poing · K : pied · Espace : esquive · Entrée : remonter")
+	if on and not tactile and not _appris: _appris = true; annoncer("Clic : poing · K : pied · Espace : esquive, gardé : parade · Entrée : remonter")
 var _appris := false
 
 ## Ce que crie un passant, dans une bulle au-dessus de sa tête.
@@ -278,12 +278,13 @@ func _touche_sous(p: Vector2) -> String: # la touche la plus proche du doigt, av
 func _sur_panneau(p: Vector2) -> bool: return _choix.visible and _choix.get_global_rect().has_point(p) or _bureau.visible and _bureau.get_global_rect().has_point(p)
 var _parti := false # l'accélération seule commence au premier appui
 func commandes() -> Dictionary:
-	var c := {volant = 0.0, gaz = 0.0, frein = false, main = false, nitro = false, klaxon = false, manche = Vector2.ZERO, courir = false}
+	var c := {volant = 0.0, gaz = 0.0, frein = false, main = false, nitro = false, klaxon = false, manche = Vector2.ZERO, courir = false, parade = false}
 	for d: Array in _doigts.values():
 		match d[0]:
 			"volant": var x: float = (d[2].x - d[1].x) / (90 * _k); c.volant = signf(x) * pow(minf(maxf(0.0, absf(x) - 0.05) / 0.95, 1), 1.25 if jeu.conduite == "Sport" else 1.5)
 			"manche": c.manche = ((d[2] - d[1]) / (66 * _k)).limit_length(1.0)
 			"courir": c.courir = true
+			"esquive": c.parade = true
 			"gaz": c.gaz = 1.0
 			"gauche": c.volant = -1.0
 			"droite": c.volant = 1.0

@@ -11,6 +11,11 @@ const GENS := ["homme", "homme", "chemise", "chemise", "costaud", "costaud", "ga
 const FEMMES := ["femme", "tresses", "vendeuse"]
 const PAROLES := ["Hé ! Tu klaxonnes qui ?", "Espèce d'âne !", "Chauffard !", "Tu es fou ou quoi ?", "Va apprendre à conduire !", "La route est à ton père ?", "Imbécile !", "Doucement là !", "Tu as acheté ton permis ?", "Vaurien !"]
 const MENACES := ["Descends si tu es garçon !", "Je vais t'apprendre !", "Sors de là !", "Ouvre cette porte !", "Tu vas voir aujourd'hui !"]
+## Coups : [durée, moment de l'impact, dégâts, portée, réaction de celui qui le reçoit]
+const COUPS := {"gauche": [0.38, 0.36, 9.0, 1.75, "touche"], "droit": [0.46, 0.40, 13.0, 1.8, "touche_g"], "crochet": [0.50, 0.44, 16.0, 1.6, "touche_d"], "uppercut": [0.58, 0.47, 21.0, 1.55, "touche"], "pied": [0.64, 0.43, 19.0, 2.0, "touche_c"], "circulaire": [0.74, 0.45, 25.0, 2.0, "touche_g"], "genou": [0.56, 0.47, 18.0, 1.3, "touche_c"]}
+const TOUCHES := ["touche", "touche_g", "touche_d", "touche_c", "pare"]
+## Durée d'un cycle, en secondes, pour les gestes qui n'avancent pas.
+const DUREES := {"repos": 4.4, "repos_bras": 5.0, "repos_hanche": 5.2, "telephone": 4.2, "ecran": 3.6, "parle": 3.4, "explique": 3.6, "garde": 1.15, "garde_pas": 0.58, "fache": 1.35, "insulte": 1.6, "porte": 0.85, "vol": 0.8, "tableau": 4.0, "caisse": 3.2, "applaudit": 0.42, "encourage": 0.95, "salue": 1.3, "boit": 5.5, "danse_1": 2.0, "danse_2": 2.0, "danse_3": 2.0, "danse_4": 2.7, "assis": 5.0, "assis_parle": 3.6, "assis_mange": 3.3, "assis_boit": 5.8, "assis_tape": 1.5, "assis_ecrit": 3.0, "assis_main": 2.0, "assis_rit": 2.3, "assis_applaudit": 0.45, "parade": 1.2}
 const CYCLE := 17.0 # durée d'un tour complet des feux
 
 class Vehicule:
@@ -22,6 +27,7 @@ class Passant:
 	var phase := 0.0; var anim := "marche"; var etat := 0; var t := 0.0; var y := 0.95; var vy := 0.0; var v := Vector2.ZERO; var bascule := 0.0; var tours := 0.0; var alerte := 0.0; var traverse := false
 	var humeur := 0; var colere := 0.0; var pv := 100.0; var acte := ""; var acte_t := 0.0; var acte_d := 1.0; var porte := false; var repli := 0.0; var geste := "fache"; var fuite := 0.0 # humeur : 0 calme, 1 peureux, 2 râleur, 3 bagarreur
 	var derniere := ""; var rang_l := 0.0; var rang_f := 0.0; var fondu := 0.0
+	var duree_f := 0.2; var place := Transform3D(); var va := 0.0; var gel := 0.0; var chute := false; var lent := 0.0; var dpos := Vector2.INF; var dcap := 0.0; var vu := 0.0; var pli := Vector2.ZERO; var tenue := "repos"; var tenue_t := 0.0; var tourne := 1.0  # allure lissée, arrêt bref à l'impact, chute, inclinaison du corps, attitude au repos, sens du pas chassé
 	# état : 0 marche, 1 projeté, 2 à terre, 3 se relève, 4 proteste, 5 vient vers la voiture ou le joueur, 6 secoue la portière, 7 se bat
 
 var voiture: Voiture
@@ -271,11 +277,13 @@ func _marcher(dt: float) -> void:
 					if k < 1 or k >= tr.p.size() - 1 or _coin(tr, k):
 						g.sens = -g.sens; k = clampi(g.seg + g.sens, 0, tr.p.size() - 1); if _coin(tr, k): k = g.seg
 						if not g.traverse and tr.t < 4 and _rng.randf() < 0.5: g.cote = -g.cote; g.traverse = true; _pietons.append(g) # sur le passage piéton
-					var r := _bord(g, k) - g.pos; var l := r.length(); al = g.allure * (2.3 if g.fuite > 0 else 1.0); anim = "course" if g.fuite > 0 else "marche"; cad = g.allure
+					var r := _bord(g, k) - g.pos; var l := r.length(); al = move_toward(g.va, g.allure * (2.5 if g.fuite > 0 else 1.0), dt * 2.2); g.va = al; anim = "course" if g.fuite > 0 else "marche"; cad = g.allure
 					if l < 0.5:
 						g.seg = k; if g.traverse: g.traverse = false; _pietons.erase(g)
 						elif tr.t > 0 and tr.t < 4 and tr.l < 9 and _rng.randf() < 0.045: g.cote = -g.cote; g.traverse = true; _pietons.append(g)
-					else: g.pos += r / l * minf(l, al * 1.35 * dt); g.cap = lerp_angle(g.cap, atan2(-r.x, -r.y), minf(1, dt * 6)); cap = g.cap
+					else: g.pos += r / l * minf(l, al * 1.35 * dt); g.cap = lerp_angle(g.cap, atan2(-r.x, -r.y), minf(1, dt * 4.5)); cap = g.cap
+				elif g.alerte <= 0: g.va = 0.0
+			if anim == "repos": anim = _tenue(g, dt)
 			if d2 < 1600.0:
 				var f := r2.dot(av); var lat := r2.dot(dr); var lx := r2.dot(flanc); var lz := r2.dot(nez)
 				# il voit la voiture venir et court sur le côté
@@ -289,14 +297,16 @@ func _marcher(dt: float) -> void:
 		elif g.etat >= 5: # colère : il court vers la portière, la secoue, puis se bat à mains nues
 			var ici := _agir(g, dt, vit, j, nez, flanc, demi, pied, fo); anim = ici[0]; cad = ici[1]; cap = g.cap
 			if g.etat >= 5 and vit > 3.2 and absf(r2.dot(flanc)) < large and absf(r2.dot(nez)) < demi + 0.25: _projeter(g, p, jv, r2.dot(flanc), r2.dot(nez), demi)
-		if g.etat == 1: # en l'air, puis il glisse un peu au sol
+		if g.etat == 1 and g.chute: # K.-O. : il titube, tombe assis puis s'étale
+			g.pos += g.v * dt; g.v *= exp(-dt * 3.2); if g.t > 1.15: g.etat = 2; g.t = 0.0; g.chute = false
+		elif g.etat == 1: # en l'air, puis il glisse un peu au sol
 			g.vy -= 15.0 * dt; g.y += g.vy * dt; g.pos += g.v * dt; g.bascule = move_toward(g.bascule, PI / 2 + g.tours * TAU, dt * (4.0 + g.tours * 9.0)); anim = "vol"; cad = 1.3
 			if g.y < 0.16: g.y = 0.16; g.v *= exp(-dt * 6.0); g.vy = absf(g.vy) * 0.22 if g.vy < -2.0 else 0.0; if g.v.length() < 0.6 and absf(wrapf(g.bascule - PI / 2, -PI, PI)) < 0.1: g.etat = 2; g.t = 0.0
 		if g.etat == 2 and g.t > g.pause: g.etat = 3; g.t = 0.0
-		if g.etat == 3 and g.t > 1.9: _relever(g, d2)
+		if g.etat == 3 and g.t > LEVER: _relever(g, d2)
 		if g.etat == 4: anim = g.geste; var vers := r2 if not pied else p - fo; cap = lerp_angle(g.cap, atan2(vers.x, vers.y), minf(1, dt * 5)); g.cap = cap; if g.t > 3.2: g.etat = 0; g.pause = 0; _tombes.erase(g)
 		_dessiner(g, g.pos + g.ecart, cap, anim, cad, dt)
-	if pied: var g := joueur.corps; g.t += dt; _dessiner(g, g.pos, g.cap, joueur.anim, joueur.cadence, dt)
+	if pied: var g := joueur.corps; g.t += dt; _dessiner(g, g.pos, g.cap, joueur.anim, joueur.cadence, dt); joueur.tenir(dt)
 	for m: String in _nb:
 		for i in 2: _compter(_gm[m][i], _nb[m][i])
 var _oeil := Vector2.ZERO
@@ -304,23 +314,35 @@ var _regard := Vector2.UP
 var _fache_n := 0 # combien sont en colère en même temps
 var _tour_t := 0.0 # un seul frappe à la fois
 
-## Dessin : derrière la caméra et loin, rien ; près, le corps détaillé. Les gestes s'enchaînent en fondu.
-func _dessiner(g: Passant, p: Vector2, cap: float, anim: String, cad: float, dt: float) -> void:
+## Dessin : derrière la caméra et loin, rien ; près, le corps détaillé. Les gestes s'enchaînent en fondu, le pas suit la distance parcourue et le corps se penche dans les virages.
+func _dessiner(g: Passant, p: Vector2, cap: float, anim: String, cad: float, dt: float, y := 0.0) -> void:
 	var rc := p - _oeil; var fc := rc.dot(_regard); var dc := rc.length_squared()
-	if g.acte != "": g.acte_t += dt; if g.acte_t >= g.acte_d: g.acte = ""
+	if g.gel > 0: g.gel -= dt
+	elif g.acte != "": g.acte_t += dt; if g.acte_t >= g.acte_d: g.acte = ""
+	var pas := 0.0; if g.dpos.x < INF: pas = p.distance_to(g.dpos); if pas > 1.0: pas = 0.0
+	g.dpos = p
 	if fc < -14.0 or fc < -3.0 and dc > 900.0: return
+	var vi := lerpf(g.vu, pas / maxf(dt, 0.001), 1.0 - exp(-dt * 9.0))
+	if dc < 1600.0: var vir := wrapf(cap - g.dcap, -PI, PI) / maxf(dt, 0.001); g.pli = g.pli.lerp(Vector2(clampf(-(vi - g.vu) / maxf(dt, 0.001) * 0.022, -0.13, 0.11), clampf(vir * vi * 0.014, -0.17, 0.17)), 1.0 - exp(-dt * 7.0))
+	g.vu = vi; g.dcap = cap
 	if g.acte != "" and g.etat != 1 and g.etat != 2 and g.etat != 3: anim = g.acte
-	var an: Array = Corps.anim[anim]; var l0: float = an[0]; var ln: float = an[1]; var x := 0.0; var fixe := false
-	if g.etat == 2: x = 0.0; l0 = Corps.anim.leve[0]; ln = 24; anim = "leve"
-	elif g.etat == 3: l0 = Corps.anim.leve[0]; ln = 24; x = minf(g.t / 1.9, 1.0) * 22.9; fixe = true; anim = "leve"
-	elif anim == g.acte: x = clampf(g.acte_t / g.acte_d, 0.0, 1.0) * (ln - 1.05); fixe = true
-	else: g.phase = fposmod(g.phase + dt * cad * (0.95 if anim == "marche" else 1.45 if anim == "course" else 0.45 if anim == "repos" else 0.8 if anim == "garde" else 0.75 if anim == "insulte" else 1.1), 1.0); x = g.phase * ln
+	else: anim = pas_de(g, anim, vi)
+	if g.etat == 1 and g.chute: anim = "chute"
+	elif g.etat == 2 or g.etat == 3: anim = "leve"
+	var an: Array = Corps.anim[anim]; var l0: float = an[0]; var ln: float = an[1]; var x := 0.0; var fixe := true; var fl: Dictionary = Corps.foulee[g.modele]
+	if g.etat == 2: x = 0.0
+	elif g.etat == 3: x = minf(g.t / LEVER, 1.0) * (ln - 1.05)
+	elif anim == "chute": x = minf(g.t / 1.1, 1.0) * (ln - 1.05)
+	elif anim == g.acte: x = clampf(g.acte_t / g.acte_d, 0.0, 1.0) * (ln - 1.05)
+	elif fl.has(anim): g.phase = fposmod(g.phase + maxf(pas, dt * 0.25) / float(fl[anim]), 1.0); x = g.phase * ln; fixe = false
+	else: g.phase = fposmod(g.phase + dt * cad / DUREES.get(anim, 2.0), 1.0); x = g.phase * ln; fixe = false
 	var ia := int(x) % int(ln); var ib := mini(ia + 1, int(ln) - 1) if fixe else (ia + 1) % int(ln); var ra := l0 + ia; var rb := l0 + ib; var me := x - floorf(x)
-	if anim != g.derniere: g.derniere = anim; g.rang_f = g.rang_l; g.fondu = 0.14
-	if g.fondu > 0: g.fondu -= dt; rb = ra; ra = g.rang_f; me = clampf(1.0 - g.fondu / 0.14, 0.0, 1.0)
+	if anim != g.derniere: g.fondu = 0.10 if COUPS.has(anim) or anim in TOUCHES else 0.24; g.derniere = anim; g.rang_f = g.rang_l; g.duree_f = g.fondu
+	if g.fondu > 0: g.fondu -= dt; rb = ra; ra = g.rang_f; me = smoothstep(0.0, 1.0, 1.0 - g.fondu / g.duree_f)
 	g.rang_l = l0 + ia; var t: Transform3D
-	if g.etat == 1: t = Transform3D(Basis(Vector3.UP, g.cap) * Basis(Vector3.RIGHT, g.bascule), Vector3(p.x, g.y, p.y)) * Transform3D(Basis(), Vector3(0, -0.95, 0))
-	else: t = Transform3D(Basis(Vector3.UP, cap), Vector3(p.x, 0, p.y))
+	if g.etat == 1 and not g.chute: t = Transform3D(Basis(Vector3.UP, g.cap) * Basis(Vector3.RIGHT, g.bascule), Vector3(p.x, y + g.y, p.y)) * Transform3D(Basis(), Vector3(0, -0.95, 0))
+	else: t = Transform3D(Basis(Vector3.UP, cap) * Basis(Vector3.RIGHT, g.pli.x) * Basis(Vector3.BACK, g.pli.y), Vector3(p.x, y, p.y))
+	g.place = t
 	var niv := 0 if fc * fc + dc * 0.3 < 420.0 else 1; var nb: Array = _nb[g.modele]; var mm: MultiMesh = _gm[g.modele][niv]; var rg: int = nb[niv]; if rg >= mm.instance_count: return
 	nb[niv] = rg + 1; mm.set_instance_transform(rg, t); mm.set_instance_custom_data(rg, Color(ra, rb, g.graine, floorf(g.teint * 9.0) + me * 0.97))
 
@@ -337,19 +359,39 @@ func enrager(g: Passant) -> void:
 func _calmer(g: Passant) -> void: # il renonce, lance une dernière insulte et repart
 	g.etat = 4; g.t = 0.0; g.geste = "insulte"; g.colere = 0; _crier(g)
 
+const LEVER := 2.3
+## Attitude au repos : elle change de temps en temps (bras croisés, téléphone, discussion…).
+func _tenue(g: Passant, dt: float) -> String:
+	g.tenue_t -= dt
+	if g.tenue_t <= 0: g.tenue_t = _rng.randf_range(7.0, 18.0); var h := _rng.randf(); g.tenue = ("repos" if h < 0.5 else "parle" if h < 0.8 else "repos_hanche") if g.modele == "ecolier" else ("parle" if h < 0.24 else "explique" if h < 0.34 else "repos_bras" if h < 0.50 else "telephone" if h < 0.62 else "ecran" if h < 0.76 else "repos_hanche" if h < 0.84 else "repos") if g.ancre else ("ecran" if h < 0.3 else "telephone" if h < 0.5 else "repos_hanche" if h < 0.65 else "repos")
+	return g.tenue
+## Le pas de chacun : chaloupé, souple, ou ordinaire.
+func pas_de(g: Passant, anim: String, vit: float) -> String:
+	if anim == "course": return "course" if vit > 4.2 else "trot"
+	if anim != "marche": return anim
+	if vit > 2.9: return "trot"
+	return "marche_f" if g.modele in FEMMES else "marche_c" if g.modele in ["costaud", "gaillard"] and g.graine > 0.45 else "marche"
+
 ## Un passant en colère. Renvoie [geste, cadence].
 func _agir(g: Passant, dt: float, vit: float, j: Vector2, nez: Vector2, flanc: Vector2, demi: float, pied: bool, fo: Vector2) -> Array:
-	if g.acte == "touche": return ["garde", 1.0]
+	if g.acte in TOUCHES: return ["garde", 1.0]
 	if pied: # face au joueur
 		var r := fo - g.pos; var d := r.length(); var n := r / maxf(d, 0.01); g.cap = lerp_angle(g.cap, atan2(-n.x, -n.y), minf(1, dt * 9)); g.etat = 7
 		if joueur.ko or d > 26.0: _calmer(g); return ["insulte", 1.0]
-		for o in _gens: if o != g and o.etat == 7 and o.pos.distance_squared_to(g.pos) < 0.9: g.pos += (g.pos - o.pos).normalized() * dt * 1.2
-		g.repli -= dt
-		if d > 1.45: var va := 3.7 if d > 5.0 else 1.5; g.pos += n * minf(va * dt, d - 1.2); return ["course" if d > 5.0 else "marche", 1.0]
-		if d < 0.95: g.pos -= n * dt * 1.6
-		if g.repli <= 0 and _tour_t <= 0 and g.acte == "":
-			var q: String = ["droit", "gauche", "droit", "pied"][_rng.randi() % 4]; acte(g, q, 0.55 if q != "pied" else 0.75); g.repli = _rng.randf_range(1.0, 2.0); _tour_t = 0.55; joueur.menace(g, 0.42 * g.acte_d, 7.0 if q != "pied" else 11.0)
-		return ["garde", 1.0]
+		var rang := 0; for o in _gens: if o != g and o.etat == 7: if o.pos.distance_squared_to(fo) < d * d: rang += 1; if o != g and o.etat == 7 and o.pos.distance_squared_to(g.pos) < 1.2: g.pos += (g.pos - o.pos).normalized() * dt * 1.4
+		g.repli -= dt; g.lent -= dt; if g.lent <= 0: g.lent = _rng.randf_range(1.2, 3.0); g.tourne = -1.0 if _rng.randf() < 0.5 else 1.0
+		if d > 5.0: g.pos += n * 4.6 * dt; return ["course", 1.0]
+		if g.acte != "": # il se jette dans son coup
+			if COUPS.has(g.acte) and g.acte_t < g.acte_d * 0.45 and d > 1.0 and g.gel <= 0: g.pos += n * minf(2.8 * dt, d - 1.0)
+			return ["garde", 1.0]
+		var loin := 1.22 if rang == 0 else 2.5; var cote := Vector2(-n.y, n.x) * g.tourne; var va := 0.0
+		if d > loin + 0.25: g.pos += n * 1.7 * dt; va = 1.0
+		elif d < loin - 0.3: g.pos -= n * 1.3 * dt; va = 1.0
+		if g.repli > 0.3 or rang > 0: g.pos += cote * (0.55 if rang == 0 else 0.9) * dt; va = 1.0 # il tourne autour de toi en cherchant l'ouverture
+		if g.repli <= 0 and _tour_t <= 0 and rang == 0 and d < 1.95:
+			var h := _rng.randf(); var q := "genou" if d < 1.15 and h < 0.35 else "gauche" if h < 0.34 else "droit" if h < 0.58 else "crochet" if h < 0.74 else "pied" if h < 0.88 else "circulaire" if g.humeur == 3 else "uppercut"
+			var c: Array = COUPS[q]; acte(g, q, float(c[0]) * 1.28); g.repli = 0.12 if g.derniere != "garde_pas" and _rng.randf() < 0.3 else _rng.randf_range(0.9, 2.0); _tour_t = float(c[0]) * 1.28 + 0.1; joueur.menace(g, float(c[1]) * g.acte_d, float(c[2]) * 0.6, c[4])
+		return ["garde_pas" if va > 0 else "garde", 1.0]
 	if vit > 6.5 or g.pos.distance_to(j) > 24.0 or g.t > 20.0: _calmer(g); return ["insulte", 1.0]
 	var rel := g.pos - j; var s := signf(rel.dot(flanc)) if absf(rel.dot(flanc)) > 0.3 else 1.0; var bord: float = voiture.fiche.get("demi_l", 0.93) + 0.50; var but := j + flanc * s * bord + nez * (-voiture.siege().z + 0.15); var lz := rel.dot(nez)
 	if absf(rel.dot(flanc)) < bord - 0.1: but = j + flanc * s * (bord + 0.3) + nez * (signf(lz) * (demi + 0.5) if absf(lz) > demi - 0.1 else lz) # il contourne la voiture
@@ -363,19 +405,21 @@ func _agir(g: Passant, dt: float, vit: float, j: Vector2, nez: Vector2, flanc: V
 	if g.t > 3.0 and vit < 1.2: portiere.emit(s); g.etat = 7; g.repli = 1.2
 	return ["porte", 1.0]
 
-## Coup porté par le joueur : touche le plus proche devant lui, seulement parmi ceux qui l'agressent ou l'insultent.
-func coup(o: Vector2, dir: Vector2, portee: float, degats: float) -> bool:
-	var qui: Passant; var m := portee
+## Coup porté par le joueur : touche le plus proche devant lui, seulement parmi ceux qui l'agressent ou l'insultent. Renvoie 0 : dans le vide, 1 : touché, 2 : paré.
+func coup(o: Vector2, dir: Vector2, nom: String) -> int:
+	var c: Array = COUPS[nom]; var qui: Passant; var m: float = c[3]
 	for g in _gens:
 		if g.etat < 4 or g.modele == "ecolier": continue
 		var r := g.pos - o; var d := r.length(); if d < m and r.dot(dir) > d * 0.35: m = d; qui = g
-	if qui == null: return false
+	if qui == null: return 0
 	if qui.etat == 4: enrager(qui); qui.etat = 7
-	qui.pv -= degats; acte(qui, "touche", 0.42); qui.repli = maxf(qui.repli, 0.55); qui.pos += dir * 0.22; if _rng.randf() < 0.5: cri.emit(Vector3(qui.pos.x, 1.5, qui.pos.y), "mal")
+	var fort: float = c[2]; joueur.corps.gel = 0.05 if fort < 15.0 else 0.09; qui.gel = joueur.corps.gel
+	if qui.acte == "" and qui.etat == 7 and _rng.randf() < (0.34 if qui.humeur == 3 else 0.16): acte(qui, "pare", 0.34); qui.pv -= fort * 0.2; qui.repli = 0.1; qui.pos += dir * 0.12; return 2 # il a vu venir le coup : il pare et réplique
+	qui.pv -= fort; acte(qui, c[4], 0.40 if fort < 15.0 else 0.58); qui.repli = maxf(qui.repli, 0.5); qui.pos += dir * (0.10 + fort * 0.012); if _rng.randf() < 0.5: cri.emit(Vector3(qui.pos.x, 1.5, qui.pos.y), "mal")
 	if qui.pv <= 0: assommer(qui, dir); qui.fuite = 30.0; parole.emit(qui, "Aïe… pardon !")
-	return true
+	return 1
 func assommer(g: Passant, dir: Vector2) -> void:
-	g.etat = 1; g.t = 0; g.acte = ""; g.v = dir * 1.7; g.vy = 1.3; g.y = 0.9; g.bascule = 0.1; g.tours = 0; g.cap = atan2(dir.x, dir.y); g.pause = _rng.randf_range(5.0, 7.0); if g not in _tombes and g != joueur.corps: _tombes.append(g)
+	g.etat = 1; g.t = 0; g.acte = ""; g.chute = true; g.v = dir * 2.3; g.bascule = 0.0; g.tours = 0; g.cap = atan2(dir.x, dir.y); g.pause = _rng.randf_range(3.5, 5.5); if g not in _tombes and g != joueur.corps: _tombes.append(g)
 func apaiser() -> void: for g in _gens: if g.etat >= 5: _calmer(g)
 func proche_agresseur(d: float) -> Passant:
 	var q: Passant; var fo := foyer()
@@ -384,7 +428,7 @@ func proche_agresseur(d: float) -> Passant:
 
 ## La voiture percute un passant : il bascule, retombe plus loin, reste à terre un instant, puis se relève et proteste.
 func _projeter(g: Passant, p: Vector2, jv: Vector2, lx: float, lz: float, demi: float) -> void:
-	var vit := jv.length(); g.etat = 1; g.t = 0.0; g.ancre = false; g.pos = p; g.ecart = Vector2.ZERO; var flanc := Vector2(voiture.global_basis.x.x, voiture.global_basis.x.z); var nez := Vector2(-voiture.global_basis.z.x, -voiture.global_basis.z.z)
+	var vit := jv.length(); g.etat = 1; g.chute = false; g.t = 0.0; g.ancre = false; g.pos = p; g.ecart = Vector2.ZERO; var flanc := Vector2(voiture.global_basis.x.x, voiture.global_basis.x.z); var nez := Vector2(-voiture.global_basis.z.x, -voiture.global_basis.z.z)
 	g.pos += nez * signf(lz) * maxf(0, demi + 0.3 - absf(lz)) if absf(lz) > demi - 1.0 or demi < 1.2 else flanc * signf(lx) * 0.4
 	g.v = jv * _rng.randf_range(0.85, 1.05) + flanc * signf(lx) * _rng.randf_range(0.6, 2.4); if g.v.length() > 17: g.v = g.v.limit_length(17)
 	g.vy = 1.8 + minf(vit, 22) * 0.17; g.y = 0.95; g.bascule = 0.0; g.tours = 1.0 if vit > 15 else 0.0; g.cap = atan2(jv.x, jv.y); g.pause = _rng.randf_range(1.2, 2.6); g.alerte = 0; g.traverse = false; _pietons.erase(g); _tombes.append(g); renverses += 1

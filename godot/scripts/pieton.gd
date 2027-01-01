@@ -9,7 +9,15 @@ var anim := "repos"
 var cadence := 1.0
 var course := false
 var _coup_t := 0.0 # le coup touche au milieu du geste
-var _coup := {}
+var _coup := ""
+var _demande := 0 # coup demandé pendant le précédent : 1 poing, 2 pied
+var _depuis := 9.0
+var _elan := 0.0
+var _cote := 0.0
+var _voulu := Vector2.ZERO
+var parade := false
+var telephone := "" # "" rangé, "ecran" en main, "appel" à l'oreille
+var _tel: MeshInstance3D
 var _esquive := 0.0
 var _suite := 0
 var _menaces: Array = [] # [passant, temps restant, dégâts]
@@ -30,40 +38,77 @@ func rentrer() -> void: actif = false; set_physics_process(false); _menaces.clea
 func _bruit(n: String, h := 1.0) -> void: _sons[n].pitch_scale = h * randf_range(0.92, 1.08); _sons[n].play()
 func _devant() -> Vector2: return Vector2(-sin(corps.cap), -cos(corps.cap))
 
-## Coup de poing (droite, gauche, droite) ou coup de pied, plus lent mais plus fort.
+## Enchaînement : direct gauche, direct droit, crochet, uppercut ; au pied : coup de face, circulaire, ou genou au corps à corps. Un coup demandé trop tôt part dès que le précédent se termine.
+const POINGS := ["gauche", "droit", "crochet", "uppercut"]
 func frapper(pied := false) -> void:
-	if ko or not actif or _esquive > 0 or corps.acte != "" and corps.acte_t < corps.acte_d * 0.72: return
-	var q: Vie.Passant = jeu.vie.proche_agresseur(3.0); if q: var r: Vector2 = q.pos - corps.pos; corps.cap = atan2(-r.x, -r.y)
-	var nom := "pied" if pied else ("droit" if _suite % 2 == 0 else "gauche"); _suite += 1; jeu.vie.acte(corps, nom, 0.62 if pied else 0.42); _coup_t = 0.27 if pied else 0.17; _coup = {portee = 1.95 if pied else 1.7, force = 24.0 if pied else 14.0}; _bruit("elan", 0.85 if pied else 1.1)
-func esquiver() -> void: if actif and not ko and _esquive <= 0: _esquive = 0.55; jeu.vie.acte(corps, "esquive", 0.5); _bruit("elan", 0.8)
+	if ko or not actif or _esquive > 0.2 or corps.acte in Vie.TOUCHES: return
+	if Vie.COUPS.has(corps.acte) and corps.acte_t < corps.acte_d * 0.66: _demande = 2 if pied else 1; return
+	_demande = 0; ranger_telephone(); var q: Vie.Passant = jeu.vie.proche_agresseur(3.2); var d := 9.0; if q: var r: Vector2 = q.pos - corps.pos; corps.cap = atan2(-r.x, -r.y); d = r.length()
+	if _depuis > 1.0: _suite = 0
+	var nom: String = ("genou" if d < 1.15 else "circulaire" if _suite % 2 == 1 else "pied") if pied else POINGS[_suite % 4]; _suite += 1; _depuis = 0.0
+	var c: Array = Vie.COUPS[nom]; jeu.vie.acte(corps, nom, c[0]); _coup_t = float(c[1]) * float(c[0]); _coup = nom; _elan = clampf((d - 1.0) / _coup_t, 0.0, 5.0) if d < 3.2 else 1.2; _bruit("elan", 0.85 if pied else 1.1)
+## Un appui bref esquive ; gardé, il lève la garde et pare.
+func esquiver() -> void:
+	if not actif or ko or _esquive > 0: return
+	var l := _voulu.dot(Vector2(-_devant().y, _devant().x)); _esquive = 0.50; _cote = 0.0 if absf(l) < 0.35 else signf(l); jeu.vie.acte(corps, "esquive" if _cote == 0 else "esquive_d" if _cote > 0 else "esquive_g", 0.46); _bruit("elan", 0.8); _coup_t = 0.0
 ## Un passant lance un coup : il arrive dans « quand » secondes, le temps d'esquiver.
-func menace(g: Vie.Passant, quand: float, force: float) -> void: _menaces.append([g, quand, force])
-func _recevoir(g: Vie.Passant, force: float) -> void:
-	if ko or _esquive > 0.08 or g.etat != 7 or g.acte == "touche" or g.pos.distance_to(corps.pos) > 1.75: return
-	var d := (corps.pos - g.pos).normalized(); pv -= force; _calme = 0.0; jeu.vie.acte(corps, "touche", 0.36); _coup_t = 0.0; velocity += Vector3(d.x, 0, d.y) * 2.6; _bruit("coup"); jeu.camera.secouer(9.0); if jeu.hud.tactile: Input.vibrate_handheld(50)
+func menace(g: Vie.Passant, quand: float, force: float, effet := "touche") -> void: _menaces.append([g, quand, force, effet])
+func _recevoir(g: Vie.Passant, force: float, effet: String) -> void:
+	if ko or _esquive > 0.05 or g.etat != 7 or g.acte in Vie.TOUCHES or g.pos.distance_to(corps.pos) > 1.95: return
+	var d := (corps.pos - g.pos).normalized(); _calme = 0.0; g.gel = 0.05; corps.gel = 0.05; ranger_telephone()
+	if parade: pv -= force * 0.15; jeu.vie.acte(corps, "pare", 0.3); velocity += Vector3(d.x, 0, d.y) * 1.4; _bruit("coup", 1.35); jeu.camera.secouer(4.0)
+	else: pv -= force; jeu.vie.acte(corps, effet, 0.42); _coup_t = 0.0; _demande = 0; velocity += Vector3(d.x, 0, d.y) * 2.8; _bruit("coup"); jeu.camera.secouer(9.0); if jeu.hud.tactile: Input.vibrate_handheld(50)
 	if pv <= 0: pv = 0.0; ko = true; _ko_t = 0.0; jeu.vie.assommer(corps, d); jeu.vie.apaiser(); jeu.hud.annoncer("Tu es K.-O.")
 
 func _physics_process(dt: float) -> void:
-	_esquive = maxf(0.0, _esquive - dt); _calme += dt; if _calme > 6.0 and not ko: pv = minf(100.0, pv + dt * 7.0)
-	for m: Array in _menaces.duplicate(): m[1] -= dt; if m[1] <= 0: _menaces.erase(m); _recevoir(m[0], m[2])
+	_esquive = maxf(0.0, _esquive - dt); _calme += dt; if corps.acte == "": _depuis += dt
+	parade = not ko and _esquive <= 0 and not Vie.COUPS.has(corps.acte) and (Input.is_physical_key_pressed(KEY_SPACE) or jeu.hud.commandes().parade)
+	if _demande and not (Vie.COUPS.has(corps.acte) and corps.acte_t < corps.acte_d * 0.66): frapper(_demande == 2)
+	if _calme > 6.0 and not ko: pv = minf(100.0, pv + dt * 7.0)
+	for m: Array in _menaces.duplicate(): m[1] -= dt; if m[1] <= 0: _menaces.erase(m); _recevoir(m[0], m[2], m[3])
 	if ko:
 		_ko_t += dt; if corps.etat == 1 or corps.etat == 2: _tomber(dt)
 		if _ko_t > 4.6: jeu.reveiller()
 		return
 	if _coup_t > 0:
-		_coup_t -= dt; if _coup_t <= 0 and jeu.vie.coup(corps.pos, _devant(), _coup.portee, _coup.force): _bruit("coup", 0.85 if _coup.force > 20 else 1.0); jeu.camera.secouer(5.0); _calme = 0.0
+		_coup_t -= dt
+		if _coup_t <= 0: var fait: int = jeu.vie.coup(corps.pos, _devant(), _coup); var fort: float = Vie.COUPS[_coup][2]; if fait: _bruit("coup", 1.4 if fait == 2 else 0.85 if fort > 18 else 1.0); jeu.camera.secouer(2.5 + fort * 0.22 if fait == 1 else 2.0); _calme = 0.0
 	var c: Dictionary = jeu.hud.commandes(); var x: float = jeu._touches(KEY_RIGHT) - jeu._touches(KEY_LEFT) + jeu._touches(KEY_D) - jeu._touches(KEY_A) + jeu._axe(JOY_AXIS_LEFT_X) + c.manche.x; var y: float = jeu._touches(KEY_DOWN) - jeu._touches(KEY_UP) + jeu._touches(KEY_S) - jeu._touches(KEY_W) + jeu._axe(JOY_AXIS_LEFT_Y) + c.manche.y
 	var dir := Vector2(x, y).limit_length(1.0); var yaw: float = jeu.camera.global_rotation.y; var d := Vector2(dir.x * cos(yaw) + dir.y * sin(yaw), -dir.x * sin(yaw) + dir.y * cos(yaw)); var l := d.length(); course = l > 0.2 and (Input.is_physical_key_pressed(KEY_SHIFT) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_STICK) or c.courir or c.manche.length() > 0.96)
-	var q: Vie.Passant = jeu.vie.proche_agresseur(4.5); if q and q.etat != 7: q = null
-	var va := (5.6 if course else 2.0) * (0.25 if corps.acte in ["droit", "gauche", "pied"] else 1.0); var but := Vector3(d.x, 0, d.y) * va; velocity = Vector3(velocity.x, 0, velocity.z).lerp(but, 1.0 - exp(-dt * 11.0)); velocity.y = 0
-	if q and not course: var r := q.pos - corps.pos; corps.cap = lerp_angle(corps.cap, atan2(-r.x, -r.y), minf(1, dt * 14))
-	elif l > 0.1: corps.cap = lerp_angle(corps.cap, atan2(-d.x, -d.y), minf(1, dt * 12))
+	_voulu = d; var q: Vie.Passant = jeu.vie.proche_agresseur(4.5); if q and q.etat != 7: q = null
+	var frappe := Vie.COUPS.has(corps.acte); var va := (6.0 if course else 1.9) * (0.55 if parade else 0.8 if q and not course else 1.0); var but := Vector3(d.x, 0, d.y) * va; var rep := 7.0 if l > 0.1 else 9.0
+	if frappe: var de := _devant(); but = Vector3(de.x, 0, de.y) * (_elan if _coup_t > 0 else 0.0); rep = 16.0 # il se jette dans son coup, puis reste en appui
+	elif _esquive > 0.12: var de := _devant(); var lat := Vector2(-de.y, de.x) * _cote if _cote else -de; but = Vector3(lat.x, 0, lat.y) * 3.0; rep = 14.0
+	elif corps.acte in Vie.TOUCHES: but = Vector3.ZERO; rep = 6.0
+	velocity = Vector3(velocity.x, 0, velocity.z).lerp(but, 1.0 - exp(-dt * rep)); velocity.y = 0
+	if q and not course: var r := q.pos - corps.pos; corps.cap = lerp_angle(corps.cap, atan2(-r.x, -r.y), minf(1, dt * 12))
+	elif l > 0.1 and not frappe: corps.cap = rotate_toward(corps.cap, atan2(-d.x, -d.y), dt * (6.5 if course else 8.5))
 	var av := global_position; move_and_slide(); global_position.y = 0.02; if jeu.quartier.eau(global_position) < -0.4: global_position = av
-	corps.pos = Vector2(global_position.x, global_position.z); var v := Vector2(velocity.x, velocity.z).length(); anim = "course" if v > 3.4 else "marche" if v > 0.35 else "garde" if q else "repos"; cadence = clampf(v / (4.6 if v > 3.4 else 1.5), 0.6, 1.35)
-	_pas += v * dt; if _pas > (1.5 if v > 3.4 else 0.75): _pas = 0.0; _bruit("pas", 1.1 if v > 3.4 else 0.95)
+	corps.pos = Vector2(global_position.x, global_position.z); var v := Vector2(velocity.x, velocity.z).length(); cadence = 1.0
+	if q and not course or parade: anim = "parade" if parade else "garde_pas" if v > 0.35 else "garde"
+	elif v > 0.3: anim = "course" if course and v > 2.6 else "marche"; _attend = 0.0
+	else: # au repos, il change d'attitude s'il attend longtemps
+		_attend += dt; var k := int(_attend / 9.0) % 4; anim = "repos" if k == 0 or _attend < 9.0 else ["repos", "repos_hanche", "repos", "repos_bras"][k]
+	if telephone != "" and v < 0.3 and anim != "garde" and anim != "parade": anim = "telephone" if telephone == "appel" else "ecran"
+	_pas += v * dt; if _pas > (1.35 if v > 3.4 else 0.72): _pas = 0.0; _bruit("pas", 1.1 if v > 3.4 else 0.95)
 var _pas := 0.0
+var _attend := 0.0
+
+## Le téléphone dans la main droite, quand il s'en sert.
+func sortir_telephone(mode: String) -> void: telephone = mode
+func ranger_telephone() -> void: telephone = ""
+func tenir(_dt: float) -> void:
+	var on := telephone != "" and corps.derniere in ["telephone", "ecran"] and corps.fondu <= 0.05
+	if _tel == null:
+		if not on: return
+		_tel = MeshInstance3D.new(); var b := BoxMesh.new(); b.size = Vector3(0.074, 0.155, 0.009); _tel.mesh = b; _tel.material_override = Matieres.couleur(Color("#15171b"), 0.25, 0.4); var e := MeshInstance3D.new(); var q := QuadMesh.new(); q.size = Vector2(0.066, 0.145); e.mesh = q; e.position.z = 0.0052; var me := StandardMaterial3D.new(); me.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; me.albedo_color = Color("#7fc4ff"); e.material_override = me; _tel.add_child(e); _tel.top_level = true; _tel.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(_tel)
+	_tel.visible = on; if not on: return
+	var m := corps.place * Corps.os(corps.modele, int(corps.rang_l), 9); var oreille := corps.derniere == "telephone"; var tete := corps.place * Corps.os(corps.modele, int(corps.rang_l), 3)
+	if oreille: _tel.global_transform = Transform3D(Basis(Vector3.UP, corps.cap + PI / 2) * Basis(Vector3.RIGHT, 0.12), m.origin.lerp(tete.origin + Vector3.UP * 0.12, 0.35) + Vector3.UP * 0.05)
+	else: var r := (camera_tete(tete.origin) - m.origin).normalized(); _tel.global_transform = Transform3D(Basis.looking_at(-r, Vector3.UP), m.origin + r * 0.03 + Vector3.UP * 0.07)
+func camera_tete(o: Vector3) -> Vector3: return o + Vector3.UP * 0.14
 
 func _tomber(dt: float) -> void:
 	var g := corps; if g.etat == 2: return
-	g.vy -= 15.0 * dt; g.y += g.vy * dt; g.pos += g.v * dt; g.bascule = move_toward(g.bascule, PI / 2, dt * 4.0); if g.y < 0.16: g.y = 0.16; g.vy = 0.0; g.v *= exp(-dt * 6.0); if g.bascule > PI / 2 - 0.05: g.etat = 2
-	global_position = Vector3(g.pos.x, 0.02, g.pos.y)
+	var q := move_and_collide(Vector3(g.v.x, 0, g.v.y) * dt); if q: g.v *= 0.2
+	g.v *= exp(-dt * 3.2); g.pos = Vector2(global_position.x, global_position.z); if g.t > 1.15: g.etat = 2; g.chute = false

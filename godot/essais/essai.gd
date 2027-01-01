@@ -251,6 +251,33 @@ func _go() -> void:
 			jeu.hud.tactile = true; await attendre(10); jeu.choisir("t2"); if a[6] == "1": jeu.descendre()
 			if a[6] == "2": jeu.descendre(); _touche(KEY_A, true); await attendre(26); _touche(KEY_A, false)
 			await attendre(30); await photo(a[5])
+		"film": # film <nom> <marche|combat|ko> : huit instants d'un même geste, réunis sur une planche
+			jeu.hud.visible = false; jeu.vie.auto_max = 0; await attendre(10); jeu.descendre(); var pi: Pieton = jeu.pieton; var vues: Array[Image] = []; var adv: Vie.Passant
+			for g: Vie.Passant in jeu.vie._gens: if adv == null and g.modele != "ecolier": adv = g; g.modele = "gaillard"; g.humeur = 3; g.pos = pi.corps.pos + pi._devant() * (1.3 if a[6] != "marche" else 5.0); g.ecart = Vector2.ZERO
+			if a[6] != "marche": jeu.vie.enrager(adv); adv.etat = 7; adv.repli = 99.0
+			RenderingServer.render_loop_enabled = false # rien à dessiner pendant que le geste avance (marche avec --fixed-fps)
+			for i in 50: await get_tree().physics_frame
+			jeu.camera.set_process(false); jeu.camera.fov = 32; var cote := Vector2(-pi._devant().y, pi._devant().x); v.visible = false
+			for i in 12:
+				if a[6] == "marche" and i == 0: _touche(KEY_D, true)
+				if a[6] == "marche" and i == 6: _touche(KEY_SHIFT, true)
+				if a[6] == "combat": pi.frapper(i >= 6)
+				if a[6] == "ko" and i == 0: adv.pv = 1.0; pi.frapper()
+				for k in {"marche": 9, "combat": 15, "ko": 30}[a[6]]: await get_tree().physics_frame
+				var m := (pi.corps.pos + (adv.pos if a[6] != "marche" else pi.corps.pos)) * 0.5; jeu.camera.global_position = Vector3(m.x + cote.x * 5.0, 1.5, m.y + cote.y * 5.0); jeu.camera.look_at(Vector3(m.x, 0.95, m.y)); RenderingServer.render_loop_enabled = true; await RenderingServer.frame_post_draw; await RenderingServer.frame_post_draw; RenderingServer.render_loop_enabled = false; var im := get_viewport().get_texture().get_image(); im.resize(im.get_width() / 2, im.get_height() / 2); vues.append(im)
+			var w := vues[0].get_width() / 2; var h := vues[0].get_height(); var pl := Image.create(w * 6, h * 2, false, vues[0].get_format())
+			for i in 12: pl.blit_rect(vues[i], Rect2i(w / 2, 0, w, h), Vector2i(w * (i % 6), h * (i / 6)))
+			pl.save_png(OS.get_cmdline_user_args()[1] + "/" + a[5] + ".png"); print("film ", a[5])
+		"gestes": # gestes : suite des gestes du joueur et de son adversaire, sans image
+			await attendre(4); jeu.descendre(); var pi: Pieton = jeu.pieton; var adv: Vie.Passant
+			for g: Vie.Passant in jeu.vie._gens: if adv == null and g.modele != "ecolier": adv = g; g.modele = "gaillard"; g.humeur = 3; g.pos = pi.corps.pos + pi._devant() * 1.4; g.ecart = Vector2.ZERO
+			jeu.vie.enrager(adv); adv.etat = 7; adv.repli = 99.0
+			for i in 40: await get_tree().physics_frame
+			var vu := ""
+			for i in 400:
+				if i % 12 == 0 and i < 260: pi.frapper(i > 140)
+				await get_tree().physics_frame; var l := "%s/%s  lui %s/%s pv %d d %.2f" % [pi.corps.acte, pi.corps.derniere, adv.acte, adv.derniere, adv.pv, adv.pos.distance_to(pi.corps.pos)]
+				if l.get_slice(" d ", 0) != vu: vu = l.get_slice(" d ", 0); print(i, " ", l, " esq %.2f dem %d par %s" % [pi._esquive, pi._demande, pi.parade])
 		"bagarre": # bagarre <nom> <étape 0..2> : portière secouée, puis combat à pied
 			await attendre(10); var z := v.global_position + v.global_basis.x * -4.0 - v.global_basis.z * 5.0; var pris := 0
 			for g: Vie.Passant in jeu.vie._gens: if pris < 3 and g.modele != "ecolier": g.modele = ["gaillard", "costaud", "homme"][pris]; g.pos = Vector2(z.x + pris * 1.2, z.z); g.ecart = Vector2.ZERO; g.humeur = 3; jeu.vie.enrager(g); pris += 1
