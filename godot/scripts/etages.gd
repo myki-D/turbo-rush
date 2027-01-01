@@ -278,10 +278,10 @@ func agir(o: Dictionary) -> bool:
 		var x: Array = SOINS[g]; var prix := mini(x[1], m.argent); m.argent -= prix; jeu.sauver(); var e: Array = o.extra; viv._pose("soin", x[2], {lieu = l, ou = e[0], cap = e[1]}, 0.46 if x[2] == "assis" else 0.0)
 		if x[2] == "couche": pi.pose.ou += Vector3.UP * (0.62 if g != "soin_chirurgie" else 0.86)
 		var d := viv._vus.filter(func(h: Vivants.Hote) -> bool: return h.role == "medecin"); if d.size(): hud.dire(d[0].g, ["Ne bouge pas, ça va aller.", "Respire bien fort.", "On s'occupe de toi."].pick_random())
-		viv._suite.append([6.0, func() -> void: if pi.pose.get("genre", "") == "soin": pi.pv = 100.0; pi.bilan = 100.0; viv.lever(); hud.annoncer(x[0] + (" · " + Missions.prix(prix) if prix else " · offert"))]); return true
+		viv._suite.append([6.0, func() -> void: if pi.pose.get("genre", "") == "soin": pi.pv = 100.0; pi.bilan = 100.0; viv.lever(); hud.annoncer(x[0] + (" · " + Missions.prix(prix) if prix else " · offert")), self]); return true
 	if SPORTS.has(g):
 		viv._pose("sport", SPORTS[g], o, 0.0); if g in ["sport_velo"]: pi.pose.ou += Vector3.UP * (float(o.extra) - 0.46)
-		viv._suite.append([8.0, func() -> void: if pi.pose.get("genre", "") == "sport": jeu.forme = minf(10.0, jeu.forme + 0.5); jeu.sauver(); hud.annoncer("Bel effort ! Forme %d sur 10" % int(jeu.forme))]); return true
+		viv._suite.append([8.0, func() -> void: if pi.pose.get("genre", "") == "sport": jeu.forme = minf(10.0, jeu.forme + 0.5); jeu.sauver(); hud.annoncer("Bel effort ! Forme %d sur 10" % int(jeu.forme)), self]); return true
 	match g:
 		"film": for e: MeshInstance3D in s.ecrans: var f: bool = not e.get_meta("film", false); e.set_meta("film", f); e.material_override = ecran(1 if f else 0, hash(s.cle) % 5, 2.1); hud.annoncer("Film lancé sur l'écran" if f else "Retour à la leçon"); 
 		"tableau":
@@ -296,7 +296,7 @@ func agir(o: Dictionary) -> bool:
 		"repas":
 			if m.argent < 500: hud.annoncer("Il te faut " + Missions.prix(500)); return true
 			var lb := s.hotes.filter(func(h: Vivants.Hote) -> bool: return h.role == "repas" and not h.la); if lb.is_empty(): hud.annoncer("Plus une place !"); return true
-			m.argent -= 500; jeu.sauver(); var h: Vivants.Hote = lb[0]; viv._pose("repas", "assis_mange", {lieu = l, ou = h.p, cap = h.cap, hote = h}, h.assise); pi.pose.objet = "plat"; viv._suite.append([8.0, func() -> void: if pi.pose.get("genre", "") == "repas": pi.pv = 100.0; pi.bilan = 100.0; pi.pose.anim = "assis"; pi.pose.objet = ""; hud.annoncer("Bien mangé !")])
+			m.argent -= 500; jeu.sauver(); var h: Vivants.Hote = lb[0]; viv._pose("repas", "assis_mange", {lieu = l, ou = h.p, cap = h.cap, hote = h}, h.assise); pi.pose.objet = "plat"; viv._suite.append([8.0, func() -> void: if pi.pose.get("genre", "") == "repas": pi.pv = 100.0; pi.bilan = 100.0; pi.pose.anim = "assis"; pi.pose.objet = ""; hud.annoncer("Bien mangé !"), self])
 		"medicament": if m.argent >= 1500: m.argent -= 1500; pi.bilan = 100.0; pi.pv = minf(100.0, pi.pv + 50.0); jeu.sauver(); hud.annoncer("Médicaments · " + Missions.prix(1500))
 		else: hud.annoncer("Il te faut " + Missions.prix(1500))
 		"banque", "distributeur", "pret":

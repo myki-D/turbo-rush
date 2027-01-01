@@ -32,6 +32,23 @@ func zoomer(k: float) -> void: _zoom = clampf(_zoom * k, 0.65, 2.4)
 
 func _process(dt: float) -> void:
 	if voiture == null: return
+	if not plan.is_empty(): _regarder(dt); return
+	_cadrer(dt); if _rac <= 0.0: return
+	_rac = maxf(0.0, _rac - dt * 1.7); var k := smoothstep(0.0, 1.0, 1.0 - _rac); global_transform = Transform3D(Basis(_de.basis.get_rotation_quaternion().slerp(global_basis.get_rotation_quaternion(), k)), _de.origin.lerp(global_position, k))
+
+## Plan de portière : la vue glisse vers un point de la voiture et regarde l'habitacle ; ensuite elle rejoint sa place sans coupure.
+var plan := {}
+var _rac := 0.0
+var _de := Transform3D.IDENTITY
+func entrer(ou: Vector3, vers: Vector3) -> void:
+	if plan.is_empty(): plan.regard = global_position - global_basis.z * 3.0
+	plan.ou = ou; plan.vers = vers; near = 0.05
+func raccorder() -> void: _de = global_transform; _rac = 1.0
+func _regarder(dt: float) -> void:
+	var t := voiture.get_global_transform_interpolated(); var o: Vector3 = t * (plan.ou as Vector3); var v: Vector3 = t * (plan.vers as Vector3); var k := 1.0 - exp(-dt * 4.6); var q := PhysicsRayQueryParameters3D.create(v, o, 2 | 32); q.exclude = [voiture.get_rid()]; var h := get_world_3d().direct_space_state.intersect_ray(q); if h: o = h.position + (v - o).normalized() * 0.2
+	global_position = global_position.lerp(o, k); plan.regard = (plan.regard as Vector3).lerp(v, 1.0 - exp(-dt * 6.5)); look_at(plan.regard); fov = lerpf(fov, 62.0, k)
+
+func _cadrer(dt: float) -> void:
 	if pieton and pieton.actif: _a_pied(dt); return
 	if mode == 3: _au_volant(dt); return
 	var t := voiture.get_global_transform_interpolated(); var v := voiture.velocity; var vit := Vector2(v.x, v.z).length(); var cap := t.basis.get_euler().y; var vf := (-t.basis.z).dot(v)

@@ -20,12 +20,12 @@ def faire(cle):
     for k in (ca, "Porte_G"):
         if k in nd:
             for p in j["meshes"][nd[k]["mesh"]]["primitives"]: V = acc(p["attributes"]["POSITION"]).astype(float); N = acc(p["attributes"]["NORMAL"]).astype(float); I = acc(p["indices"]).reshape(-1, 3).astype(int); lots.setdefault(p.get("material", -1), []).append((V[I], N[I]))
-    ce, yt = PORTES[cle][3], PORTES[cle][7]; xb, xh, wt = E["xb"] * l, E["xh"] * l, E["wt"] * l; fin = E["coffre"] + dz + .02; av = -1.14 if "vue" not in F else F["vue"][2]; sol = max(.30, F["boite"][2] + .12); P = contour(cle); PL = plans(P); corps, porte = {}, {}; stats = [0, 0]
+    ce, yt = PORTES[cle][3], PORTES[cle][7]; xb, xh, wt = E["xb"] * l, E["xh"] * l, E["wt"] * l; fin = E["coffre"] + dz + .02; av = -1.14 if "vue" not in F else F["vue"][2]; sol = max(.30, F["boite"][2] + .12) if h > -.5 else max(.50 + h, F["boite"][2] + .045) - .01; P = contour(cle); PL = plans(P); corps, porte = {}, {}; stats = [0, 0]
     def lim(y): return np.where(y < ce - .1, xb - .0, np.where(y < ce, xh, xh + (wt - xh) * np.clip((y - ce) / (yt - ce), 0, 1))) + .005
     for m, L in lots.items():
         T = np.concatenate([a for a, _ in L]); N = np.concatenate([b for _, b in L]); nom = j["materials"][m]["name"] if m >= 0 else ""; c = T.mean(1)
         if nom != "vitre":
-            av_ = np.where(c[:, 1] > ce - .06, av - .30, av); large = np.abs(T[:, :, 0].max(1) - T[:, :, 0].min(1)) > .5; dans = (c[:, 2] > av_) & (c[:, 2] < fin) & (c[:, 1] > sol) & (c[:, 1] < yt + .02) & ((np.abs(c[:, 0]) < lim(c[:, 1])) | large & (c[:, 1] < ce + .12)); stats[0] += dans.sum(); T, N = T[~dans], N[~dans]
+            av_ = np.where(c[:, 1] > ce - .06, av - .30, av); large = np.abs(T[:, :, 0].max(1) - T[:, :, 0].min(1)) > .5; dans = (c[:, 2] > av_) & (c[:, 2] < fin) & (c[:, 1] > sol) & (c[:, 1] < (1.0 if cle == "taxi" else yt + .02)) & ((np.abs(c[:, 0]) < lim(c[:, 1])) | large & (c[:, 1] < ce + .12)); dans |= ((np.abs(T[:, :, 0]) < xb - .07 * l) & (T[:, :, 1] > sol + .03) & (T[:, :, 1] < ce - .05) & (T[:, :, 2] > av + .03) & (T[:, :, 2] < fin - .12)).any(1); stats[0] += dans.sum(); T, N = T[~dans], N[~dans]
         if not len(T): continue
         # petites pièces (rétroviseur, poignée, lettres) : d'un côté ou de l'autre, jamais coupées
         K = composantes(T.reshape(-1, 3), np.arange(len(T) * 3).reshape(-1, 3)); entier = np.zeros(len(T), int)
@@ -52,10 +52,12 @@ def faire(cle):
             for a, b, n in bords:
                 o = (a + b)[[2, 1]] / 2
                 if min(u.dot(o) - q for u, q in PL) < -.004 or np.linalg.norm(a - b) < 1e-5: continue
-                for (t, nn, ep, sg) in ((Ct, Cn, .085, 1), (Pt, Pn, .050, -1)):
+                for (t, nn, ep, sg) in ((Ct, Cn, .10, 1), (Pt, Pn, .045, -1)):
                     v = np.array((0, n[1], n[0])) * sg; e = np.array((ep, 0, 0)); q = [a, b, b + e, a + e]
                     if np.cross(q[1] - q[0], q[2] - q[0]).dot(v) < 0: q = q[::-1]
                     nv = np.stack([v] * 3); t += [np.array(q[:3]), np.array([q[0], q[2], q[3]])]; nn += [nv, nv]
+        if nom != "vitre": # au-dessus de la ceinture, les montants restent à la caisse
+            k = [i for i in range(len(Pt)) if (Pt[i][:, 1].mean() > ce + .03 and (i >= oui.sum() or entier[np.where(oui)[0][i]] == 0)) or (Pt[i][:, 1].max() > ce + .07 and Pt[i][:, 2].mean() > PORTES[cle][0] + .5)]; Ct += [Pt[i] for i in k]; Cn += [Pn[i] for i in k]; k = set(k); Pt, Pn = [x for i, x in enumerate(Pt) if i not in k], [x for i, x in enumerate(Pn) if i not in k]
         stats[1] += len(Pt)
         if Ct: corps[m] = (np.array(Ct), np.array(Cn))
         if Pt: porte[m] = (np.array(Pt), np.array(Pn))

@@ -172,8 +172,50 @@ func _go() -> void:
 			jeu.choisir(q0[2], q0[3]); jeu.chausser(q0[0], q0[1])
 			for x in ok: print("ok  " if x[1] else "RATÉ ", x[0])
 		"entrees": await _entrees()
+		"couronne": # couronne : poids des bâtiments proches et de la couronne allégée, à trois endroits
+			var q: Quartier = jeu.quartier; var fa := func(m: Mesh) -> int: return range(m.get_surface_count()).reduce(func(n: int, i: int) -> int: return n + m.surface_get_array_index_len(i) / 3, 0)
+			for ou in [Vector2(-576, -985), Vector2(-300, 60), Vector2(-453, 250)]:
+				jeu.aller(ou); await attendre(12); var t := [0, 0]; var c := [0, 0]; var l := []
+				for m: String in q._paquets:
+					for k in 2:
+						if k == 1 and not q._milieux.has(m): continue
+						var mm: MultiMesh = q._paquets[m] if k == 0 else q._milieux[m][0]; var no: Node3D = q._noeuds_mm[m] if k == 0 else q._milieux[m][1]
+						if not no.visible: continue
+						var x: int = fa.call(mm.mesh) * mm.visible_instance_count; t[k] += x; c[k] += mm.mesh.get_surface_count(); if k: l.append([x / 1000, m, mm.visible_instance_count])
+				l.sort(); l.reverse(); print("niveau %d %s : près %d k en %d appels, couronne %d k en %d appels ; image %d k, %d appels" % [jeu.niveau, ou, t[0] / 1000, c[0], t[1] / 1000, c[1], RenderingServer.get_rendering_info(1) / 1000, RenderingServer.get_rendering_info(2)]); print("   ", l.slice(0, 14)); var mi := q.milieu; q.milieu = 1.0 + q.rayon; q._centre = Vector2.INF; q.suivre(v.global_position, true); q.regarder(jeu.camera); jeu.set_process(false); await attendre(6); print("    sans couronne : %d k, %d appels" % [RenderingServer.get_rendering_info(1) / 1000, RenderingServer.get_rendering_info(2)]); q.milieu = mi; q._centre = Vector2.INF; jeu.set_process(true)
+		"pesee": # pesee : ce que chaque partie ajoute à l'image, en milliers de triangles et en appels
+			var q: Quartier = jeu.quartier; jeu.aller(Vector2(-300, 60)); await attendre(12); jeu.vie.set_process(false); jeu.set_process(false); await attendre(6)
+			var kt := RenderingServer.get_rendering_info(1) / 1000; var ap := RenderingServer.get_rendering_info(2); print("niveau %d : %d k, %d appels" % [jeu.niveau, kt, ap])
+			var gr := {"voiture": [v], "vie": [jeu.vie], "vivants": [jeu.vivants], "près": q._noeuds_mm.values(), "couronne": q._milieux.values().map(func(x: Array) -> Node: return x[1]), "repères": q.get_children().filter(func(n: Node) -> bool: return n is MeshInstance3D and n.name != "Sol"), "sol": [q.get_node("Sol")], "herbes": [q.herbes], "lointain et ombres": q.get_children().filter(func(n: Node) -> bool: return n is MultiMeshInstance3D and not n in q._tous() and n != q.herbes), "soleil": [jeu.soleil]}
+			for k: String in gr:
+				var vu: Array = gr[k].filter(func(n: Node) -> bool: return n.get("visible") == true); for n: Node in vu: n.visible = false
+				await attendre(5); print("   %-20s %5d k  %4d appels  (%d nœuds)" % [k, kt - RenderingServer.get_rendering_info(1) / 1000, ap - RenderingServer.get_rendering_info(2), vu.size()]); for n: Node in vu: n.visible = true
 		"lieu": # lieu <nom> <caméra x,y,z> <cible x,y,z> [images] : une photo n'importe où ; « joueur » pose la voiture sous la cible
 			var c := a[6].split_floats(","); var q := a[7].split_floats(","); v.placer(jeu.quartier.retour(Vector3(q[0], 0, q[2]), Vector3(q[0] - c[0], 0, q[2] - c[2]))); jeu.camera.set_process(false); jeu.camera.fov = 58; jeu.camera.global_position = Vector3(c[0], c[1], c[2]); jeu.camera.look_at(Vector3(q[0], q[1], q[2])); await attendre(int(a[8]) if a.size() > 8 else 20); await photo(a[5])
+		"habit": # habit <nom> <clé,clé…> <vues> : chaque habitacle, au volant (v), du siège passager (p), portière ouverte (o), de l'extérieur (e), vers l'arrière (a)
+			jeu.hud.visible = false; jeu.vie.auto_max = 0; v.placer(Transform3D(Basis(Vector3.UP, jeu.quartier.angle_depart), jeu.quartier.depart + Vector3.UP * 0.05)); RenderingServer.render_loop_enabled = false; await attendre(40)
+			for cle: String in a[6].split(","):
+				jeu.choisir(cle); await attendre(3); var si := v.siege(); var hl := float(v.fiche.get("large", float(v.fiche.boite[3]) / 1.169)); var dl: float = v.fiche.get("demi_l", 0.93); var ht: float = v.fiche.boite[5]
+				for q: String in a[7]:
+					var dans := q in ["v", "p", "a"]; jeu.camera.mode = 3 if dans else 0; v.voir_dedans(dans); v.conducteur = q in ["v", "e"]; v.porte(q == "o"); jeu.camera.set_process(q == "v"); jeu.camera._pret = false; jeu.camera.recentrer(); jeu.camera.near = 0.05
+					RenderingServer.render_loop_enabled = false # rien à dessiner pendant que la portière tourne
+					for i in 45: await get_tree().physics_frame
+					RenderingServer.render_loop_enabled = true
+					var vues := {"r": [Vector3(-2.3, ht + 0.45, float(v.fiche.boite[4]) + 2.6), Vector3(0.15, ht * 0.62, 0.9), 44.0], "p": [Vector3(0.40 * hl, si.y + 1.50, si.z - 0.20), Vector3(-0.42 * hl, si.y + 1.02, si.z - 0.75), 78.0], "a": [Vector3(0.0, si.y + 1.56, si.z - 0.72), Vector3(0.0, si.y + 1.00, si.z + 1.2), 82.0], "o": [Vector3(-dl - 1.20, clampf(ht * 0.80, 0.95, 1.62), si.z + 1.12), Vector3(-0.10, 1.02 + si.y, si.z - 0.62), 62.0], "e": [Vector3(dl + 2.3, 1.35, -2.3), Vector3(0, 0.75, 0.1), 52.0]}
+					if vues.has(q): jeu.camera.fov = vues[q][2]; jeu.camera.global_position = v.global_transform * (vues[q][0] as Vector3); jeu.camera.look_at(v.global_transform * (vues[q][1] as Vector3))
+					await attendre(3); await photo("%s_%s_%s" % [a[5], cle, q])
+		"montee": # montee <nom> <clé> <mode de vue> <images…> : le joueur monte en voiture, filmé image par image ; « d » en dernier : il descend
+			jeu.hud.visible = false; jeu.vie.auto_max = 0; RenderingServer.render_loop_enabled = false; v.placer(Transform3D(Basis(Vector3.UP, jeu.quartier.angle_depart), jeu.quartier.depart + Vector3.UP * 0.05)); await attendre(20); jeu.choisir(a[6]); jeu.camera.mode = int(a[7]); v.voir_dedans(jeu.camera.mode == 3); await attendre(5)
+			if a.size() > 9: jeu.changer_place()
+			else: jeu.descendre(); jeu.pieton.global_position = v.global_transform * Vector3(float(v.fiche.get("demi_l", 0.93)) + 1.0, 0, -0.6); for i in 50: await get_tree().physics_frame
+			if a.size() <= 9: jeu.changer_place()
+			var n := 0
+			for k: String in a[8].split(","):
+				while n < int(k) - 2: await get_tree().process_frame; n += 1
+				RenderingServer.render_loop_enabled = true
+				for i in 2: await get_tree().process_frame; n += 1
+				await photo("%s_%s" % [a[5], k]); RenderingServer.render_loop_enabled = false
+			print("à pied ", jeu.pieton.actif, " porte ", v._ouvre, " plan ", jeu.camera.plan)
 		"suivi": # suivi <nom> <x,z> <cap en degrés> [voiture] : la vue du joueur
 			var c := a[6].split_floats(","); v.placer(jeu.quartier.retour(Vector3(c[0], 0, c[1]), Vector3(-sin(deg_to_rad(float(a[7]))), 0, -cos(deg_to_rad(float(a[7])))))); if a.size() > 8: jeu.choisir(a[8])
 			jeu.camera._pret = false; await attendre(26); await photo(a[5])
@@ -487,7 +529,7 @@ func _entrees() -> void:
 	ok.append(["bande fermée", not h.choix_ouvert()]); var pa: Vector2 = h._boutons().auto[0]; _doigt(8, pa, true); _doigt(8, pa, false); await attendre(3); ok.append(["bande ouverte au doigt", h.choix_ouvert()])
 	var carte: Control = h._cartes["x90plus"]; h._defile.scroll_horizontal = int(carte.position.x) - 100; await attendre(3); var pc := carte.get_global_rect().get_center(); _doigt(9, pc, true); await attendre(2); _doigt(9, pc, false); await attendre(3)
 	ok.append(["carte touchée", v.fiche.cle == "x90plus"]); ok.append(["volant ignoré sur la bande", h._doigts.is_empty()]); pc = (h._cartes["c#c8102e"] as Control).get_global_rect().get_center(); _doigt(9, pc, true); await attendre(2); _doigt(9, pc, false); await attendre(3); ok.append(["couleur touchée", v.teinte.is_equal_approx(Color("#c8102e"))])
-	_touche(KEY_PAGEDOWN, true); _touche(KEY_PAGEDOWN, false); await attendre(2); ok.append(["page suivante", v.fiche.cle == "dashing"]); ok.append(["4 roues, 1 caisse", v._roues.size() == 4 and v._caisse.get_child_count() == 3]); await attendre(400); ok.append(["bande refermée seule", not h.choix_ouvert()])
+	_touche(KEY_PAGEDOWN, true); _touche(KEY_PAGEDOWN, false); await attendre(2); ok.append(["page suivante", v.fiche.cle == "dashing"]); ok.append(["4 roues, 1 caisse", v._roues.size() == 4 and v._caisse.get_children().filter(func(n: Node) -> bool: return String(n.name).begins_with("Caisse")).size() == 1]); await attendre(400); ok.append(["bande refermée seule", not h.choix_ouvert()])
 	# vue : le curseur seul ne tourne rien ; clic droit maintenu, double clic et doigt tournent
 	h.tactile = false; var cam: Node3D = jeu.camera; var c := Vector2(700, 300); cam.recentrer(); _glisse(c, Vector2(90, 0)); ok.append(["curseur seul : la vue ne bouge pas", cam._lacet == 0.0])
 	_clic(MOUSE_BUTTON_LEFT, c, true); _glisse(c, Vector2(90, 0)); _clic(MOUSE_BUTTON_LEFT, c, false); ok.append(["clic simple : la vue ne bouge pas", cam._lacet == 0.0])
@@ -513,7 +555,7 @@ func _entrees() -> void:
 	ok.append(["payé : " + Missions.prix(mi.argent), mi.argent > 300 and mi.faites == 1 and jeu.but_nom == "" and not mi._balise.visible]); mi.proposer(); mi.accepter(mi.offres[1]); jeu.aller(Vector2(-300, -300)); ok.append(["« Y aller » annule la course", mi.etape == 0])
 	_touche(KEY_Q, true); _touche(KEY_Q, false); await attendre(4); ok.append(["clignotant gauche", v.feux_oranges == -1 and v.allume]); _touche(KEY_H, true); _touche(KEY_H, false); await attendre(4); ok.append(["feux de détresse", v.feux_oranges == 2]); _touche(KEY_H, true); _touche(KEY_H, false)
 	while jeu.camera.mode != 3: jeu.camera.suivante()
-	await attendre(4); ok.append(["vue au volant", v.dedans and v._direction != null and jeu.camera.global_position.distance_to(v.global_position) < 2.0]); jeu.choisir("s05"); await attendre(3); ok.append(["changer de voiture au volant", v._direction != null and v._caisse.get_child_count() == 4]); jeu.camera.suivante(); await attendre(3); ok.append(["retour derrière", not v.dedans and v._direction == null and v._caisse.get_child_count() == 3])
+	await attendre(4); ok.append(["vue au volant", v.dedans and v._direction != null and jeu.camera.global_position.distance_to(v.global_position) < 2.0]); jeu.choisir("s05"); await attendre(3); ok.append(["changer de voiture au volant", v._direction != null and v._caisse.get_children().filter(func(n: Node) -> bool: return String(n.name).begins_with("Caisse")).size() == 1]); jeu.camera.suivante(); await attendre(3); ok.append(["retour derrière", not v.dedans and v._direction == null and v._caisse.get_children().filter(func(n: Node) -> bool: return String(n.name).begins_with("Caisse")).size() == 1])
 	jeu.casse = true; v.casse = true; for i in 9: v.touche(18.0, v.to_global(Vector3(0.9, 0.7, -2.2 + i * 0.6)))
 	ok.append(["carrosserie abîmée", v.degats > 0.5 and v._bosses.size() == 6]); mi.argent = 900; jeu.reparer(); ok.append(["réparée pour 500 F", v.degats == 0.0 and mi.argent == 400]); mi.argent = 0; mi.faites = 0
 	var mt: Meteo = jeu.meteo; mt.fixer(0.0); mt.mode = "Pluie"; for i in 1500: mt.suivre(1.0 / 30.0)
@@ -581,17 +623,20 @@ func _neuf(ok: Array, h: Hud, v: Voiture) -> void:
 	ok.append(["Espace : coup esquivé", pi.pv == pv]); for i in 60: await tick
 	jeu.missions.argent = 800; pi.pv = 3.0; f2.etat = 7; f2.pos = pi.corps.pos + pi._devant() * 1.2; pi.menace(f2, 0.05, 7.0); for i in 8: await tick
 	var tombe := pi.ko; for i in 320: await tick
-	ok.append(["K.-O. puis réveil au volant, soins payés", tombe and not pi.actif and v.conducteur and jeu.missions.argent == 300 and pi.pv == 100.0]); jeu.missions.argent = 0
+	ok.append(["K.-O. puis réveil devant l'hôpital, soins payés (%d, santé %d)" % [jeu.missions.argent, pi.pv], tombe and pi.actif and jeu.missions.argent == 0 and pi.pv > 90.0]); jeu.missions.argent = 0; jeu.remettre(); for i in 30: await tick
 	for g: Vie.Passant in gs: g.etat = 0; g.pos += dr * 60.0
-	_touche(KEY_ENTER, true); _touche(KEY_ENTER, false); await tick; var sorti := pi.actif; for i in 10: await tick
-	_touche(KEY_ENTER, true); _touche(KEY_ENTER, false); await tick; ok.append(["Entrée : descendre et remonter", sorti and not pi.actif]); h.tactile = true
+	_touche(KEY_ENTER, true); _touche(KEY_ENTER, false); await tick; for i in 60: if not pi.actif: await tick
+	var sorti := pi.actif; for i in 50: await tick
+	_touche(KEY_ENTER, true); _touche(KEY_ENTER, false); await tick; for i in 500: if pi.actif: await tick
+	ok.append(["Entrée : descendre et remonter", sorti and not pi.actif]); h.tactile = true
 	for pas in 2: # touches du téléphone : toutes à l'écran, aucune ne se chevauche
 		await attendre(2); var bs := h._boutons(); var bon := true
 		for a: String in bs:
 			if a in ["carte"]: continue
 			var ca: Vector2 = bs[a][0]; var ra: float = bs[a][1]; if ca.x < ra or ca.y < ra or ca.x > h.size.x - ra + 1 or ca.y > h.size.y - ra + 1: bon = false; print("  hors écran ", a)
 			for b: String in bs: if b != a and ca.distance_to(bs[b][0]) < ra + bs[b][1] - 1.0 and b != "carte": bon = false; print("  chevauche ", a, " ", b)
-		ok.append(["touches %s bien placées (%d)" % ["à pied" if pas else "au volant", bs.size()], bon]); if pas == 0: _doigt(4, bs.descendre[0], true); _doigt(4, bs.descendre[0], false); await tick; ok.append(["touche SORTIR", pi.actif])
+		ok.append(["touches %s bien placées (%d)" % ["à pied" if pas else "au volant", bs.size()], bon]); if pas == 0: _doigt(4, bs.descendre[0], true); _doigt(4, bs.descendre[0], false); for i in 60: if not pi.actif: await tick
+		if pas == 0: ok.append(["touche SORTIR", pi.actif])
 	_doigt(5, Vector2(150, 600), true); var gl := InputEventScreenDrag.new(); gl.index = 5; gl.position = get_viewport().get_final_transform() * Vector2(150, 540); Input.parse_input_event(gl); Input.flush_buffered_events(); var pa := pi.global_position; for i in 40: await tick
 	ok.append(["manche au doigt", pi.global_position.distance_to(pa) > 0.4]); _doigt(5, Vector2(150, 540), false); _doigt(6, h._boutons().poing[0], true); _doigt(6, h._boutons().poing[0], false); await tick; ok.append(["touche POING", pi.corps.acte in ["droit", "gauche"]]); jeu.monter(); h.tactile = false; jeu.bagarre = false; jeu.changer_bagarre()
 
@@ -639,19 +684,22 @@ func _etages(modeles: Array) -> void:
 		jeu.horloge = 9.0; var l: Vivants.Lieu = li[0]; var e: Array = l.fiche.entrees[0]; pi.pose = {}; pi.global_position = l.tr * Vector3(e[0], 0.05, e[1]); for i in 3: vi._charger(pi.global_position); await tick
 		for i in 12: await get_tree().process_frame
 		var et: Etages = l.etages; if et == null: ok.append([g + " : pas d'étages", false]); continue
-		var r := await _aller_a(l, PackedVector2Array([Vector2(e[0], -1.6), Vector2(e[0] - 3.1, -2.9), Vector2(e[0] - 3.1, -10.5)]), 14.0); var p: Vector3 = l.inv * pi.global_position; ok.append(["%s : entré jusqu'au couloir (%.1f %.1f %.1f), pièces ouvertes %d" % [g, p.x, p.y, p.z, et.salles.filter(func(s: Etages.Salle) -> bool: return s.noeud != null).size()], r])
-		var haut: int = l.fiche.niveaux.size() - 1; var asc: Array = et.salles.filter(func(s: Etages.Salle) -> bool: return s.nom == "ascenseur"); var a: Etages.Salle = asc[0]
-		pi.global_position = l.tr * (a.tr * Vector3(-2.1, 0.1, -1.2)); for i in 30: await get_tree().process_frame
-		et.prendre(haut, a); for i in 600: if not et._course.is_empty(): await get_tree().process_frame
-		p = l.inv * pi.global_position; ok.append(["%s : ascenseur au niveau %d, à %.2f m" % [g, et.niv, p.y], et.niv == haut and absf(p.y - l.fiche.niveaux[haut].y) < 0.3 and pi.pose.is_empty()])
-		var a2: Array = et.salles.filter(func(s: Etages.Salle) -> bool: return s.nom == "ascenseur"); a = a2[0]; var q0: Vector3 = a.tr * Vector3(-2.1, 0, -1.5); var q1: Vector3 = a.tr * Vector3(-0.5, 0, 1.2); r = await _aller_a(l, PackedVector2Array([Vector2(q0.x, q0.z), Vector2(q1.x, q1.z)]), 8.0); ok.append(["%s : sorti de l'ascenseur" % g, r]); if not r: print("   coincé en ", a.inv * (l.inv * pi.global_position), " pose ", pi.pose, " course ", et._course)
-		et.grimper(haut - 1); for i in 90: await get_tree().process_frame
-		p = l.inv * pi.global_position; ok.append(["%s : escalier vers %d, à %.2f m" % [g, et.niv, p.y], et.niv == haut - 1 and absf(p.y - l.fiche.niveaux[haut - 1].y) < 0.3])
+		var r := await _aller_a(l, PackedVector2Array([Vector2(e[0], -1.6), Vector2(e[0] - 3.1, -2.9), Vector2(e[0] - 3.1, -10.5)]), 4.0 if l.fiche.niveaux[0].pieces.is_empty() else 24.0); var p: Vector3 = l.inv * pi.global_position; ok.append(["%s : entré jusqu'au couloir (%.1f %.1f %.1f), pièces ouvertes %d" % [g, p.x, p.y, p.z, et.salles.filter(func(s: Etages.Salle) -> bool: return s.noeud != null).size()], r or l.fiche.niveaux[0].pieces.is_empty()])
+		var haut: int = l.fiche.niveaux.size() - 1; var asc: Array = et.salles.filter(func(s: Etages.Salle) -> bool: return s.nom == "ascenseur");
+		if haut > 0 and asc.size():
+			var a: Etages.Salle = asc[0]
+			pi.global_position = l.tr * (a.tr * Vector3(-2.1, 0.1, -1.2)); for i in 30: await get_tree().process_frame
+			et.prendre(haut, a); for i in 600: if not et._course.is_empty(): await get_tree().process_frame
+			p = l.inv * pi.global_position; ok.append(["%s : ascenseur au niveau %d, à %.2f m" % [g, et.niv, p.y], et.niv == haut and absf(p.y - l.fiche.niveaux[haut].y) < 0.3 and pi.pose.is_empty()])
+			var a2: Array = et.salles.filter(func(s: Etages.Salle) -> bool: return s.nom == "ascenseur"); a = a2[0]; var q0: Vector3 = a.tr * Vector3(-2.1, 0, -1.5); var q1: Vector3 = a.tr * Vector3(-0.5, 0, 1.2); r = await _aller_a(l, PackedVector2Array([Vector2(q0.x, q0.z), Vector2(q1.x, q1.z)]), 8.0); ok.append(["%s : sorti de l'ascenseur" % g, r]); if not r: print("   coincé en ", a.inv * (l.inv * pi.global_position), " pose ", pi.pose, " course ", et._course)
+			et.grimper(haut - 1); for i in 90: await get_tree().process_frame
+			p = l.inv * pi.global_position; ok.append(["%s : escalier vers %d, à %.2f m" % [g, et.niv, p.y], et.niv == haut - 1 and absf(p.y - l.fiche.niveaux[haut - 1].y) < 0.3])
 		for k in l.fiche.niveaux.size():
 			var la: Array = l.fiche.niveaux[k].pieces.filter(func(q: Array) -> bool: return not vus.has(q[0]) and q[0] not in ["couloir", "bout"]); if la.is_empty(): continue
 			et.charger(k)
 			for q: Array in la:
 				if vus.has(q[0]): continue
+				if et.salles.filter(func(x: Etages.Salle) -> bool: return x.nom == q[0]).is_empty(): print("   étage perdu avant ", q[0], " : niveau ", et.niv, " au lieu de ", k, ", dernier geste ", faits.keys().back(), ", joueur ", l.inv * pi.global_position, " lieu ouvert ", l.corps != null, " ", vi.ici == l); et.charger(k)
 				vus[q[0]] = 1; var s: Etages.Salle = et.salles.filter(func(x: Etages.Salle) -> bool: return x.nom == q[0])[0]; var dx := s.demi - 1.4; if str(q[0]).begins_with("accueil") or q[0] in ["guichets", "ascenseur"]: dx = 2.9 if q[0] == "guichets" else 0.0
 				if q[0] == "cinema": dx = -dx
 				pi.pose = {}; pi.global_position = l.tr * (s.tr * Vector3(dx, 0.1, 1.2)); pi._vy = 0.0; for i in 14: await get_tree().process_frame
@@ -711,8 +759,9 @@ func _interieurs() -> void:
 			ok.append(["%s : carte, plat servi, payé %d" % [g, ar - jeu.missions.argent], ouvert and ar > jeu.missions.argent and pi.pose.get("objet", "") != ""]); vi.lever()
 	l = vi.villa; pi.global_position = l.tr * Vector3(-36, 0.05, -20); vi._charger(pi.global_position); await tick; vi._charger(pi.global_position)
 	for i in 45: await tick
-	var a: Array = l.autos[2]; pi.global_position = l.tr * Vector3(a[3][0] + 2.3, 0.05, a[3][1]); vi._charger(pi.global_position); vi._proposer(); var auto: bool = vi.offre.get("genre", "") == "auto"; if auto: vi.agir()
-	for i in 30: await tick
+	var a: Array = l.autos[2]; pi.global_position = l.tr * Vector3(a[3][0] + 2.3, 0.05, a[3][1]); vi._charger(pi.global_position); vi._proposer(); var auto: bool = vi.offre.get("genre", "") == "auto"; var w := get_viewport().get_world_3d().direct_space_state; var ga: Transform3D = a[2].global_transform; var qs := PhysicsRayQueryParameters3D.create(ga * Vector3(1.7, 0.7, 0), ga * Vector3(0, 0.7, 0), 7); ok.append(["voiture du garage solide", not w.intersect_ray(qs).is_empty()])
+	if auto: vi.agir()
+	for i in 420: if pi.actif: await tick
 	ok.append(["prendre %s au garage" % a[0].nom, auto and not pi.actif and jeu.voiture.fiche.cle == a[0].cle]); var o: Vector3 = jeu.voiture.global_position; jeu.set_physics_process(false); jeu.voiture.gaz = 0.5; for i in 60: await tick
 	ok.append(["elle roule (%.1f m)" % o.distance_to(jeu.voiture.global_position), o.distance_to(jeu.voiture.global_position) > 1.0]); var rate := 0
 	for x: Array in ok: print("ok   " if x[1] else "RATÉ ", x[0]); rate += 0 if x[1] else 1

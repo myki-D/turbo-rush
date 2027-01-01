@@ -182,7 +182,7 @@ func eclairer() -> void:
 func reglage() -> void:
 	var n: Dictionary = NIVEAUX[niveau].duplicate(); var simple := RenderingServer.get_current_rendering_method() == "gl_compatibility"; if simple: n.coupes = 1; n.ombre = minf(n.ombre, 130.0) # mêmes ombres à tous les niveaux : changer de qualité ne refabrique aucun programme graphique
 	var plein := RenderingServer.get_current_rendering_method() == "forward_plus"; var v := get_viewport()
-	v.scaling_3d_scale = _echelle(); v.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][n.msaa]
+	v.scaling_3d_scale = _echelle(); v.mesh_lod_threshold = [2.0, 2.0, 1.6, 1.4, 1.0, 1.0, 1.0][niveau]; v.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][n.msaa]
 	soleil.shadow_enabled = true; soleil.directional_shadow_mode = {1: DirectionalLight3D.SHADOW_ORTHOGONAL, 2: DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, 4: DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS}[n.coupes]
 	if vivants.clos: n.ombre = minf(n.ombre, 30.0) # entre des murs, la ville lointaine ne se voit presque pas
 	soleil.directional_shadow_max_distance = n.ombre; soleil.directional_shadow_split_1 = 0.22 if n.coupes == 2 else 0.07; soleil.directional_shadow_split_2 = 0.2; soleil.directional_shadow_split_3 = 0.48; soleil.directional_shadow_blend_splits = n.coupes > 1; soleil.directional_shadow_fade_start = 0.75; soleil.shadow_bias = 0.04; soleil.shadow_normal_bias = 1.4
@@ -323,7 +323,8 @@ func descendre(cote := -1.0, ecart := 0.75) -> bool:
 	for l: Vector3 in [Vector3(cote * (dl + ecart), 0, z), Vector3(-cote * (dl + 0.75), 0, z), Vector3(cote * (dl + 0.6), 0, z + 1.4), Vector3(0, 0, float(b[4]) + 0.8), Vector3(0, 0, float(b[1]) - 0.8)]:
 		var o := t * l; var q := PhysicsShapeQueryParameters3D.new(); q.shape = f; q.transform = Transform3D(Basis(), Vector3(o.x, 0.95, o.z)); q.collision_mask = 7
 		if quartier.eau(o) < -0.4 or not sp.intersect_shape(q, 1).is_empty(): continue
-		voiture.velocity = Vector3.ZERO; voiture.klaxon_tenu = false; voiture.conducteur = false; voiture.voir_dedans(false); voiture.claquer(); pieton.sortir(o, voiture.global_rotation.y + (PI / 2 if l.x < 0 else -PI / 2)); camera._pret = false; camera.recentrer(); camera.near = 0.08; hud.a_pied(true); return true
+		voiture.velocity = Vector3.ZERO; voiture.klaxon_tenu = false; voiture.conducteur = false; voiture.voir_dedans(false); if voiture._ouvre == 0.0: voiture.claquer()
+		pieton.sortir(o, voiture.global_rotation.y + (PI / 2 if l.x < 0 else -PI / 2)); camera._pret = false; camera.recentrer(); camera.near = 0.08; hud.a_pied(true); return true
 	hud.annoncer("Pas la place d'ouvrir la portière"); return false
 ## Le voiturier gare la voiture dans la rue la plus proche du joueur.
 func amener_voiture() -> void:
@@ -340,12 +341,44 @@ func proche_voiture() -> bool: # assez près pour remonter
 	var l := voiture.global_transform.affine_inverse() * pieton.global_position; var b: Array = voiture.fiche.boite; return pieton.actif and not pieton.ko and absf(l.x) < float(voiture.fiche.get("demi_l", 0.93)) + 1.7 and l.z > float(b[1]) - 1.3 and l.z < float(b[4]) + 1.3
 func monter() -> void:
 	if not pieton.actif: return
-	pieton.rentrer(); voiture.conducteur = true; voiture.voir_dedans(camera.mode == 3); voiture.claquer(); camera._pret = false; camera.recentrer(); camera.near = 0.05 if camera.mode == 3 else 0.12; hud.a_pied(false)
+	pieton.rentrer(); voiture.conducteur = true; voiture.voir_dedans(camera.mode == 3); if voiture._ouvre > 0.0: voiture.porte(false)
+	else: voiture.claquer()
+	camera.plan = {}; camera._pret = false; camera.recentrer(); camera.near = 0.05 if camera.mode == 3 else 0.12; hud.a_pied(false)
 func changer_place() -> void:
 	if not pieton.actif:
-		if not descendre() and voiture.vitesse_kmh() > 9.0: hud.annoncer("Arrête-toi pour descendre")
-	elif proche_voiture(): monter()
+		if voiture.vitesse_kmh() > 9.0: hud.annoncer("Arrête-toi pour descendre")
+		elif voiture.a_porte(): _debarquer()
+		else: descendre()
+	elif pieton.pose.get("genre", "") == "voiture": monter() # deuxième appui : on ne regarde pas la scène
+	elif proche_voiture(): embarquer()
 	elif not pieton.ko: hud.annoncer("Rapproche-toi de la voiture")
+## Monter en voiture : il fait le tour jusqu'à la portière, l'ouvre, s'assied ; la vue entre avec lui, puis la portière claque.
+var _scene := 0
+func embarquer() -> void:
+	if not pieton.actif or not pieton.pose.is_empty() and pieton.pose.genre == "voiture": return
+	var t := voiture.global_transform; var b: Array = voiture.fiche.boite; var dl: float = voiture.fiche.get("demi_l", 0.93); var s := voiture.siege(); var r := voiture.global_rotation.y; var seuil := t * Vector3(-dl - 0.50, 0, s.z + 0.30)
+	var q := PhysicsShapeQueryParameters3D.new(); var f := SphereShape3D.new(); f.radius = 0.25; q.shape = f; q.transform = Transform3D(Basis(), Vector3(seuil.x, voiture.global_position.y + 0.95, seuil.z)); q.collision_mask = 7; q.exclude = [voiture.get_rid()]
+	if not voiture.a_porte() or not get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty(): monter(); return
+	_scene += 1; var n := _scene; voiture.velocity = Vector3.ZERO; var l := t.affine_inverse() * pieton.global_position; var pas: Array[Vector3] = []
+	if l.x > -dl * 0.8: # de l'autre côté : il passe devant ou derrière
+		var z := float(b[1]) - 0.55 if l.z < 0.0 else float(b[4]) + 0.55
+		if l.x > dl * 0.5 and l.z > float(b[1]) - 0.3 and l.z < float(b[4]) + 0.3: pas.append(t * Vector3(dl + 0.5, 0, z))
+		pas.append(t * Vector3(-dl - 0.5, 0, z))
+	pas.append(seuil); vivants.lever(); pieton.poser({genre = "voiture", anim = "marche", ou = seuil, cap = r - PI / 2, lieu = null, objet = "", retour = pieton.global_position, t = 0.0, pas = pas})
+	var suit := func() -> bool: return n == _scene and pieton.actif and not pieton.ko and pieton.pose.get("genre", "") == "voiture"
+	while suit.call() and pieton.pose.has("pas"):
+		if pieton.pose.pas.size() == 1 and pieton.global_position.distance_to(seuil) < 1.3: voiture.porte(true)
+		await get_tree().physics_frame
+	if suit.call(): voiture.porte(true); camera.entrer(Vector3(-dl - 1.20, clampf(float(b[5]) * 0.80, 0.95, 1.62), s.z + 1.12), Vector3(-0.10, 1.02 + s.y, s.z - 0.62)); await get_tree().create_timer(0.55, false).timeout
+	if suit.call():
+		pieton.pose.ou = t * Vector3(-0.38 * float(b[3]) / 1.169, minf(0.80 + s.y - 0.46, float(b[5]) - 1.56), s.z - 0.02); pieton.pose.anim = "assis"; pieton.pose.cap = r; pieton.pose.t = 0.0; camera.entrer(Vector3(-dl - 0.45, minf(1.46 + s.y, float(b[5]) * 0.93), s.z - 0.02), Vector3(0.08, 1.04 + s.y, s.z - 0.85)); await get_tree().create_timer(0.85, false).timeout
+	if suit.call(): monter(); camera.raccorder()
+	elif n == _scene: camera.plan = {}; camera._pret = false; voiture.porte(false)
+func _debarquer() -> void:
+	_scene += 1; var n := _scene; voiture.porte(true); await get_tree().create_timer(0.50, false).timeout
+	if n != _scene or pieton.actif: return
+	if descendre(): camera.raccorder(); await get_tree().create_timer(0.65, false).timeout
+	if n == _scene: voiture.porte(false)
 func _arracher(cote: float) -> void: # un passant a ouvert la portière et tire le joueur dehors
 	if pieton.actif: return
 	if descendre(cote, 1.45): camera.secouer(12.0); pieton.velocity = voiture.global_basis.x * cote * 2.0; hud.annoncer("On t'a sorti de la voiture !")

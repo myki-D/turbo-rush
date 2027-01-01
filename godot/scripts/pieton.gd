@@ -46,9 +46,15 @@ func quitter_pose() -> void:
 	if corps.etat == 2: corps.etat = 0
 	pose = {}
 func _tenir_pose(dt: float, l: float) -> void:
+	if pose.has("pas"): # il marche jusqu'à la portière
+		pose.t += dt; var b: Vector3 = pose.pas[0] - global_position; b.y = 0.0; var d := b.length(); var k := (5.4 if pose.pas.size() > 1 else 2.6) * dt; anim = "course" if pose.pas.size() > 1 else "marche"; cadence = 1.0; pose.retour = global_position
+		if d <= k: pose.pas.pop_front(); if pose.pas.is_empty(): pose.erase("pas"); anim = "repos"; pose.anim = "repos"
+		if d > k: global_position += b / d * k; corps.cap = lerp_angle(corps.cap, atan2(-b.x, -b.z), 1.0 - exp(-dt * 12.0))
+		corps.pos = Vector2(global_position.x, global_position.z); if l > 0.45 and pose.get("t", 0.0) > 0.7: jeu.vivants.lever()
+		return
 	pose.t += dt; var o: Vector3 = pose.ou; global_position = global_position.lerp(Vector3(o.x, o.y + 0.02, o.z), 1.0 - exp(-dt * 9.0)); corps.pos = Vector2(global_position.x, global_position.z); corps.cap = lerp_angle(corps.cap, pose.cap, 1.0 - exp(-dt * 9.0)); anim = pose.anim; cadence = 1.0
 	if anim == "leve": corps.etat = 2; corps.t = 0.0
-	if l > 0.45 and pose.t > 0.7 and pose.genre not in ["lit", "ascenseur", "soin"]: jeu.vivants.lever()
+	if l > 0.45 and pose.t > 0.7 and pose.genre not in ["lit", "ascenseur", "soin", "voiture"]: jeu.vivants.lever()
 ## Il court deux pas et saute dans la piscine.
 func plonger(d: Vector3) -> void: velocity = d * 4.5; _saut = 0.9; _dir_saut = d; _vy = 3.4; corps.cap = atan2(-d.x, -d.z); _bruit("elan", 0.9)
 var _saut := 0.0
@@ -61,7 +67,9 @@ func _devant() -> Vector2: return Vector2(-sin(corps.cap), -cos(corps.cap))
 const POINGS := ["gauche", "droit", "crochet", "uppercut"]
 func frapper(pied := false) -> void:
 	if ko or not actif or _esquive > 0.2 or corps.acte in Vie.TOUCHES: return
-	if not pose.is_empty(): jeu.vivants.lever(); return
+	if not pose.is_empty():
+		if pose.genre != "voiture": jeu.vivants.lever()
+		return
 	if Vie.COUPS.has(corps.acte) and corps.acte_t < corps.acte_d * 0.66: _demande = 2 if pied else 1; return
 	_demande = 0; ranger_telephone(); var q: Vie.Passant = jeu.vie.proche_agresseur(3.2); var d := 9.0; if q: var r: Vector2 = q.pos - corps.pos; corps.cap = atan2(-r.x, -r.y); d = r.length()
 	if _depuis > 1.0: _suite = 0

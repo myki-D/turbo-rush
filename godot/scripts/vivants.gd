@@ -81,7 +81,7 @@ func _process(dt: float) -> void:
 		x[0] -= dt
 		if x[0] <= 0:
 			_suite.erase(x); var f: Callable = x[1]
-			if f.is_valid(): f.call()
+			if x.size() < 3 or is_instance_valid(x[2]): f.call()
 	_lancer(dt); _tournee = maxf(0.0, _tournee - dt)
 	if pied and _im % 6 == 0: _proposer()
 	elif not pied and not offre.is_empty(): offre = {}
@@ -177,6 +177,8 @@ func _garer_une(l: Lieu, v: Array, k: int) -> void:
 	if l.dedans == null: return
 	var q: Array = l.fiche.parc[k]; var f: Dictionary = v[k % v.size()]
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.use_custom_data = true; mm.mesh = Matieres.maille("g_" + f.cle); mm.instance_count = 1; var c := Color(str(f.get("teintes", f.get("couleur", TEINTES[k % 10])))) if k < v.size() and not f.get("teintes", "") is Array else Color(TEINTES[(k * 3) % 10]); mm.set_instance_transform(0, Transform3D.IDENTITY); mm.set_instance_color(0, Color.WHITE); mm.set_instance_custom_data(0, c.srgb_to_linear()); var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.transform = l.tr * Transform3D(Basis(Vector3.UP, q[2] + PI), Vector3(q[0], 0.02, q[1])); mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; mi.material_override = _vernis(); mi.layers = 2; mi.visibility_range_end = 45.0; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi); l.autos.append([f, c, mi, q])
+	var co := StaticBody3D.new(); co.collision_layer = 2; co.collision_mask = 0; var fo := CollisionShape3D.new(); var bo := BoxShape3D.new(); var g: Array = f.boite; bo.size = Vector3(2.0 * (0.34 if f.has("penche") else float(f.get("demi_l", 0.93))), float(g[5]) - 0.12, float(g[4]) - float(g[1])); fo.shape = bo; fo.position = Vector3(0, bo.size.y * 0.5 + 0.10, (float(g[4]) + float(g[1])) * 0.5); co.add_child(fo); mi.add_child(co) # on ne traverse pas la tôle
+func _montrer(a: Array, on: bool) -> void: a[2].visible = on; (a[2].get_child(0) as StaticBody3D).collision_layer = 2 if on else 0
 
 ## Les lampes du lieu le plus proche éclairent la pièce et les gens.
 func _lampes(p: Vector3) -> void:
@@ -445,8 +447,8 @@ var _points := 0
 var _buts := 0
 
 func _prendre(a: Array) -> void: # la voiture choisie remplace celle qu'on avait laissée dehors
-	var c: Color = a[1]; for x: Array in villa.autos: x[2].visible = true
-	a[2].visible = false; jeu.choisir(a[0].cle, "#" + c.to_html(false)); jeu.voiture.placer(a[2].global_transform); jeu.monter()
+	var c: Color = a[1]; for x: Array in villa.autos: _montrer(x, true)
+	_montrer(a, false); jeu.choisir(a[0].cle, "#" + c.to_html(false)); jeu.voiture.placer(a[2].global_transform); jeu.embarquer()
 func _dormir(o: Dictionary) -> void:
 	_pose("lit", "leve", o); var pi: Pieton = jeu.pieton; pi.pose.ou = (o.lieu as Lieu).tr * (o.ou + Vector3(0, 0.55, 0)); if _noir.get_parent() == null: jeu.hud.add_child(_noir)
 	var w := create_tween(); w.tween_property(_noir, "color:a", 1.0, 1.2); w.tween_callback(func() -> void: jeu.avancer(7.0); pi.pv = 100.0; pi.bilan = 100.0; lever(); jeu.hud.annoncer("Bonjour ! Il est 7 h")); w.tween_interval(0.5); w.tween_property(_noir, "color:a", 0.0, 1.4)

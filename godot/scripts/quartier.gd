@@ -37,7 +37,11 @@ var _solides_de := {}
 var coques := {} # position -> bâtiment visible de la rue
 var places: Array = [] # lieux où l'on entre : modèle, x, z, angle
 var _pas_zone := 2.5
-var _masques := {} # modèle -> cases proches où il se trouve, un bit par case
+var _masques := {} # nœud -> cases proches où il se trouve, un bit par case
+var _habitants := {} # case -> modèles présents, chacun avec ses lignes
+var _milieux := {} # modèle -> [paquet, nœud] : les vrais bâtiments, allégés, entre la zone détaillée et les boîtes
+var milieu := 260.0
+var _petits := 0 # ce qui reste à envoyer sans compter bâtiments et arbres
 var _boites := {} # case -> lignes des boîtes qui portent l'ombre des bâtiments
 var _mm_ombre: MultiMesh
 var portee_ombre := 75.0
@@ -97,15 +101,17 @@ func _decor(d: Dictionary) -> void:
 	_lignes = _decor_brut(int(d.lignes) * 80).to_float32_array()
 	for modele: String in d.decor:
 		var l: Array = d.decor[modele]; var o := int(l[0]); var cs := {}
-		for i in range(1, l.size(), 3): cs[Vector2i(int(l[i]), int(l[i + 1]))] = Vector2i(o, int(l[i + 2])); o += int(l[i + 2])
+		for i in range(1, l.size(), 3): var ca := Vector2i(int(l[i]), int(l[i + 1])); cs[ca] = Vector2i(o, int(l[i + 2])); o += int(l[i + 2]); _habitants.get_or_add(ca, []).append(modele)
 		_cases[modele] = cs; var mm := _paquet(Matieres.maille(modele)); mm.visible_instance_count = 0; mm.custom_aabb = AABB(Vector3(origine.x, -5, origine.y), Vector3(etendue.x, 230, etendue.y)); _paquets[modele] = mm
 		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.visible = false; mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(mi); _noeuds_mm[modele] = mi
 		if not OMBRE_VRAIE.has(modele.get_slice("_", 0)): mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if not LIMITES.has(modele.get_slice("_", 0)):
+			var m2 := _paquet(_alleger(mm.mesh)); m2.visible_instance_count = 0; m2.custom_aabb = mm.custom_aabb; var n2 := MultiMeshInstance3D.new(); n2.multimesh = m2; n2.visible = false; n2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n2.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(n2); _milieux[modele] = [m2, n2]
 	places = d.get("places", []); var entrables := places.map(func(b: Array) -> String: return b[0])
 	for b: Array in d.reperes: # grands repères : toujours les vrais
 		var tr := Transform3D(Basis(Vector3.UP, b[3]), Vector3(b[1], 0, b[2])); var mi := MeshInstance3D.new(); mi.mesh = Matieres.maille(b[0]); mi.transform = tr; mi.visibility_range_end = 1700 if fiches[b[0]][4] > 25 else 900 if fiches[b[0]][4] > 6.5 else 420; add_child(mi); coques[Vector2i(roundi(b[1]), roundi(b[2]))] = mi; var f: Variant = _forme(b[0]) if not b[0] in entrables else null
 		if f: var c := StaticBody3D.new(); c.collision_layer = 2; c.collision_mask = 0; c.transform = tr; add_child(c); for q2: Array in f: var cs := CollisionShape3D.new(); cs.shape = q2[0]; cs.position = q2[1]; c.add_child(cs)
-	_mat_loin = ShaderMaterial.new(); _mat_loin.shader = load("res://shaders/loin.gdshader"); _mat_loin.set_shader_parameter("origine", origine); _mat_loin.set_shader_parameter("carre", CASE); _mat_loin.set_shader_parameter("bas", BAS); _mat_loin.set_shader_parameter("arbres", ARBRES); _mat_loin.set_shader_parameter("centre", Vector2(1e6, 1e6)); _mat_loin.set_shader_parameter("rayon", 1.0)
+	_mat_loin = ShaderMaterial.new(); _mat_loin.shader = load("res://shaders/loin.gdshader"); _mat_loin.set_shader_parameter("origine", origine); _mat_loin.set_shader_parameter("carre", CASE); _mat_loin.set_shader_parameter("bas", BAS_MILIEU); _mat_loin.set_shader_parameter("arbres", ARBRES_MILIEU); _mat_loin.set_shader_parameter("centre", Vector2(1e6, 1e6)); _mat_loin.set_shader_parameter("rayon", 1.0)
 	_mm_ombre = _paquet(_maison_loin()); var mo := ShaderMaterial.new(); mo.shader = load("res://shaders/ombre_boite.gdshader"); _mm_ombre.mesh.surface_set_material(0, mo); _mm_ombre.custom_aabb = AABB(Vector3(origine.x, -5, origine.y), Vector3(etendue.x, 230, etendue.y)); var io := MultiMeshInstance3D.new(); io.multimesh = _mm_ombre; io.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; io.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(io)
 	var formes := [_maison_loin(), _arbre_loin(), _palmier_loin()]; for m: Mesh in formes: m.surface_set_material(0, _mat_loin)
 	for q: Array in d.loin:
@@ -120,6 +126,29 @@ func _decor(d: Dictionary) -> void:
 func _carre_loin(forme: Mesh, q: Array, part: Array) -> void:
 	var mm := _paquet(forme); mm.instance_count = part[1]; mm.buffer = _lignes.slice(part[0] * 20, (part[0] + part[1]) * 20); var o := Vector3(origine.x + q[1] * LOIN - 8, -60, origine.y + q[2] * LOIN - 8); mm.custom_aabb = AABB(o, Vector3(LOIN + 16, 260, LOIN + 16))
 	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; mi.visibility_range_end = part[2]; add_child(mi)
+
+## Le même modèle avec beaucoup moins de faces (celles que Godot a préparées à l'import), sans les points devenus inutiles.
+func _alleger(m: Mesh) -> Mesh:
+	var x := ArrayMesh.new()
+	for s in m.get_surface_count():
+		var d := RenderingServer.mesh_get_surface(m.get_rid(), s); if not d.get("vertex_count", 0): return m
+		var idx := PackedInt32Array(); var large: bool = d.vertex_count > 65536; var choix := PackedByteArray()
+		for l: Dictionary in d.get("lods", []): if l.edge_length < 2.4 or choix.is_empty() and d.index_count > 3600: choix = l.index_data
+		if choix.is_empty(): return m
+		if large: idx = choix.to_int32_array()
+		else:
+			for i in range(0, choix.size(), 2): idx.append(choix.decode_u16(i))
+		var a := m.surface_get_arrays(s); var b := []; b.resize(Mesh.ARRAY_MAX); var neuf := {}; var garde := PackedInt32Array(); var ni := PackedInt32Array()
+		for i in idx: if not neuf.has(i): neuf[i] = garde.size(); garde.append(i)
+		for i in idx: ni.append(neuf[i])
+		for k in Mesh.ARRAY_CUSTOM0:
+			if a[k] == null or a[k].is_empty(): continue
+			var par: int = a[k].size() / d.vertex_count; var t: Variant = a[k].duplicate(); t.resize(garde.size() * par)
+			for i in garde.size(): for j in par: t[i * par + j] = a[k][garde[i] * par + j]
+			b[k] = t
+		b[Mesh.ARRAY_INDEX] = ni;
+		x.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, b); x.surface_set_material(s, m.surface_get_material(s))
+	return x
 
 func _paquet(m: Mesh) -> MultiMesh: var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.use_custom_data = true; mm.mesh = m; return mm
 
@@ -202,34 +231,55 @@ func elan(v: Vector3) -> Vector2: return (Vector2(v.x, v.z) * 1.6).limit_length(
 func suivre(p: Vector3, tout := false, vitesse := Vector3.ZERO, dt := 0.016) -> void:
 	var ici := Vector2(p.x, p.z); _obstacles(ici, tout); var c := ici if tout else ici + elan(vitesse)
 	if tout: _file.clear()
+	if _fondu > 0.0 and not tout and _file.size() <= _petits: _fondu = maxf(0.0, _fondu - dt / clampf(0.45 - vitesse.length() * 0.005, 0.15, 0.45)); _mat_loin.set_shader_parameter("fondu", _fondu) # bâtiments et arbres sont là : les boîtes s'effacent
 	if _file.is_empty():
-		if _fondu > 0.0 and not tout: _fondu = maxf(0.0, _fondu - dt / clampf(0.6 - vitesse.length() * 0.006, 0.2, 0.6)); _mat_loin.set_shader_parameter("fondu", _fondu); return
+		if _fondu > 0.0 and not tout: return
 		if not tout and c.distance_to(_centre) < 16.0: return
 		_centre = c; _fondu = 1.0; _mat_loin.set_shader_parameter("fondu", 1.0); _mat_loin.set_shader_parameter("ancien", _mat_loin.get_shader_parameter("centre")); _mat_loin.set_shader_parameter("ancien_rayon", _mat_loin.get_shader_parameter("rayon"))
-		_mat_loin.set_shader_parameter("centre", _centre); _mat_loin.set_shader_parameter("rayon", rayon) # la boîte n'est cachée que si le vrai modèle est là avant ET après
-		_file = _paquets.keys(); _choix.clear(); var r := int(ceil(rayon / CASE)) + 1; var k := Vector2i(((c - origine) / CASE).floor())
+		_mat_loin.set_shader_parameter("centre", _centre); _mat_loin.set_shader_parameter("rayon", milieu) # la boîte n'est cachée que si le vrai modèle est là avant ET après
+		_choix.clear(); var r := int(ceil(milieu / CASE)) + 1; var k := Vector2i(((c - origine) / CASE).floor())
 		for x in range(k.x - r, k.x + r + 1):
-			for y in range(k.y - r, k.y + r + 1): var d := ((Vector2(x, y) + Vector2(0.5, 0.5)) * CASE + origine).distance_to(c); if d < rayon: _choix.append([Vector2i(x, y), d])
+			for y in range(k.y - r, k.y + r + 1): var ca := Vector2i(x, y); if _habitants.has(ca): var d := ((Vector2(x, y) + Vector2(0.5, 0.5)) * CASE + origine).distance_to(c); if d < milieu: _choix.append([ca, d])
 		_choix.sort_custom(func(a: Array, b: Array) -> bool: return a[1] < b[1]) # du plus proche au plus loin : ce qui est caché ne coûte presque rien
 		var bo := PackedFloat32Array(); for q: Array in _choix: if ((Vector2(q[0]) + Vector2(0.5, 0.5)) * CASE + origine).distance_to(ici) < portee_ombre + 60.0 and _boites.has(q[0]): bo.append_array(_boites[q[0]])
 		if bo.size(): _mm_ombre.visible_instance_count = -1; _mm_ombre.instance_count = bo.size() / 20; _mm_ombre.buffer = bo
 		else: _mm_ombre.visible_instance_count = 0
 		_vues.clear(); for i in _choix.size(): _vues.append((Vector2(_choix[i][0]) + Vector2(0.5, 0.5)) * CASE + origine)
-		_neufs.clear()
-	var envois := 0; var t0 := Time.get_ticks_usec()
-	while not _file.is_empty() and (tout or envois < 9 and Time.get_ticks_usec() - t0 < 2000):
-		var modele: String = _file.pop_back(); var cs: Dictionary = _cases[modele]; var lim := _portee(modele); var ma := 0; var zs: Array[Vector2i] = []; var cle := PackedInt32Array()
-		for i_ in _choix.size(): var q: Array = _choix[i_]; if q[1] < lim and cs.has(q[0]): ma |= 1 << (i_ % 63); zs.append(cs[q[0]]); cle.append(cs[q[0]].x)
-		_neufs[modele] = ma; cle.sort(); if _contenu.get(modele) == cle: continue # rien de neuf pour ce modèle : pas d'envoi
-		_contenu[modele] = cle; envois += 1; var b := PackedFloat32Array(); for z in zs: b.append_array(_lignes.slice(z.x * 20, (z.x + z.y) * 20))
-		var n := b.size() / 20; var mm: MultiMesh = _paquets[modele]
-		if n > mm.instance_count or mm.instance_count > n * 3 + 24: mm.instance_count = n + n / 3 + 4
-		if n == 0: _noeuds_mm[modele].visible = false
-		if n: b.resize(mm.instance_count * 20); mm.buffer = b
-		mm.visible_instance_count = n
+		_neufs.clear(); var vus := {}; var change := [[], [], []]
+		for i in _choix.size():
+			var q: Array = _choix[i]
+			for m: String in _habitants[q[0]]: # près : le vrai modèle ; plus loin : le même, allégé
+				var rang := 0 if q[1] < _lim(m) else 1 if q[1] < _lim2(m) else 2
+				if rang == 2: continue
+				if not vus.has(m): vus[m] = [[], [], 0, 0]
+				vus[m][rang].append(_cases[m][q[0]]); vus[m][2 + rang] |= 1 << (i % 63)
+		for m: String in vus: if not _pareil(m, vus[m][0], vus[m][1]): change[_famille(m)].append([m, vus[m][0], vus[m][1]])
+		for m: String in _contenu: if not vus.has(m) and not _pareil(m, [], []): change[2].append([m, [], []])
+		for m: String in vus: _neufs[_noeuds_mm[m]] = vus[m][2]; if _milieux.has(m): _neufs[_milieux[m][1]] = vus[m][3]
+		for g: Array in change: g.reverse()
+		_petits = change[2].size(); _file = change[2] + change[1] + change[0] # servi par la fin : d'abord les bâtiments, du plus proche au plus loin, puis les arbres
+	var envois := 0; var t0 := Time.get_ticks_usec(); var temps := clampf(dt * 120000.0, 2000.0, 5000.0) # quand l'image est lente, on avance davantage à chaque image
+	while not _file.is_empty() and (tout or envois < 20 and Time.get_ticks_usec() - t0 < temps):
+		var f: Array = _file.pop_back(); envois += 1; _contenu[f[0]] = [_cle(f[1]), _cle(f[2])]; _envoyer(_paquets[f[0]], _noeuds_mm[f[0]], f[1]); if _milieux.has(f[0]): _envoyer(_milieux[f[0]][0], _milieux[f[0]][1], f[2])
 	if _file.is_empty():
 		_masques = _neufs.duplicate(); _cases_vues = _vues.duplicate(); _mien = -1
 		if tout: _fondu = 0.0; _mat_loin.set_shader_parameter("fondu", 0.0)
+
+func _cle(zs: Array) -> PackedInt32Array:
+	var p := PackedInt32Array()
+	for z: Vector2i in zs: p.append(z.x)
+	p.sort(); return p
+func _pareil(m: String, a: Array, b: Array) -> bool:
+	var v: Array = _contenu.get(m, [PackedInt32Array(), PackedInt32Array()]); return v[0].size() == a.size() and v[1].size() == b.size() and v[0] == _cle(a) and v[1] == _cle(b)
+func _famille(m: String) -> int: var f := m.get_slice("_", 0); return 1 if f in ["manguier", "flamboyant", "cocotier", "palmier"] else 2 if LIMITES.has(f) else 0
+func _envoyer(mm: MultiMesh, no: MultiMeshInstance3D, zs: Array) -> void:
+	var b := PackedFloat32Array()
+	for z: Vector2i in zs: b.append_array(_lignes.slice(z.x * 20, (z.x + z.y) * 20))
+	var n := b.size() / 20; if n == mm.visible_instance_count and n == 0: return
+	if n > mm.instance_count or mm.instance_count > n * 3 + 24: mm.instance_count = n + n / 3 + 4
+	if n == 0: no.visible = false
+	if n: b.resize(mm.instance_count * 20); mm.buffer = b
+	mm.visible_instance_count = n
 
 ## Chaque image : seuls les modèles présents dans le champ de la caméra (ou tout près, pour leur ombre) sont dessinés.
 var _vues := PackedVector2Array()
@@ -243,16 +293,29 @@ func _portee(modele: String) -> float:
 	var f := modele.get_slice("_", 0); if LIMITES.has(f): return minf(rayon, LIMITES[f])
 	if f in ["manguier", "flamboyant", "cocotier"] or modele == "palmier_royal": return rayon * ARBRES
 	return rayon * BAS if fiches[modele][5] else rayon
+const BAS_MILIEU := 0.85
+const ARBRES_MILIEU := 0.62
+var _lims := {}
+func _lim(m: String) -> float:
+	if not _lims.has(m): _lims[m] = _portee(m)
+	return _lims[m]
+func _lim2(m: String) -> float:
+	if not _milieux.has(m): return 0.0
+	return milieu * (ARBRES_MILIEU if _famille(m) == 1 else BAS_MILIEU if fiches[m][5] else 1.0)
 const LIMITES := {"lampe": 130.0, "poteau": 130.0, "cable": 130.0, "feu": 170.0, "kiosque": 130.0, "v": 130.0, "herbe": 95.0, "haie": 120.0, "moto": 110.0, "panneau": 150.0}
+var _liste: Array = []
+func _tous() -> Array:
+	if _liste.is_empty(): _liste = _noeuds_mm.values() + _milieux.values().map(func(x: Array) -> Node: return x[1])
+	return _liste
 func regarder(c: Camera3D) -> void:
 	if not _file.is_empty(): # pendant une recomposition, tout reste affiché
-		if _mien != -2: _mien = -2; for m: String in _paquets: _noeuds_mm[m].visible = _paquets[m].visible_instance_count > 0
+		if _mien != -2: _mien = -2; for no: MultiMeshInstance3D in _tous(): no.visible = no.multimesh.visible_instance_count > 0
 		return
 	var o := Vector2(c.global_position.x, c.global_position.z); var av := Vector2(-c.global_basis.z.x, -c.global_basis.z.z).normalized(); var dr := Vector2(-av.y, av.x); var s := get_viewport().get_visible_rect().size; var t := tan(deg_to_rad(c.fov * 0.5)) * s.x / s.y; var mar := 36.0 * sqrt(1.0 + t * t); var ma := 0
 	for i in _cases_vues.size():
 		var r := _cases_vues[i] - o; var f := r.dot(av); if r.length_squared() < 4900.0 or f > -36.0 and absf(r.dot(dr)) < f * t + mar: ma |= 1 << (i % 63)
 	if ma == _mien: return
-	_mien = ma; for m: String in _masques: _noeuds_mm[m].visible = _masques[m] & ma != 0
+	_mien = ma; for no: MultiMeshInstance3D in _masques: no.visible = _masques[no] & ma != 0
 
 ## Obstacles d'un modèle : la forme réelle du bâtiment à hauteur de voiture (outils/solides.py), jamais son encombrement : ni auvent, ni parvis, ni cour ne bloque.
 func _forme(modele: String) -> Variant:
@@ -345,5 +408,5 @@ func retour(p: Vector3, cap: Vector3) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, atan2(-dir.x, -dir.y)), Vector3(ou.x, 0.05, ou.y))
 
 ## Rayon des vrais modèles autour du joueur, selon la qualité.
-func portee(r: float) -> void: if r != rayon: rayon = r; _centre = Vector2.INF; _fondu = 0.0; _file.clear(); _contenu.clear()
+func portee(r: float) -> void: if r != rayon: rayon = r; milieu = 130.0 if r <= 65.0 else maxf(260.0, r * 1.3); _lims.clear(); _centre = Vector2.INF; _fondu = 0.0; _file.clear()
 func nuit(v: float) -> void: _mat_loin.set_shader_parameter("nuit", v)

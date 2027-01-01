@@ -63,6 +63,13 @@ class Atelier:
         P = np.array(P, float); N = np.array(N, float); N = np.broadcast_to(N, P.shape); D = np.gradient(P, axis=0); D /= np.maximum(np.linalg.norm(D, axis=1, keepdims=True), 1e-9); w = np.cross(D, N); w /= np.maximum(np.linalg.norm(w, axis=1, keepdims=True), 1e-9); L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
         s.nappe(np.stack([P - w * l / 2, P + w * l / 2], 1), c, m, np.stack([np.c_[L, L * 0], np.c_[L, L * 0 + 1]], 1))
     # ---------------------------------------------------------------- sortie : normales adoucies, sommets fusionnés
+    def orienter(s, oeil): # volumes fermés : vers le dehors ; feuilles ouvertes : vers l'occupant
+        for i, (V, F, C, uv, ang) in enumerate(s.P):
+            a, b, c = V[F[:, 0]], V[F[:, 1]], V[F[:, 2]]; n = np.cross(b - a, c - a) / 2; t = np.linalg.norm(n, axis=1).sum(); m = (a + b + c) / 3
+            if t < 1e-9: continue
+            k = (n * (m - V[np.unique(F)].mean(0))).sum() if np.linalg.norm(n.sum(0)) < .32 * t else (n * (np.array(oeil) - m) / np.maximum(np.linalg.norm(np.array(oeil) - m, axis=1, keepdims=True), 1e-6)).sum()
+            if k < 0: s.P[i] = (V, F[:, ::-1], C, uv, ang)
+        return s
     def maille(s, f=None):
         VV, NN, CC, UU = [], [], [], []
         for V, F, C, uv, ang in s.P:
@@ -72,6 +79,22 @@ class Atelier:
             T = np.zeros((len(cnt), K, 3)); W = np.zeros((len(cnt), K)); T[ide, rang] = n[fa]; W[ide, rang] = ar[fa]; d = np.einsum("gkj,gj->gk" if False else "ckj,cj->ck", T[ide], n[fa]); N = np.einsum("ck,ck,ckj->cj", (d > cos(radians(ang))).astype(float), W[ide], T[ide]); N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
             VV.append(V[co]); NN.append(N); CC.append(C[fa]); UU.append(uv[co])
         V, N, C, U = map(np.concatenate, (VV, NN, CC, UU)); k = np.c_[np.round(V * 1e4), np.round(N * 90), np.round(C * 255), np.round(U * 4e3)].astype(np.int32); _, i, inv = np.unique(k, axis=0, return_index=True, return_inverse=True); return V[i], N[i], C[i], U[i], inv.reshape(-1)
+def ombrer(mailles, n=40, portee=.55, pas=.022):
+    """Lumière retenue dans les creux : rayons lancés dans une grille serrée, puis mêlés à la couleur de chaque sommet."""
+    P = []
+    for V, N, C, U, I in mailles: # la grille : des points pris sur toutes les faces
+        A, B, D = (V[I.reshape(-1, 3)[:, k]] for k in range(3)); L = np.maximum(np.linalg.norm(B - A, axis=1), np.linalg.norm(D - A, axis=1)); k = np.clip(np.ceil(L / pas).astype(int), 1, 60)
+        for q in np.unique(k): s = k == q; u, v = np.meshgrid((np.arange(q) + .5) / q, (np.arange(q) + .5) / q); m = u + v <= 1; u, v = (u[m], v[m]) if m.any() else (np.array([.33]), np.array([.33])); P.append((A[s][:, None] + (B - A)[s][:, None] * u[:, None] + (D - A)[s][:, None] * v[:, None]).reshape(-1, 3))
+    P = np.concatenate(P); o = P.min(0) - pas * 2; T = np.ceil((P.max(0) - o) / pas).astype(int) + 3; G_ = np.zeros(T, bool); G_[tuple(((P - o) / pas).astype(int).T)] = True
+    f = np.arange(n) + .5; y = 1 - f / n; a = f * 2.39996; R_ = np.c_[np.sqrt(1 - y * y) * np.cos(a), y, np.sqrt(1 - y * y) * np.sin(a)]; S_ = []
+    for V, N, C, U, I in mailles:
+        h = np.where(np.abs(N[:, :1]) < .9, [[1., 0, 0]], [[0, 1., 0]]); t = np.cross(N, h); t /= np.maximum(np.linalg.norm(t, axis=1, keepdims=True), 1e-9); b = np.cross(N, t); ouvert = np.zeros(len(V)); poids = 0
+        for d in R_:
+            D = t * d[0] + N * d[1] + b * d[2]; libre = np.ones(len(V))
+            for e in np.arange(pas * 2.1, portee, pas * 1.25): i = ((V + N * pas * .9 + D * e - o) / pas).astype(int); ok = ((i >= 0) & (i < T)).all(1); i = np.clip(i, 0, T - 1); touche = G_[i[:, 0], i[:, 1], i[:, 2]] & ok; libre = np.where(touche & (libre == 1), e / portee * .85, libre)
+            ouvert += libre * d[1]; poids += d[1]
+        o_ = np.clip(ouvert / poids, 0, 1); m = np.round(C[:, 3] * 20); k = np.where((m <= 4) & (m > 0) | (m == ECRAN), 1, .46 + .60 * o_ ** .9); C = C.copy(); C[:, :3] = np.clip(C[:, :3] * np.sqrt(k)[:, None], 0, 1); S_.append((V, N, C, U, I))
+    return S_
 def ecrire(ch, L): # L : {nom: maille}
     J = dict(asset=dict(version="2.0"), scene=0, scenes=[dict(nodes=list(range(len(L))))], nodes=[], meshes=[], accessors=[], bufferViews=[], materials=[dict(name="habitacle")]); B = b""
     def acc(a, t, comp, cible, **k): nonlocal B; b = a.tobytes(); J["bufferViews"].append(dict(buffer=0, byteOffset=len(B), byteLength=len(b), target=cible)); B += b + b"\0" * (-len(b) % 4); J["accessors"].append(dict(bufferView=len(J["bufferViews"]) - 1, componentType=comp, count=len(a), type=t, **k)); return len(J["accessors"]) - 1
@@ -89,7 +112,7 @@ def coque(a, B, d, n, L, w, e, e2, pal, bol=.05, plis=(), cou=.60, centre=.0, fi
         f -= .007 * exp(-((abs(s_) - cou) / .013) ** 2); return f
     bo = lambda t: sqrt(max(0, 1 - abs(2 * t - 1) ** (2 * coins))); co = lambda s_: sqrt(max(0, 1 - abs(s_) ** 7)); S1 = [.95, .5, 0, -.5, -.95]; gr = []
     for t in T: p = B + d * L * t; gr.append([p + lat * w(t) * s_ + n * haut(s_, t) * co(s_) * bo(t) for s_ in S0] + [p + lat * w(t) * s_ - n * e2 * co(s_) * bo(t) for s_ in S1])
-    k = len(S0); cf = lambda i, j: 2 if j >= k - 1 else (1 if abs((S0[j] + S0[j + 1]) / 2) < cou else 0); a.nappe(gr, [q[0] for q in pal], [q[1] for q in pal], [[(10 + s_ * w(t) / .05, 10 + t * L / .05) if losange and abs(s_) <= cou + .001 else (0, 0) for s_ in S0 + S1] for t in T], fv=True, ang=62, cf=cf)
+    k = len(S0); cf = lambda i, j: 2 if j >= k - 1 else (1 if abs((S0[j] + S0[j + 1]) / 2) < cou else 0); a.nappe(gr, [q[0] for q in pal], [q[1] for q in pal], [[(-.25 - s_ * w(t) / 2, -.05 - t * L / 2) if losange and abs(s_) <= cou + .001 else (0, 0) for s_ in S0 + S1] for t in T], fv=True, ang=62, cf=cf)
     if fil:
         for sg in (-1, 1):
             for q in (cou + .045,): a.ruban([B + d * L * t + lat * w(t) * sg * q + n * (haut(sg * q, t) * co(q) * bo(t) + .0012) for t in np.linspace(.06, .95, 24)], n, .0034, fil)
@@ -134,23 +157,27 @@ def haut_parleur(a, o, r, lac, S): a.la(o, (pi / 2, 0, 0) if lac is None else (0
 # ------------------------------------------------------------------ planche de bord
 def planche(a, S, E):
     st = S["bord"]; X = np.linspace(-.86, .86, 45); zc, yc = E["zc"], E["yc"]; cu, cb, dec, md, jo = S["haut"], S["bas"], S["decor"], S["mdecor"], S["jonc"]
-    fond = [(zc, yc), (mel(zc, -1.1, .35), mel(yc, 1.196, .5)), (mel(zc, -1.1, .7), 1.192)]
+    court = zc > -1.18; za = -1.24 if court else zc; bord = lambda x: max(zc - .20 + .20 * (abs(x) / .86) ** 2, -1.24) if court else zc # pare-brise avancé : le bord de la planche suit son arrondi
+    fond = [(za, yc), (mel(za, -1.1, .35), mel(yc, 1.196, .5)), (mel(za, -1.1, .7), 1.192)]
     if st == "vague": h_ = fond + [(-1.10, 1.190), (-1.03, 1.189), (-.97, 1.180), (-.935, 1.163), (-.912, 1.140), (-.905, 1.118), (-.912, 1.096)]; d_ = [(-.915, 1.096), (-.899, 1.090), (-.892, 1.066), (-.896, 1.040), (-.913, 1.033)]; b_ = [(-.914, 1.034), (-.884, 1.022), (-.866, .995), (-.862, .965), (-.872, .905), (-.915, .840), (-1.02, .760), (-1.10, .60)]
     elif st == "droit": h_ = fond + [(-1.08, 1.194), (-.97, 1.192), (-.925, 1.186), (-.902, 1.172), (-.894, 1.150), (-.900, 1.135)]; d_ = [(-.902, 1.135), (-.886, 1.130), (-.880, 1.120), (-.880, 1.030), (-.888, 1.020), (-.905, 1.016)]; b_ = [(-.906, 1.016), (-.955, 1.006), (-.960, .985), (-.905, .975), (-.878, .962), (-.868, .935), (-.872, .86), (-.91, .80), (-1.02, .74), (-1.10, .60)]
     elif st == "bas": h_ = fond + [(-1.08, 1.198), (-1.00, 1.196), (-.95, 1.184), (-.922, 1.162), (-.915, 1.140), (-.925, 1.122)]; d_ = [(-.926, 1.122), (-.912, 1.112), (-.914, 1.090), (-.930, 1.064), (-.950, 1.050)]; b_ = [(-.951, 1.050), (-.940, 1.030), (-.955, .98), (-1.00, .90), (-1.06, .80), (-1.12, .60)]
     else: h_ = fond + [(-1.06, 1.186), (-.97, 1.184), (-.915, 1.176), (-.893, 1.162), (-.885, 1.145), (-.892, 1.128)]; d_ = [(-.893, 1.128), (-.886, 1.122), (-.884, 1.100), (-.892, 1.086), (-.915, 1.078)]; b_ = [(-.916, 1.078), (-.985, 1.064), (-1.00, 1.03), (-1.00, .92), (-1.03, .80), (-1.10, .60)]
     def tors(x, z, y): # la planche enveloppe les passagers, et s'incurve vers les portes
+        if court and z < -1.04: z = -1.04 + (z + 1.04) * max(0., -1.04 - bord(x)) / .20
         k = lisse(-1.25, -.95, z); u = abs(x) / .86; cr = {"vague": .055, "droit": .018, "bas": .07, "mince": .03}[st]; return (x, y - .012 * u ** 4 * k + (.010 * cos(x * 3.6) - .006) * (k if st == "vague" else 0) * (y > 1.12), z + (cr * u ** 4 - (.016 * (1 - min(1, abs(x) / .3) ** 2) if st == "bas" else 0)) * k)
     for P, c, m in ((h_, cu, S.get("mh", CUIR)), (d_, dec, md), (b_, cb, CUIR)): a.nappe([[tors(x, z, y) for z, y in P] for x in X], c, m, ang=40)
     fil = lambda z, y, dy=.0015: a.ruban([np.array(tors(x, z, y)) + (0, dy, dy) for x in np.linspace(-.84, .84, 60)], (0, .8, .6), .0034, S["fil"]); fil(*h_[-5]); fil(b_[3][0] + .001, b_[3][1]); z, y = d_[-1]; a.tube([tors(x, z + .003, y - .001) for x in X[1:-1]], .0016, S["led"], LUM, 5); z, y = d_[1]; a.tube([tors(x, z + .001, y + .003) for x in X[1:-1]], .0016, jo, CHROME, 5)
-    a.la((0, yc - .004, zc + .09), (-pi / 2, 0, 0)); a.plaque(rrect(1.2, .028, .012), .003, "#1c1d1f", GRILLE); a.la(); a.la((0, 1.1965, -1.16), (-pi / 2, 0, 0)); a.plaque(rrect(.19, .085, .03), .004, "#4b4e53", GRILLE); a.la() # dégivrage, haut-parleur central
+    a.la((0, 1.194 if court else yc - .004, -1.085 if court else zc + .09), (-pi / 2, 0, 0)); a.plaque(rrect(.7 if court else 1.2, .028, .012), .003, "#1c1d1f", GRILLE); a.la(); a.la((0, 1.1965, -1.16), (-pi / 2, 0, 0)); a.plaque(rrect(.19, .085, .03), .004, "#4b4e53", GRILLE); a.la() # dégivrage, haut-parleur central
+    for sg in (-1, 1): x = sg * (E["xb"] - .004); a.nappe([[(x, y, z) for z in np.linspace(zc - .10, E.get("z1", -.90) + .05, 4)] for y in (.50, .8, 1.05, yc + .02)], cb, PLAS); a.nappe([[(sg * u, yc + .004, z) for z in (zc - .08, -1.0, E.get("z1", -.90) + .03)] for u in (.82, abs(x))], cu, S.get("mh", CUIR))
+    if "capot" in E: q = list(zip(E["cx"], E["capot"])); a.nappe([[(x, yc - .05, bord(x) - .002) for x, _ in q], [(x, mel(yc - .01, c[1], .15), min(bord(x) - .004, mel(bord(x), c[0], .2))) for x, c in q], [(x, c[1], c[0]) for x, c in q]], "#242528", PLAS)
     zf = d_[2][0] + .004; yf = (d_[1][1] + d_[-2][1]) / 2; zb = b_[3][0]
     # compteurs
     if S["cpt"] == "casque":
-        P = [(-1.16, 1.180), (-1.06, 1.236), (-.98, 1.258), (-.915, 1.266), (-.886, 1.262), (-.876, 1.252), (-.884, 1.243), (-.94, 1.240), (-1.00, 1.234)]; a.nappe([[(x, y - .060 * (abs(x + .38) / .255) ** 4, z) for z, y in P] for x in np.linspace(-.635, -.125, 21)], cu, S.get("mh", CUIR), ang=50); a.ruban([(x, 1.2675 - .060 * (abs(x + .38) / .255) ** 4, -.915) for x in np.linspace(-.61, -.15, 30)], (0, 1, 0), .0034, S["fil"])
-        for x in (-.632, -.128): a.boite((x, 1.180, -.965), (.014, .10, .17), cu, PLAS, .006, (.12, 0, 0))
-        a.la((-.38, 1.182, -.945), (-.30, 0, 0)); a.plaque(rrect(.49, .128, .03), .01, "#202124", PLAS, .004); a.la((-.38, 1.182, -.9437), (-.30, 0, 0)); a.plaque(rrect(.47, .118, .02), .0005, "#000000", CPT, .0003); a.la()
-    else: a.la((-.38, 1.212, -.925), (-.26, 0, 0)); a.plaque(rrect(.43, .135, .016), .016, "#161719", LAQUE, .004); a.la((-.38, 1.2124, -.9236), (-.26, 0, 0)); a.plaque(rrect(.41, .114, .010), .0005, "#000000", CPT, .0003); a.la(); a.galet((-.38, 1.145, -.985), (.16, .06, .05), .015, "#26282b", PLAS)
+        P = [(-1.16, 1.180), (-1.06, 1.262), (-.98, 1.292), (-.915, 1.301), (-.886, 1.297), (-.876, 1.287), (-.884, 1.278), (-.94, 1.276), (-1.00, 1.268)]; a.nappe([[(x, y - .060 * (abs(x + .38) / .255) ** 4, z) for z, y in P] for x in np.linspace(-.635, -.125, 21)], cu, S.get("mh", CUIR), ang=50); a.ruban([(x, 1.3025 - .060 * (abs(x + .38) / .255) ** 4, -.915) for x in np.linspace(-.61, -.15, 30)], (0, 1, 0), .0034, S["fil"])
+        for x in (-.632, -.128): a.boite((x, 1.205, -.965), (.014, .12, .17), cu, PLAS, .006, (.12, 0, 0))
+        a.la((-.38, 1.226, -.945), (-.30, 0, 0)); a.plaque(rrect(.49, .116, .03), .01, "#202124", PLAS, .004); a.la((-.38, 1.226, -.9437), (-.30, 0, 0)); a.plaque(rrect(.47, .106, .02), .0005, "#000000", CPT, .0003); a.la()
+    else: a.la((-.38, 1.222, -.925), (-.26, 0, 0)); a.plaque(rrect(.43, .135, .016), .016, "#161719", LAQUE, .004); a.la((-.38, 1.2224, -.9236), (-.26, 0, 0)); a.plaque(rrect(.41, .114, .010), .0005, "#000000", CPT, .0003); a.la(); a.galet((-.38, 1.145, -.985), (.16, .06, .05), .015, "#26282b", PLAS)
     # écrans
     e = S["ecran"]; yv = None
     if e == "large": a.la((.10, 1.212, -.895), (-.20, -.06, 0)); a.plaque(rrect(.405, .232, .014), .014, "#161719", LAQUE, .004); a.la(np.array((.10, 1.212, -.895)) + rot((-.20, -.06, 0)) @ np.array((0, 0, .0012)), (-.20, -.06, 0)); a.plaque(rrect(.388, .214, .009), .0005, "#000000", NAV, .0003); a.la(); a.galet((.10, 1.14, -.94), (.12, .07, .04), .012, "#26282b", PLAS)
@@ -173,7 +200,7 @@ def planche(a, S, E):
     a.la((-.165, 1.075 if st != "vague" else 1.000, zf if st != "vague" else zb + .002), (-.1, 0, 0)); a.tour([(0, 0)], jo, CHROME) if False else None; a.plaque([(.021 * cos(t), .021 * sin(t)) for t in np.linspace(0, 2 * pi, 24, endpoint=False)], .008, jo, CHROME, .003, face="start", fc="#000000", fm=PANNEAU); a.la()
     bg = [p for p in b_ if .80 <= p[1] <= b_[3][1] + .001]; Lx = np.linspace(.30, .78, 15); cont = [tors(.30, z + .002, y) for z, y in bg] + [tors(x, bg[-1][0] + .002, bg[-1][1]) for x in Lx] + [tors(.78, z + .002, y) for z, y in bg[::-1]] + [tors(x, bg[0][0] + .002, bg[0][1]) for x in Lx[::-1]]; a.tube(cont, .0022, "#101012", PLAS, 5, True); a.boite((.54, bg[0][1] - .018, bg[0][0] + .006), (.085, .016, .012), jo, CHROME, .004)
     a.la((-.70, b_[3][1] - .02, zb + .012 + bord_(.70)), (-.12, .1, 0)); a.plaque(rrect(.095, .042, .006), .008, "#1b1c1f", LAQUE, .003, face="vitres", fc="#000000", fm=PANNEAU); a.la()
-    W = np.array((-.38, 1.13, -.70)); ax = rot((1.15, 0, 0)) @ np.array((0, 1., 0)); a.la(W - ax * .13, (1.15, 0, 0)); a.galet((0, 0, 0), (.105, .17, .095), .03, "#45484d", PLAS); a.la()
+    W = np.array((-.38, 1.170, -.70)); ax = rot((1.15, 0, 0)) @ np.array((0, 1., 0)); a.la(W - ax * .13, (1.15, 0, 0)); a.galet((0, 0, 0), (.105, .17, .095), .03, "#45484d", PLAS); a.la()
     for sg in (-1, 1): p = W - ax * .070 + np.array((sg * .045, 0, 0)); q = p + np.array((sg * .115, .018, .0)); a.tube([p, p * .5 + q * .5, q], [.008, .0075, .009], "#3b3e43", PLAS, 10); a.la(q, (0, 0, pi / 2)); a.tour([(.0105, -.016), (.0115, 0), (.0105, .016), (0, .017)], "#55595f", PLAS, 14); a.la()
     if S.get("poignee"): a.tube([(.47, 1.085, zf), (.475, 1.085, zf + .035), (.50, 1.085, zf + .045), (.74, 1.085, zf + .045), (.765, 1.085, zf + .035), (.77, 1.085, zf)], .012, S["cuir"], CUIR, 10); [a.la((x, 1.085, zf + .022), (pi / 2, 0, 0)) and a.tour([(.019, -.022), (.019, .004), (.014, .01), (0, .01)], jo, CHROME, 16) for x in (.475, .765)]; a.la()
 # ------------------------------------------------------------------ console centrale
@@ -246,7 +273,7 @@ def enveloppe(a, S, E):
         for z in ((E["mil"] - .42,) if E["portes"] <= 2 else (E["mil"] - .38, E["mil"] + .42)) if sg > 0 or E["portes"] > 2 else (): x = sg * (w(z) * .95); a.tube([(x, yt - .020, z - .085), (x - sg * .030, yt - .052, z - .07), (x - sg * .034, yt - .056, z), (x - sg * .030, yt - .052, z + .07), (x, yt - .020, z + .085)], .010, ci, PLAS, 8) # poignées de maintien
         z = E["mil"] + .045; xb = E["xb"] - .03; P = [(sg * mel(xb, w(0) * .99, k ** 1.2), mel(.56, yt - .01, k), z + .02 * k) for k in np.linspace(0, 1, 10)]; a.nappe([[np.array(p) + np.array((-sg * dx, 0, dz)) for dx, dz in ((0, -.085), (.022, -.070), (.034, -.03), (.034, .03), (.022, .070), (0, .085))] for p in P], S["montant"] if S["montant"] != "#2c2e31" else "#2c2e31", PLAS, ang=60) # montant central
         k = .80; p = np.array((sg * (mel(xb, w(0) * .99, k ** 1.2) - .042), mel(.56, yt - .01, k), z)); a.boite(p, (.018, .09, .050), "#26282b", PLAS, .006); q = p + np.array((-sg * .012, -.02, -.01)); a.nappe([[q + np.array((0, 0, -.024)), q + np.array((0, 0, .024))], [(sg * (xb - .060), .62, z - .045), (sg * (xb - .060), .62, z + .003)]], "#2d2e31", TISSU) # ceinture
-        if E["portes"] > 2: zc_ = E["fin"] - .05; P = [(sg * mel(E["xb"] - .03, w(0) * .97, k ** 1.2), mel(.80, yt - E.get("chute", .05), k), zc_ + mel(.10, -.12, k)) for k in np.linspace(0, 1, 8)]; a.nappe([[np.array(p) + np.array((-sg * dx, 0, dz)) for dx, dz in ((0, -.13), (.03, -.10), (.045, 0), (.03, .10), (0, .13))] for p in P], S["montant"], PLAS, ang=60)
+        if E["portes"] > 2: vb, vt = E.get("v_b", E["fin"]) + .10, E.get("v_t", E["fin_t"] - .2) + .08; P = [(sg * mel(E["xb"] - .03, w(0) * .97, k ** 1.2), mel(.80, yt - E.get("chute", .05), k), mel(vb, vt, k)) for k in np.linspace(0, 1, 8)]; a.nappe([[np.array(p) + np.array((-sg * dx, 0, dz)) for dx, dz in ((0, -.13), (.03, -.10), (.045, 0), (.03, .10), (0, .13))] for p in P], S["montant"], PLAS, ang=60)
 def volant(S):
     a = Atelier(); D = S["volant"]; c, jo = S["haut"] if S.get("mc") != TISSU else "#45474b", S["jonc"]; mg = {"alc": ALC, "bois": CUIR}.get(S.get("jante"), CUIR); N = 72; R = .175
     def pt(t): x, z = R * sin(t), -R * cos(t); return np.array((x, 0, min(z, mel(z, .138, .88) if D == "d" and z > .138 else z)))
@@ -268,7 +295,7 @@ def volant(S):
     for sg in (-1, 1): branche([(sg * .050, .004, -.002), (sg * .085, .003, -.004), (sg * .125, .000, -.005), (sg * .165, -.002, -.004)], .024 if D != "fin" else .015); D != "fin" and (a.la((sg * .094, .0092, -.003), (-pi / 2, 0, 0)), a.plaque(rrect(.056, .034, .008), .006, "#141517", LAQUE, .002, face="vol_g" if sg < 0 else "vol_d", fc="#000000", fm=PANNEAU), a.la())
     if D in ("rond", "fin"): branche([(0, .004, .050), (0, .002, .09), (0, -.002, .165)], .020 if D == "rond" else .014)
     elif D == "d": [branche([(sg * .020, .004, .046), (sg * .030, .002, .085), (sg * .044, -.002, .136)], .011) for sg in (-1, 1)]
-    if S.get("palettes", True) and D != "fin": [a.la((sg * .118, -.026, -.030), (-pi / 2 + .05, 0, 0)) and a.plaque([(sg * x, y) for x, y in ((0, -.045), (.030, -.040), (.040, .01), (.030, .062), (.012, .072), (0, .045))], .004, S["decor"] if S["mdecor"] == CARB else "#a9afb6", S["mdecor"] if S["mdecor"] == CARB else METAL, .002) for sg in (-1, 1)]; a.la()
+    if S.get("palettes", True) and D != "fin": [a.la((sg * .118, -.026, -.030), (-pi / 2 + .05, 0, 0)) and a.plaque([(sg * x, y) for x, y in ((0, -.045), (.030, -.040), (.040, .01), (.030, .062), (.012, .072), (0, .045))], .004, S["decor"] if S["mdecor"] == CARB else "#6c7177", S["mdecor"] if S["mdecor"] == CARB else METAL, .002) for sg in (-1, 1)]; a.la()
     return a
 
 # ------------------------------------------------------------------ arrière : banquettes, coffre, salle du bus
@@ -283,7 +310,7 @@ def arriere(a, S, E):
         elif k in ("berline", "taxi"): zf = E["coffre"]; a.nappe([[(x, top - .025 + (.03 if v == zf else 0), v) for v in (z + .22, zf)] for x in (-.78, .78)], mo, MATEL); a.nappe([[(x, y, z + .24) for x in (-.80, .80)] for y in (.5, top - .02)], mo, MATEL); [a.galet((sg * .42, top - .015, z + .42), (.20, .018, .13), .006, "#3a3c40", GRILLE) for sg in (-1, 1)]; [a.nappe([[(sg * .80, y, v) for v in (.35, z + .24)] for y in (.50, top)], S["bas"], PLAS) for sg in (-1, 1)]
         else: zf = E["coffre"]; a.nappe([[(x, y, zf - .05 * (y < 1)) for x in np.linspace(-.80, .80, 5)] for y in (.5, .9, 1.0, top)], S["bas"], TISSU); [a.nappe([[(sg * .80, y, v) for v in (.1, zf)] for y in (.50, top)], S["bas"], PLAS) for sg in (-1, 1)]
     elif k == "deux": # hypercars : cloison, lunette du moteur, filets
-        zf = E["coffre"]; a.nappe([[(x * (1 - .1 * (y > 1.2)), y, zf - .22 * lisse(1.3, .5, y)) for x in np.linspace(-.80, .80, 9)] for y in (.5, .8, 1.1, top - .05, top + .02)], S["bas"], S.get("mh", CUIR)); [a.galet((sg * .30, top - .17, zf - .06), (.30, .12, .03), .02, S["decor"], S["mdecor"]) for sg in (-1, 1)]; [a.nappe([[(sg * .80, y, v) for v in (-.1, zf)] for y in (.50, top)], S["bas"], CUIR) for sg in (-1, 1)]
+        zf = E["coffre"]; a.nappe([[(x * (1 - .1 * (y > 1.2)), y, zf - .22 * lisse(1.3, .5, y)) for x in np.linspace(-.80, .80, 9)] for y in (.5, .8, 1.1, top - .05, top + .02)], S["bas"], S.get("mh", CUIR)); [a.galet((sg * .30, top - .17, zf - .06), (.30, .12, .03), .02, S["decor"], S["mdecor"]) for sg in (-1, 1)]; [a.nappe([[(sg * .64, y, v) for v in (.12, zf)] for y in (.50, top - .03)], S["bas"], CUIR) for sg in (-1, 1)]
     elif k == "cabine": # camion : couchette, rideaux, cloison
         zf = E["coffre"]; a.nappe([[(x, y, zf) for x in (-.84, .84)] for y in (.5, 1.95)], "#6a5a48", TISSU); a.galet((0, .80, zf - .10), (1.6, .16, .22), .05, S["cuir"], TISSU, 2); [a.nappe([[(sg * .83 + .015 * sin(u * 9), y, zf - .05 - .22 * u) for u in np.linspace(0, 1, 15)] for y in (1.0, 1.9)], "#7a2a24", TISSU) for sg in (-1, 1)]; a.galet((0, 1.86, E["z_t"] + .02), (1.5, .11, .16), .03, "#4a4c51", PLAS); [a.boite((x, 1.86, E["z_t"] + .102), (.42, .07, .004), "#26282b", TISSU, .002) for x in (-.5, 0, .5)]
     elif k == "bus": # rangées, barres, porte-bagages, montants et vitres
@@ -341,9 +368,9 @@ def environs(cle, F, hw):
     z1, z2, yb, ce, zp, yp, zt, yt = PORTES[cle]; hyper = F["genre"] in ("hypercar", "electrique"); sol = max(.50 + h, b[2] + .045); E["fac"] = min(1., (1.05 - (sol - h)) / .55)
     E.update(zc=zp - .17 - dz, yc=ce - h - .005, z_b=zp - dz, z_t=zt - dz + .01, y_t=yt - h + .030, mil=z2 - dz, wt=(hw(yt) - .045) / l, xh=min(.93, (hw(ce - .03) - .025) / l), xb=min(.93, (max(hw(ce - .03), hw(ce - .16)) - .045) / l), z1=z1 - dz, z2=z2 - dz)
     if hyper: E.update(portes=2, arr="deux", coffre=.50, fin=.30, fin_t=.50)
-    elif F["genre"] == "pickup": E.update(arr="pickup", coffre=.98 - dz, fin=.9, fin_t=.88)
+    elif F["genre"] == "pickup": E.update(arr="pickup", coffre=.98 - dz, v_b=.86 - dz, v_t=.80 - dz, fin=.9, fin_t=.88)
     elif F["genre"] == "berline": E.update(arr="berline", coffre=1.50, fin=.95, fin_t=1.05, chute=.10)
-    elif cle == "taxi": E.update(arr="taxi", coffre=1.25, fin=.8, fin_t=.88, chute=.03)
+    elif cle == "taxi": E.update(arr="taxi", coffre=1.25, fin=.8, fin_t=.88, chute=.03, y_t=yt - h - .068)
     else: E.update(arr="trois" if cle == "x90plus" else "suv", coffre=1.90 if cle != "dashing" else 1.72, fin=1.1, fin_t=1.70 if cle != "dashing" else 1.35)
     return E
 def lire_glb(f):
@@ -355,27 +382,71 @@ def largeur(cle): # demi-largeur de la carrosserie à une hauteur donnée, au mi
     for p in j["meshes"][nd["mesh"]]["primitives"]:
         if "material" in p and j["materials"][p["material"]]["name"] in ("peinture", "vitre", "toit", "plastique", "jaune", "vert", "blanc"): V = acc(p["attributes"]["POSITION"]); I = acc(p["indices"]).reshape(-1, 3); T = V[I]; P.append(T)
     T = np.concatenate(P); z0 = -.3 if cle == "taxi" else .15 if PORTES[cle][1] > .3 else -.15
-    def hw(y): # les triangles coupés par la droite (y, z0)
+    def hw(y, z0=z0, bas=0): # les triangles coupés par la droite (y, z0)
         m = -9.; A = T[(T[:, :, 1].min(1) <= y) & (T[:, :, 1].max(1) >= y) & (T[:, :, 2].min(1) <= z0) & (T[:, :, 2].max(1) >= z0) & (T[:, :, 0].mean(1) > .3)]
         for t in A:
             M = np.array([[t[1, 1] - t[0, 1], t[2, 1] - t[0, 1]], [t[1, 2] - t[0, 2], t[2, 2] - t[0, 2]]])
             if abs(np.linalg.det(M)) < 1e-9: continue
             u, v = np.linalg.solve(M, [y - t[0, 1], z0 - t[0, 2]])
             if u >= -.01 and v >= -.01 and u + v <= 1.01: m = max(m, t[0, 0] + u * (t[1, 0] - t[0, 0]) + v * (t[2, 0] - t[0, 0]))
-        return m if m > 0 else .8
+        return m if m > 0 else hw(y - .02, z0, bas + 1) if bas < 5 else .8
     return hw
+def chant(p, S, E, cle, hw):
+    z1, z2, yb, ce = PORTES[cle][:4]; l, h, dz = E["l"], E["h"], E["dz"]; Y = np.linspace(yb + .012, ce - .012, 9); z = z2 - .006 - dz; can = lambda y: 1.05 - (1.05 - (y - h)) / E["fac"] if y - h < 1.05 else y - h
+    ext = [-(hw(y, z2 - .02) - .006) / l for y in Y]; it = [-(E["xb"] - (.10 if can(y) < E["yc"] - .03 else .05)) for y in Y]; p.nappe([[(mel(a_, b_, u), can(y), z) for u in (0, .5, 1)] for a_, b_, y in zip(ext, it, Y)], "#26282c", PLAS); p.nappe([[(mel(a_, b_, u), can(y), z - .045 * u) for u in (0, 1)] for a_, b_, y in zip(ext, it, Y)], "#26282c", PLAS)
+    p.tube([(mel(a_, b_, .62), can(y), z + .006) for a_, b_, y in zip(ext, it, Y)], .009, "#151618", CAOU, 6); k = 5; p.boite((mel(ext[k], it[k], .32), can(Y[k]), z + .004), (.045, .11, .012), "#a9afb5", METAL, .004); p.boite((mel(ext[k], it[k], .32), can(Y[k]), z + .010), (.016, .05, .008), "#131416", PLAS, .002)
+    Zs = np.linspace(z1 - dz + .02, z, 5); p.nappe([[(x, can(yb + .010), v) for x in (-(hw(yb + .02, v + dz) - .01) / l, -(E["xb"] - .10))] for v in Zs], "#26282c", PLAS)
+def releve(cle, E): # ce que montre la carrosserie : hauteur du capot au pied du pare-brise, fin des vitres latérales
+    j, acc = lire_glb(os.path.join(G, "modeles", "voitures", cle + ".glb")); P, W = [], []; l, h, dz = E["l"], E["h"], E["dz"]
+    for nd in j["nodes"]:
+        if "mesh" in nd and nd["name"].startswith(("Caisse", "Porte")):
+            for p in j["meshes"][nd["mesh"]]["primitives"]: (W if "material" in p and j["materials"][p["material"]]["name"] == "vitre" else P).append(acc(p["attributes"]["POSITION"])[acc(p["indices"]).reshape(-1, 3).astype(int)].astype(float))
+    T = np.concatenate(P); T = T[(T[:, :, 2].max(1) > E["zc"] + dz - .75) & (T[:, :, 2].min(1) < E["zc"] + dz)]; E["cx"] = np.linspace(-.90, .90, 19); E["capot"] = []
+    def dessus(x, z):
+        m = -9.
+        for t in T[(T[:, :, 0].min(1) <= x) & (T[:, :, 0].max(1) >= x) & (T[:, :, 2].min(1) <= z) & (T[:, :, 2].max(1) >= z)]:
+            M = np.array([[t[1, 0] - t[0, 0], t[2, 0] - t[0, 0]], [t[1, 2] - t[0, 2], t[2, 2] - t[0, 2]]])
+            if abs(np.linalg.det(M)) < 1e-9: continue
+            u, v = np.linalg.solve(M, [x - t[0, 0], z - t[0, 2]])
+            if u >= -.01 and v >= -.01 and u + v <= 1.01: m = max(m, t[0, 1] + u * (t[1, 1] - t[0, 1]) + v * (t[2, 1] - t[0, 1]))
+        return m - h
+    for x in E["cx"]:
+        q = [(z, dessus(x * l, z + dz)) for z in np.arange(E["zc"] - .04, E["zc"] - .60, -.03)]; q = [v for v in q if E["yc"] - .16 < v[1] < E["yc"] + .16] or [(E["zc"] - .09, E["yc"] - .03)]; E["capot"].append((q[0][0] - .012, q[0][1] - .004))
+    if E["portes"] > 2 and W and "v_b" not in E: # arrière des vitres de côté, en bas et en haut
+        V = np.concatenate(W).reshape(-1, 3); V = V[np.abs(V[:, 0]) > .52]; ce, yt = PORTES[cle][3], PORTES[cle][7]; b = V[(V[:, 1] < ce + .10)][:, 2]; t = V[(V[:, 1] > yt - .16)][:, 2]
+        if len(b) and len(t): E["v_b"], E["v_t"] = float(b.max()) - dz, float(t.max()) - dz
+    return E
+def rentrer(cle, V): # rien de l'habitacle ne dépasse de la carrosserie ni des vitres, à l'arrière
+    j, acc = lire_glb(os.path.join(G, "modeles", "voitures", cle + ".glb")); P = []; pas = .03
+    for nd in j["nodes"]:
+        if "mesh" in nd and nd["name"].startswith(("Caisse", "Porte")):
+            for p in j["meshes"][nd["mesh"]]["primitives"]: P.append(acc(p["attributes"]["POSITION"])[acc(p["indices"]).reshape(-1, 3).astype(int)].astype(float))
+    T = np.concatenate(P); T = T[T[:, :, 2].max(1) > .1]; t = T; Q = []
+    for _ in range(7): # on coupe les grandes faces jusqu'à la taille d'une case
+        d = np.stack([np.linalg.norm(t[:, i] - t[:, (i + 1) % 3], axis=1) for i in range(3)], 1); g = d.max(1) > pas * .8; Q.append(t[~g].reshape(-1, 3)); t = t[g]; k = d[g].argmax(1); n = np.arange(len(t)); A, B, C = t[n, k], t[n, (k + 1) % 3], t[n, (k + 2) % 3]; M = (A + B) / 2; t = np.concatenate([np.stack([A, M, C], 1), np.stack([M, B, C], 1)])
+    Q = np.concatenate(Q + [t.reshape(-1, 3)]); ij = lambda a, b: (np.clip((a / pas + 120).astype(int), 0, 239), np.clip((b / pas + 120).astype(int), 0, 239))
+    X = np.full((240, 240), -9.); np.maximum.at(X, ij(Q[:, 1], Q[:, 2]), np.abs(Q[:, 0])); Y = np.full((240, 240), -9.); np.maximum.at(Y, ij(Q[:, 0], Q[:, 2]), Q[:, 1]); Z = np.full((240, 240), -9.); np.maximum.at(Z, ij(Q[:, 0], Q[:, 1]), Q[:, 2])
+    V = V.copy(); ou = (V[:, 2] > .15) & (V[:, 1] > .45); tot = 0
+    for m, i, a, b in ((Z, 2, 0, 1), (X, 0, 1, 2), (Y, 1, 0, 2)):
+        b_ = m[ij(V[:, a], V[:, b])]; v = np.abs(V[:, i]) if i == 0 else V[:, i]; f = ou & (b_ > (.55 if i == 0 else .9 if i == 1 else 1.0)) & (v > b_ - .022); tot += f.sum(); V[f, i] = (np.sign(V[f, i]) if i == 0 else 1) * (b_[f] - .022)
+    return V, tot
 def construire(cle):
-    F = {f["cle"]: f for f in json.load(open(os.path.join(G, "donnees", "voitures.json")))}[cle]; S = {**BASE, **STYLES[cle]}; E = environs(cle, F, largeur(cle) if cle in PORTES else None); a = Atelier(); p = Atelier(); sp = S["sport"]
+    F = {f["cle"]: f for f in json.load(open(os.path.join(G, "donnees", "voitures.json")))}[cle]; S = {**BASE, **STYLES[cle]}; E = environs(cle, F, largeur(cle) if cle in PORTES else None); cle in PORTES and releve(cle, E); a = Atelier(); p = Atelier(); oe = (-.15, 1.50, .05); sp = S["sport"]
     planche(a, S, E); S["console"] != "aucune" and console(a, S, E); [siege(a, x, 0., S, sp) for x in ((-.38, .38) if cle != "bus" else (-.38,))]; enveloppe(a, S, E) if cle != "bus" else None; arriere(a, S, E); extras(a, S, E)
     if cle in PORTES:
-        t = E["yc"] - .004; contre_porte(a, S, 1, E["z1"] + .02, E["z2"] - .03, t, xb=E["xb"], xh=E["xh"]); contre_porte(p, S, -1, E["z1"] + .02, E["z2"] - .03, t, xb=E["xb"], xh=E["xh"])
+        t = E["yc"] - .004; contre_porte(a, S, 1, E["z1"] + .02, E["z2"] - .03, t, xb=E["xb"], xh=E["xh"]); contre_porte(p, S, -1, E["z1"] + .02, E["z2"] - .03, t, xb=E["xb"], xh=E["xh"]); chant(p, S, E, cle, largeur(cle))
         if E["portes"] > 2: [contre_porte(a, S, sg, E["z2"] + .06, min(E["z2"] + .88, E["coffre"] - .1), t, True, xb=E["xb"], xh=E["xh"]) for sg in (-1, 1)]
     elif cle == "camion": [contre_porte(a, S, sg, -1.05, -.05, 1.10, xb=.93) for sg in (-1, 1)]
     f = lambda V: np.c_[V[:, 0] * E["l"], np.where(V[:, 1] < 1.05, 1.05 - (1.05 - V[:, 1]) * E["fac"], V[:, 1]) + E["h"], V[:, 2] + E["dz"]]
-    L = dict(Habitacle=a.maille(f), Volant=volant(S).maille()); p.P and L.update(Porte=p.maille(f)); ecrire(os.path.join(DEST, cle + ".glb"), L); print("%-12s %6d faces, %6d sommets, %4d ko" % (cle, sum(len(m[4]) // 3 for m in L.values()), sum(len(m[0]) for m in L.values()), os.path.getsize(os.path.join(DEST, cle + ".glb")) // 1024), {k: round(v, 3) for k, v in E.items() if k in ("wt", "xb", "xh", "fac", "h")}, flush=True)
+    L = dict(Habitacle=a.orienter(oe).maille(f), Volant=volant(S).orienter((0, 3, 0)).maille()); p.P and L.update(Porte=p.orienter(oe).maille(f)); nb = 0
+    if cle in PORTES: V, nb = rentrer(cle, L["Habitacle"][0]); L["Habitacle"] = (V.astype(L["Habitacle"][0].dtype),) + tuple(L["Habitacle"][1:])
+    q = [k for k in L if k != "Volant"]; L.update(zip(q, ombrer([L[k] for k in q]))); ecrire(os.path.join(DEST, cle + ".glb"), L); print("%-12s rentrés %d, %6d faces, %6d sommets, %4d ko" % (cle, nb, sum(len(m[4]) // 3 for m in L.values()), sum(len(m[0]) for m in L.values()), os.path.getsize(os.path.join(DEST, cle + ".glb")) // 1024), {k: round(v, 3) for k, v in E.items() if k in ("wt", "xb", "h", "v_b", "v_t")}, flush=True)
 if __name__ == "__main__":
     A = sys.argv[1:]
     if A == ["planche"] or not A: import habitacles_ecrans
     if A != ["planche"]:
         from multiprocessing import Pool
         with Pool(4) as P: P.map(construire, A or list(STYLES), 1)
+        import re; ch = os.path.join(G, "donnees", "voitures.json"); t = open(ch).read()
+        for c, q in PORTES.items(): x = largeur(c)(q[3] - .15) - .03; t = re.sub(r'("cle": "%s")(, "porte": \[[^\]]*\])?' % c, r'\1, "porte": [%.3f, %.3f, %.3f]' % (-x, q[3] - .25, q[0]), t)
+        json.loads(t); open(ch, "w").write(t)
