@@ -226,7 +226,9 @@ func _go() -> void:
 			if a[7] == "crawl": _touche(KEY_SHIFT, true)
 			for i in 70: jeu.camera._cap = float(e[2]) + 0.9; await get_tree().physics_frame
 			jeu.camera._zoom = float(a[9]) if a.size() > 9 else 1.0; for i in 12: jeu.camera._cap = float(e[2]) + 0.9; await get_tree().physics_frame
-			RenderingServer.render_loop_enabled = true; await attendre(5); await photo(a[5])
+			for n in 4:
+				for i in 13: jeu.camera._cap = float(e[2]) + 0.9; await get_tree().physics_frame
+				RenderingServer.render_loop_enabled = true; await attendre(3); await photo(a[5] + str(n)); RenderingServer.render_loop_enabled = false
 		"trous": # trous : en roulant, avec des changements de qualité comme sur un téléphone lent, cherche les bâtiments dont ni la boîte ni le vrai modèle n'est affiché
 			var q: Quartier = jeu.quartier; jeu.set_process(false); jeu.set_physics_process(false); jeu.vie.set_process(false); var mt: ShaderMaterial = q._mat_loin; var hz := func(k: Vector2i) -> Vector2: return (Vector2(k) + Vector2(0.5, 0.5)) * q.CASE + q.origine
 			for e: Array in [[20.0, 60.0, 0], [33.0, 20.0, 0], [20.0, 20.0, 90], [6.0, 12.0, 40]]: # vitesse, images par seconde, changement de qualité toutes les n images

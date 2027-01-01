@@ -165,7 +165,7 @@ func _physics_process(dt: float) -> void:
 	nage = prof > (1.02 if nage else 1.18) and av.y < surface - 0.5 and surface > -5.0
 	if nage: # l'eau le porte : couché quand il avance, debout quand il flotte
 		if not avant: jeu.vie.apaiser(); ranger_telephone(); _attend = 0.0
-		var vh := Vector2(velocity.x, velocity.z).length(); var niv := surface - lerpf(1.40, 1.02 if course else 1.10, smoothstep(0.3, 1.0, vh)) + 0.035 * sin(Time.get_ticks_msec() * 0.0021); _vy += (clampf(niv - av.y, -0.6, 0.6) * 16.0 - _vy * 5.5) * dt; ny = maxf(av.y + _vy * dt, fond)
+		var vh := Vector2(velocity.x, velocity.z).length(); var niv := surface - lerpf(1.36, 0.95 if course else 1.07, smoothstep(0.3, 1.0, vh)) + 0.035 * sin(Time.get_ticks_msec() * 0.0021); _vy += (clampf(niv - av.y, -0.6, 0.6) * 16.0 - _vy * 5.5) * dt; ny = maxf(av.y + _vy * dt, fond)
 	else:
 		_vy -= 14.0 * dt; ny = av.y + _vy * dt
 		if ny <= sol: _vy = 0.0; ny = minf(sol, av.y + dt * 3.4) if sol > av.y else sol

@@ -115,7 +115,7 @@ cycle("insulte", 20, lambda t: dict(hG=6, hD=-5, gG=5, gD=6, bG=52 + 24 * S_(t),
 # ------------------------------------------------------------------ dans l'eau : le corps est tenu par l'eau, pas par le sol
 def brasse_(t): # glisse, tirage, ramené des bras et des genoux, coup de ciseau
     f = lambda *K: float(np.interp(t, *zip(*K))); u = lambda *K: lisse(min(1, max(0, f(*K)))); ti, ra, ci = u((0, 0), (.15, 0), (.42, 1), (.58, 1), (.80, 0), (1, 0)), u((0, 0), (.32, 0), (.52, 1), (.60, 1), (.82, 0), (1, 0)), u((0, 0), (.36, 0), (.62, 1), (.68, 1), (.88, 0), (1, 0))
-    return dict(racine=74 - 16 * ra, tete=-38 - 8 * ra, tronc=-4 - 6 * ra, bG=168 - 78 * ti, bD=168 - 78 * ti, oG=4 + 38 * ti * (1 - ra), oD=4 + 38 * ti * (1 - ra), eG=6 + 92 * ra, eD=6 + 92 * ra, rG=20 + 40 * ra, rD=20 + 40 * ra, hG=4 + 62 * ci, hD=4 + 62 * ci, gG=6 + 104 * ci, gD=6 + 104 * ci, yG=6 + 42 * ci, yD=6 + 42 * ci, cG=-34 + 52 * ci, cD=-34 + 52 * ci, vol=1)
+    return dict(racine=67 - 12 * ra, tete=-34 - 8 * ra, tronc=-4 - 6 * ra, bG=168 - 78 * ti, bD=168 - 78 * ti, oG=4 + 38 * ti * (1 - ra), oD=4 + 38 * ti * (1 - ra), eG=6 + 92 * ra, eD=6 + 92 * ra, rG=20 + 40 * ra, rD=20 + 40 * ra, hG=4 + 62 * ci, hD=4 + 62 * ci, gG=6 + 104 * ci, gD=6 + 104 * ci, yG=6 + 42 * ci, yD=6 + 42 * ci, cG=-34 + 52 * ci, cD=-34 + 52 * ci, vol=1)
 cycle("nage", 28, brasse_)
 def bras_crawl(t): # entrée loin devant, traction sous l'eau, retour coude haut
     b = float(np.interp(t % 1, (0, .12, .30, .48, .62, .80, 1), (172, 160, 92, 8, -62, -128, -188))); r = math.exp(-((t % 1 - .74) / .14) ** 2); q = math.exp(-((t % 1 - .30) / .13) ** 2); return b, 8 + 92 * r + 62 * q, 6 + 34 * r
