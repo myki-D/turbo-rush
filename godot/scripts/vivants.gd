@@ -124,16 +124,23 @@ func _ouvrir(l: Lieu) -> void:
 func _vider(l: Lieu, tout: bool) -> void:
 	if l.dedans:
 		if l.coque: for i in l.coque.mesh.get_surface_count(): l.coque.set_surface_override_material(i, null)
-		_mats.append(l.mat); if l.mur: _murs.append(l.mur) # gardées pour le prochain lieu
+		if l.mat: _mats.append(l.mat)
+		if l.mur: _murs.append(l.mur) # gardées pour le prochain lieu
 		l.dedans.queue_free(); l.dedans = null; l.mat = null; l.mur = null; l.hotes.clear()
 	if l.son: l.son.queue_free(); l.son = null
 	for a: Array in l.autos: if a[2]: a[2].queue_free()
 	l.autos.clear()
 	if tout and l.corps: l.corps.queue_free(); l.corps = null
 
+## Les pièces viennent d'arriver : les lieux déjà ouverts sont refaits avec leurs meubles.
+func meubler() -> void:
+	for l in lieux:
+		if l.dedans and (l.mat == null or not l.fiche.parc.is_empty() and l.autos.is_empty()): _vider(l, false); _ouvrir(l)
+
 ## Le garage : toutes les voitures du jeu, chacune à sa place.
 const TEINTES := ["#c8102e", "#f2f2f2", "#17181c", "#1f4fa0", "#e86a10", "#c9b48a", "#8fa3ad", "#3d5a45", "#f2c21a", "#5b1f6a"]
 func _garer(l: Lieu) -> void:
+	if not ResourceLoader.exists("res://modeles/kit/g_t2.glb"): return # version web : pas encore téléchargé
 	var v: Array = Voiture.fiches().filter(func(f: Dictionary) -> bool: return f.cle not in ["bus", "camion"]); var k := 0
 	for q: Array in l.fiche.parc:
 		var f: Dictionary = v[k % v.size()]; var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.use_custom_data = true; mm.mesh = Matieres.maille("g_" + f.cle); mm.instance_count = 1; var c := Color(str(f.get("teintes", f.get("couleur", TEINTES[k % 10])))) if k < v.size() and not f.get("teintes", "") is Array else Color(TEINTES[(k * 3) % 10]); mm.set_instance_transform(0, Transform3D.IDENTITY); mm.set_instance_color(0, Color.WHITE); mm.set_instance_custom_data(0, c.srgb_to_linear()); var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.transform = l.tr * Transform3D(Basis(Vector3.UP, q[2] + PI), Vector3(q[0], 0.02, q[1])); mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; mi.layers = 2; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi); l.autos.append([f, c, mi, q]); k += 1

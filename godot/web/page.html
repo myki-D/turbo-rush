@@ -46,7 +46,7 @@ self.fetch=(u,o)=>{
   return vrai(f[0]).then(r=>{if(!r.ok)throw Error(f[0]+' '+r.status);return new Response(r.body.pipeThrough(new DecompressionStream('gzip')),{headers:{'Content-Type':f[1]}})});
 };
 // Les autres voitures arrivent quand on les choisit.
-self.chargerVoiture=(cle,rappel)=>vrai('voiture-'+cle+'.bin').then(r=>{if(!r.ok)throw Error(r.status);return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()}).then(rappel,e=>console.warn('voiture',cle,e));
+self.chargerVoiture=(cle,rappel,n=0)=>vrai('voiture-'+cle+'.bin').then(r=>{if(!r.ok)throw Error(r.status);return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()}).then(rappel,e=>n<3?setTimeout(()=>self.chargerVoiture(cle,rappel,n+1),3000):console.warn('voiture',cle,e));
 </script>
 <script src="$GODOT_URL"></script>
 <script>

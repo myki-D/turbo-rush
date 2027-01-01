@@ -110,7 +110,7 @@ func _echauffer() -> void:
 	voiture.echauffer(false); meteo.echauffer(false); voiture.phares(nuit > 0.2 or meteo.ciel > 0.6); lumiere.preparer(false, niveau, RenderingServer.get_current_rendering_method() == "gl_compatibility"); vp.scaling_3d_scale = ech
 	if not "essai" in OS.get_cmdline_user_args(): chez_soi() # la route est prête : la partie commence au salon
 	await im.call(4); pret = true; _temps.clear(); _pause = 2.0
-	if web: JavaScriptBridge.eval("window.pret&&window.pret()")
+	if web: JavaScriptBridge.eval("window.pret&&window.pret()"); _telecharger_lieux()
 
 func appliquer() -> void:
 	if qualite: niveau = [0, 1, 4, 6][qualite]
@@ -238,6 +238,13 @@ func _telecharger(cle: String) -> void:
 		var d := JavaScriptBridge.js_buffer_to_packed_byte_array(a[0]); var ch := "user://%s.pck" % cle; var f := FileAccess.open(ch, FileAccess.WRITE); if f == null: return
 		f.store_buffer(d); f.close(); if ProjectSettings.load_resource_pack(ch) and voiture.fiche.cle == cle: voiture.changer(cle, _couleur))
 	_retours.append(ok); JavaScriptBridge.get_interface("window").chargerVoiture(cle, ok)
+## Le garage et les pièces des autres lieux arrivent dès que la partie commence.
+func _telecharger_lieux() -> void:
+	if ResourceLoader.exists("res://modeles/kit/g_t2.glb"): return
+	var ok := JavaScriptBridge.create_callback(func(a: Array) -> void:
+		var f := FileAccess.open("user://lieux.pck", FileAccess.WRITE); if f == null: return
+		f.store_buffer(JavaScriptBridge.js_buffer_to_packed_byte_array(a[0])); f.close(); if ProjectSettings.load_resource_pack("user://lieux.pck"): vivants.meubler())
+	_retours.append(ok); JavaScriptBridge.get_interface("window").chargerVoiture("lieux", ok)
 
 var _rue: AudioStreamPlayer3D
 var _voix: AudioStreamPlayer3D
