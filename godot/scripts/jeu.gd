@@ -128,7 +128,7 @@ func appliquer() -> void:
 ## Lumière du moment : heure et nuages. Ne touche à rien de lourd, pour suivre la journée en roulant.
 var nuit := 0.0
 var horloge := 7.2
-var jour := 0 # jours depuis 1970
+var jour := int(Time.get_unix_time_from_system() / 86400.0) # jours depuis 1970 ; la première partie commence à la vraie date
 var _garde := 0.0
 func heure_dite() -> String: return "%02d:%02d" % [int(horloge), int(fmod(horloge, 1.0) * 60.0)]
 ## Saute jusqu'à une heure donnée, le lendemain si elle est déjà passée.
