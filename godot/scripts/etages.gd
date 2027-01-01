@@ -14,6 +14,7 @@ var lampes: Array = []
 var actions: Array = []
 var _corps: StaticBody3D
 var _mms: Array = []
+var _bout: Array = [] # couloirs de l'étage affiché
 var _fronts := {} # « niveau:pièce » -> [paquet, rang, place]
 var _toit: MeshInstance3D
 var _course := {}
@@ -51,14 +52,18 @@ func _paquet(m: String, places: Array) -> MultiMeshInstance3D:
 func charger(k: int) -> void:
 	for s in salles: _fermer(s)
 	salles.clear(); couloir.clear(); chez = null; if _corps: _corps.queue_free()
-	if l.fiche.get("anneau") == null: for m: Node in _mms: m.queue_free(); _mms.clear(); _fronts.clear(); _portes_fermees(k)
+	for m: Node in _bout: m.queue_free()
+	_bout.clear()
+	if l.fiche.get("anneau") == null:
+		for m: Node in _mms: m.queue_free()
+		_mms.clear(); _fronts.clear(); _portes_fermees(k)
 	niv = k; var n: Dictionary = _plan(k); var c: Array = []; var b: Array = []; _corps = StaticBody3D.new(); _corps.collision_layer = 2; _corps.collision_mask = 0; var haut := StaticBody3D.new(); haut.collision_layer = 32; haut.collision_mask = 0; _corps.add_child(haut); add_child(_corps); Vivants.boites(_corps, haut, n.murs, Transform3D(Basis(), Vector3.ZERO))
 	for i in n.pieces.size():
 		var q: Array = n.pieces[i]; var s := Salle.new(); s.nom = q[0]; s.titre = q[4]; s.ang = q[3]; s.f = fiches()[q[0]]; s.demi = float(s.f.l) / 2.0; s.tr = Transform3D(Basis(Vector3.UP, q[3]), Vector3(q[1], n.y, q[2])); s.inv = s.tr.affine_inverse(); s.cle = "%d:%d" % [k, i]
 		if q[0] in ["couloir", "bout"]: (c if q[0] == "couloir" else b).append(s.tr); couloir.append(s); Vivants.boites(_corps, haut, s.f.murs, s.tr)
 		else: salles.append(s)
-	if c.size(): _paquet("q_couloir", c)
-	if b.size(): _paquet("q_bout", b)
+	if c.size(): _bout.append(_paquet("q_couloir", c)); _mms.erase(_bout[-1])
+	if b.size(): _bout.append(_paquet("q_bout", b)); _mms.erase(_bout[-1])
 	if _toit: _toit.queue_free(); _toit = null
 	if l.fiche.get("emprise") != null: # l'ombre des étages du dessus : le soleil n'entre que par les fenêtres
 		var e: Array = l.fiche.emprise; _toit = MeshInstance3D.new(); var bo := BoxMesh.new(); bo.size = Vector3(e[2] - e[0], 0.1, e[3] - e[1]); _toit.mesh = bo; _toit.position = Vector3((e[0] + e[2]) / 2, n.y + 3.5, (e[1] + e[3]) / 2); _toit.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; add_child(_toit)
@@ -78,6 +83,7 @@ func _tri() -> void: # lampes et gestes des pièces ouvertes
 		for a: Array in s.f.actions:
 			var o := s.tr * Vector3(a[1], a[2], a[3]); var ex: Variant = a[6]; if ex is Array: var e := s.tr * Vector3(ex[0], 0.05, ex[1]); ex = [e, s.ang + float(ex[2])]
 			actions.append([a[0], o.x, o.y, o.z, s.ang + float(a[4]), a[5], ex, s])
+	if niv == 0: for q: Array in l.fiche.lampes: lampes.append(q.slice(0, 9) + [null])
 	if l.fiche.get("anneau") != null: for q: Array in _plan(niv).marche: lampes.append([q[0], _plan(niv).y + 2.9, q[1], 0.7, 1.0, 0.89, 0.72, 0.1, 0, null])
 ## Les lampes qui comptent pour le joueur : d'abord celles de sa pièce.
 func eclairage(o: Vector3, m: int) -> Array:
@@ -91,7 +97,8 @@ func suivre(p: Vector3, vite := false) -> void:
 	for s in salles:
 		s.d = _ecart(s, o); var hall := s.nom.begins_with("accueil") or s.nom == "guichets"
 		if s.d < 0.01 and absf((s.inv * o).y) < 3.0: chez = s
-		if s.noeud: if s.d > 19.0 and not hall: _fermer(s); neuf = true
+		if s.noeud:
+			if s.d > 19.0 and not hall: _fermer(s); neuf = true
 		elif s.d < 13.0 and (o.y > _plan(niv).y - 1.0 and jeu.pieton.actif) or hall: prets.append(s)
 	prets.sort_custom(func(a: Salle, b: Salle) -> bool: return a.d < b.d)
 	for s in prets.slice(0, 3 if vite else 1): _ouvrir(s); neuf = true
@@ -99,7 +106,7 @@ func suivre(p: Vector3, vite := false) -> void:
 	if neuf or chez != av: for s in salles: if s.noeud: s.noeud.visible = chez == null or s == chez or s.d < 9.0 or chez.nom.begins_with("accueil")
 ## Une personne n'est dessinée que si elle peut se voir : sa pièce, ou celle dont la porte est en face.
 func vu(h: Vivants.Hote) -> bool:
-	if h.piece == null: return chez == null or h.role == "passage" or chez.nom in ["terrasse", "accueil_ecole"]
+	if h.piece == null: return niv == 0 and l.genre == "yas" and h.role != "passage" or chez == null and (niv == 0 or l.genre != "yas" or h.role == "passage") or h.role == "passage" or chez.nom in ["terrasse", "accueil_ecole"]
 	var s: Salle = h.piece; return s == chez or s.noeud != null and (chez == null and s.d < 5.0 or s.nom.begins_with("accueil") and chez == null or s.nom in ["terrasse", "guichets"])
 
 func _ouvrir(s: Salle) -> void:
@@ -153,6 +160,7 @@ func _process(dt: float) -> void:
 	if not _course.is_empty(): _rouler(dt)
 func prendre(k: int, s: Salle) -> void:
 	if not _course.is_empty() or k == niv: return
+	if not _plan(k).pieces.any(func(q: Array) -> bool: return q[0] == "ascenseur"): grimper(k); return
 	var pi: Pieton = jeu.pieton; _course = {salle = s, a = k, de = niv, t = 0.0, phase = 0, duree = clampf(1.4 + 0.16 * absi(k - niv), 1.6, 4.5)}
 	pi.poser({genre = "ascenseur", anim = "repos", ou = l.tr * (s.tr * Vector3(-2.1, 0.05, -4.3)), cap = l.a + s.ang + PI, lieu = l, objet = "", retour = l.tr * (s.tr * Vector3(-2.1, 0.05, -4.1)), t = 0.0})
 	if _etiquette == null: _etiquette = Label3D.new(); _etiquette.font_size = 90; _etiquette.pixel_size = 0.0022; _etiquette.modulate = Color("#ffb13a"); _etiquette.no_depth_test = false; add_child(_etiquette)
@@ -176,7 +184,9 @@ func grimper(k: int) -> void: # par l'escalier : un fondu, et l'on est sur le pa
 	var pi: Pieton = jeu.pieton; var ou: Vector3 = l.inv * pi.global_position; pi.set_physics_process(false)
 	viv.rideau(func() -> void:
 		charger(k); var mieux: Array = []; for q: Array in _plan(k).pieces: if q[0] == "ascenseur" and (mieux.is_empty() or Vector2(q[1] - ou.x, q[2] - ou.z).length() < Vector2(mieux[1] - ou.x, mieux[2] - ou.z).length()): mieux = q
-		var b := Basis(Vector3.UP, mieux[3]); var s := Transform3D(b, Vector3(mieux[1], _plan(k).y, mieux[2])) if mieux.size() else Transform3D(Basis(), ou); pi.global_position = l.tr * (s * Vector3(1.05, 0.05, -1.9)); pi.corps.pos = Vector2(pi.global_position.x, pi.global_position.z); pi.corps.cap = l.a + (mieux[3] if mieux.size() else 0.0) + PI; pi.corps.dpos = Vector2.INF; pi._vy = 0.0; jeu.camera._pret = false; suivre(pi.global_position, true); suivre(pi.global_position, true); pi.set_physics_process(true); jeu.hud.annoncer(_plan(k).nom))
+		if mieux.is_empty():
+			for a: Array in l.fiche.actions: if a[0] == "etages": mieux = ["", a[1] - 1.05 * cos(a[4]) + 1.9 * sin(a[4]), a[3] + 1.05 * sin(a[4]) + 1.9 * cos(a[4]), a[4]]
+		var b := Basis(Vector3.UP, mieux[3] if mieux.size() else 0.0); var s := Transform3D(b, Vector3(mieux[1], _plan(k).y, mieux[2])) if mieux.size() else Transform3D(Basis(), ou); pi.global_position = l.tr * (s * Vector3(1.05, 0.05, -1.9)); pi.corps.pos = Vector2(pi.global_position.x, pi.global_position.z); pi.corps.cap = l.a + (mieux[3] if mieux.size() else 0.0) + PI; pi.corps.dpos = Vector2.INF; pi._vy = 0.0; jeu.camera._pret = false; suivre(pi.global_position, true); suivre(pi.global_position, true); pi.set_physics_process(true); jeu.hud.annoncer(_plan(k).nom))
 
 # ------------------------------------------------------------------ la vie des pièces
 func _creneau(h: Vivants.Hote, t: float, duree: float) -> int: return floori(t / duree + Vivants.hasard(l.graine, h.i, 77))
@@ -257,6 +267,9 @@ func agir(o: Dictionary) -> bool:
 	var pi: Pieton = jeu.pieton; var hud: Hud = jeu.hud; var m: Missions = jeu.missions; var g: String = o.genre; var ouv := viv.affluence(l.genre, viv.temps()) > 0; var s: Salle = o.get("salle")
 	if g == "ascenseur":
 		var n: Array = l.fiche.niveaux; var q: Array = []; for k in range(n.size() - 1, -1, -1): if k != niv: q.append([str(n[k].nom).replace("Rez-de-chaussée", "RDC").replace(" étage", ""), prendre.bind(k, s)])
+		viv.menu("Ascenseur", q); return true
+	if g == "etages":
+		var q: Array = []; for k in range(l.fiche.niveaux.size() - 1, 0, -1): q.append([str(_plan(k).nom), grimper.bind(k)])
 		viv.menu("Ascenseur", q); return true
 	if g == "escalier":
 		var q: Array = []; for k: int in [niv + 1, niv - 1]: if k >= 0 and k < l.fiche.niveaux.size(): q.append([("Monter : " if k > niv else "Descendre : ") + str(_plan(k).nom), grimper.bind(k)])

@@ -60,10 +60,21 @@ func _go() -> void:
 			while Telephone.jour_semaine(jeu.jour) != int(a[13]) or Telephone.fete(jeu.jour) != "": jeu.jour += 1
 			jeu.heure = "Cycle"; jeu.horloge = float(a[12]); jeu.eclairer(); var w := l.tr * Vector3(float(a[7]), float(a[8]), float(a[9])); v.placer(l.tr * Transform3D(Basis(Vector3.UP, PI), Vector3(5.5 if a[6] == "villa" else 0.0, 0.05, -11.5 if a[6] == "villa" else l.cadre.end.y + 9.0))); var yaw := l.a + deg_to_rad(float(a[10])); jeu.pieton.sortir(w + Basis(Vector3.UP, yaw) * Vector3(0, 0, 0.6), yaw); jeu.pieton.set_physics_process(false); jeu.hud.a_pied(true); jeu.hud.visible = false; jeu.camera.set_process(false); jeu.camera.near = 0.08; jeu.quartier.suivre(w, true)
 			jeu.camera.fov = float(a[14]) if a.size() > 14 else 68.0; jeu.camera.global_position = w; jeu.camera.global_basis = Basis.from_euler(Vector3(deg_to_rad(float(a[11])), yaw, 0)); jeu.vie.nombre(6, 8); await attendre(30); jeu.camera.global_position = w; jeu.camera.global_basis = Basis.from_euler(Vector3(deg_to_rad(float(a[11])), yaw, 0)); await attendre(3); _qui(l); await photo(a[5])
+		"piece": # piece <nom> <modèle> <niveau> <pièce> <x,y,z caméra> <lacet°> <tangage°> [heure] [jour] : une pièce d'un bâtiment à étages, dans le repère de la pièce
+			var l: Vivants.Lieu; for x: Vivants.Lieu in jeu.vivants.lieux: if x.modele == a[6]: l = x; break
+			while Telephone.jour_semaine(jeu.jour) != (int(a[13]) if a.size() > 13 else 2) or Telephone.fete(jeu.jour) != "": jeu.jour += 1
+			jeu.heure = "Cycle"; jeu.horloge = float(a[12]) if a.size() > 12 else 10.2; jeu.eclairer(); v.placer(l.tr * Transform3D(Basis(Vector3.UP, PI), Vector3(0.0, 0.05, l.cadre.end.y + 9.0))); var k := int(a[7]); var c := a[9].split_floats(","); var q: Array = []
+			for x: Array in l.fiche.niveaux[k].pieces: if x[0] == a[8]: q = x; break
+			var t := l.tr * Transform3D(Basis(Vector3.UP, q[3]), Vector3(q[1], l.fiche.niveaux[k].y, q[2])); var w := t * Vector3(c[0], c[1], c[2]); var yaw := l.a + float(q[3]) + deg_to_rad(float(a[10])); jeu.pieton.sortir(t * Vector3(0.0, 0.1, 0.9), yaw); jeu.camera.set_process(false); await attendre(20)
+			l.etages.charger(k); jeu.pieton.global_position = t * Vector3(c[0], 0.1, c[2]) - Basis(Vector3.UP, yaw) * Vector3(0, 0, -0.6); jeu.pieton.hide(); await attendre(30)
+			jeu.camera.fov = 72.0; jeu.camera.global_position = w; jeu.camera.global_basis = Basis.from_euler(Vector3(deg_to_rad(float(a[11])), yaw, 0)); await attendre(4); print(a[5], " chez ", l.etages.chez.nom if l.etages.chez else "-", " hôtes ", l.hotes.size(), " niveau ", l.etages.niv); await photo(a[5])
 		"chezsoi": # chezsoi <nom> <heure> <tactile 0/1> [téléphone 0/1] : début de la partie
 			jeu.heure = "Cycle"; jeu.horloge = float(a[6]); jeu.eclairer(); jeu.chez_soi(); jeu.hud.tactile = a[7] == "1"; await attendre(25); if a.size() > 8 and a[8] == "1": jeu.hud.telephone.muet = false; jeu.hud.telephone.commencer(); jeu.hud.telephone._prochain = 0.1; await attendre(25)
 			await photo(a[5])
 		"interieurs": await _interieurs()
+		"etages_a": await _etages(["cours_lumiere", "cours_lumiere_2"])
+		"etages_b": await _etages(["hopital", "banque"])
+		"etages_c": await _etages(["siege_gta", "salle_sport", "siege", "banque_tour", "yas_agence"])
 		"chocs": # chocs <rien> : pousse une berline, une moto, un bus, une file ; rend les vitesses, les déplacements et les dégâts
 			for c: Array in [["v_berline", 14.0, 0.0, 0.0], ["v_berline", 14.0, PI / 2, 1.2], ["v_zem", 12.0, 0.0, 0.0], ["v_bus", 16.0, 0.0, 0.3], ["v_taxi", 25.0, PI, 0.4], ["v_berline", 3.0, 0.0, 0.0]]:
 				var x := await _heurt(c[0], c[1], c[2], c[3], 150); print("choc %-10s à %2.0f km/h -> moi %.0f km/h, lui parti à %.0f km/h, déplacé de %.1f m, tourné de %.0f°, couché %.1f, bosses lui %d moi %d, dégâts %.2f, hors route %s" % [c[0], c[1] * 3.6, x[0], x[1], x[2], x[3], x[4], x[5], v._bosses.size(), v.degats, x[6]])
@@ -617,6 +628,46 @@ func _qui(l: Vivants.Lieu) -> void:
 	var n := {}; for h: Vivants.Hote in l.hotes: if h.la: n[h.role] = n.get(h.role, 0) + 1
 	print(l.modele, " ", l.hotes.size(), " ", n, " ", jeu.heure_dite(), " ", jeu.vivants.affluence(l.genre, jeu.vivants.temps()), " ", l.ecart)
 
+## Bâtiments à étages : entrer à pied, prendre l'ascenseur et l'escalier, passer chaque sorte de porte, faire chaque geste.
+func _etages(modeles: Array) -> void:
+	var ok := []; var vi: Vivants = jeu.vivants; var pi: Pieton = jeu.pieton; var tick := get_tree().physics_frame; jeu.heure = "Cycle"; jeu.vie.nombre(2, 2); jeu.missions.argent = 90000; jeu.missions.compte = 900000
+	while Telephone.jour_semaine(jeu.jour) != 3 or Telephone.fete(jeu.jour) != "": jeu.jour += 1
+	jeu.horloge = 9.0; jeu.chez_soi(); for i in 30: await tick
+	var vus := {}; var faits := {}
+	for g: String in modeles:
+		var li: Array = vi.lieux.filter(func(x: Vivants.Lieu) -> bool: return x.modele == g); if li.is_empty(): ok.append([g + " absent", false]); continue
+		jeu.horloge = 9.0; var l: Vivants.Lieu = li[0]; var e: Array = l.fiche.entrees[0]; pi.pose = {}; pi.global_position = l.tr * Vector3(e[0], 0.05, e[1]); for i in 3: vi._charger(pi.global_position); await tick
+		for i in 12: await get_tree().process_frame
+		var et: Etages = l.etages; if et == null: ok.append([g + " : pas d'étages", false]); continue
+		var r := await _aller_a(l, PackedVector2Array([Vector2(e[0], -1.6), Vector2(e[0] - 3.1, -2.9), Vector2(e[0] - 3.1, -10.5)]), 14.0); var p: Vector3 = l.inv * pi.global_position; ok.append(["%s : entré jusqu'au couloir (%.1f %.1f %.1f), pièces ouvertes %d" % [g, p.x, p.y, p.z, et.salles.filter(func(s: Etages.Salle) -> bool: return s.noeud != null).size()], r])
+		var haut: int = l.fiche.niveaux.size() - 1; var asc: Array = et.salles.filter(func(s: Etages.Salle) -> bool: return s.nom == "ascenseur"); var a: Etages.Salle = asc[0]
+		pi.global_position = l.tr * (a.tr * Vector3(-2.1, 0.1, -1.2)); for i in 30: await get_tree().process_frame
+		et.prendre(haut, a); for i in 600: if not et._course.is_empty(): await get_tree().process_frame
+		p = l.inv * pi.global_position; ok.append(["%s : ascenseur au niveau %d, à %.2f m" % [g, et.niv, p.y], et.niv == haut and absf(p.y - l.fiche.niveaux[haut].y) < 0.3 and pi.pose.is_empty()])
+		var a2: Array = et.salles.filter(func(s: Etages.Salle) -> bool: return s.nom == "ascenseur"); a = a2[0]; var q0: Vector3 = a.tr * Vector3(-2.1, 0, -1.5); var q1: Vector3 = a.tr * Vector3(-0.5, 0, 1.2); r = await _aller_a(l, PackedVector2Array([Vector2(q0.x, q0.z), Vector2(q1.x, q1.z)]), 8.0); ok.append(["%s : sorti de l'ascenseur" % g, r]); if not r: print("   coincé en ", a.inv * (l.inv * pi.global_position), " pose ", pi.pose, " course ", et._course)
+		et.grimper(haut - 1); for i in 90: await get_tree().process_frame
+		p = l.inv * pi.global_position; ok.append(["%s : escalier vers %d, à %.2f m" % [g, et.niv, p.y], et.niv == haut - 1 and absf(p.y - l.fiche.niveaux[haut - 1].y) < 0.3])
+		for k in l.fiche.niveaux.size():
+			var la: Array = l.fiche.niveaux[k].pieces.filter(func(q: Array) -> bool: return not vus.has(q[0]) and q[0] not in ["couloir", "bout"]); if la.is_empty(): continue
+			et.charger(k)
+			for q: Array in la:
+				if vus.has(q[0]): continue
+				vus[q[0]] = 1; var s: Etages.Salle = et.salles.filter(func(x: Etages.Salle) -> bool: return x.nom == q[0])[0]; var dx := s.demi - 1.4; if str(q[0]).begins_with("accueil") or q[0] in ["guichets", "ascenseur"]: dx = 2.9 if q[0] == "guichets" else 0.0
+				if q[0] == "cinema": dx = -dx
+				pi.pose = {}; pi.global_position = l.tr * (s.tr * Vector3(dx, 0.1, 1.2)); pi._vy = 0.0; for i in 14: await get_tree().process_frame
+				var c0: Vector3 = s.tr * Vector3(dx, 0, 0.3); var c1: Vector3 = s.tr * Vector3(dx, 0, -1.35); r = await _aller_a(l, PackedVector2Array([Vector2(c0.x, c0.z), Vector2(c1.x, c1.z)]), 5.0); p = s.inv * (l.inv * pi.global_position)
+				if not r or s.noeud == null or et.chez != s or absf(p.y) > 0.4: ok.append(["porte %s (%s niveau %d) : arrivé %s en (%.1f %.2f %.1f), meublée %s, chez %s" % [q[0], g, k, r, p.x, p.y, p.z, s.noeud != null, et.chez.nom if et.chez else "-"], false])
+				var ho := s.hotes.filter(func(h: Vivants.Hote) -> bool: return h.la).size()
+				for ac: Array in et.actions.duplicate():
+					if ac.size() < 8 or ac[7] != s or ac[0] in ["ascenseur", "escalier"] or faits.has(ac[0]): continue
+					faits[ac[0]] = 1; pi.pose = {}; pi.global_position = l.tr * Vector3(ac[1], float(ac[2]) + 0.05, ac[3]); await get_tree().process_frame; var o := {texte = ac[5], genre = ac[0], lieu = l, ou = Vector3(ac[1], ac[2], ac[3]), cap = ac[4], extra = ac[6], salle = s}; vi.offre = {}; vi._proposer(); var off: String = vi.offre.get("genre", "-"); if off != "-": vi.agir()
+					for i in 10: await get_tree().process_frame
+					if off == "-": ok.append(["geste %s (%s) pas proposé" % [ac[0], q[0]], false])
+					vi.fermer(); pi.pose = {}
+				if ho == 0 and s.f.postes.size() > 0: print("   personne dans ", q[0], " (", s.f.postes.size(), " places)")
+	ok.append(["%d sortes de pièces, gestes : %s" % [vus.size(), ", ".join(faits.keys())], true])
+	for x in ok: print("ok  " if x[1] else "RATÉ ", x[0])
+	get_tree().quit()
 ## Marche vers un point local du lieu en suivant le chemin, comme avec le manche ; rend vrai s'il arrive.
 func _aller_a(l: Vivants.Lieu, pts: PackedVector2Array, secondes: float) -> bool:
 	var pi: Pieton = jeu.pieton; var i := 0; var h: Hud = jeu.hud
@@ -644,7 +695,7 @@ func _interieurs() -> void:
 	ok.append(["but", faire.call("but")]); for i in 90: await get_tree().process_frame
 	ok.append(["%d but marqué" % vi._buts, vi._buts == 1]); var pl: bool = faire.call("plonger"); for i in 100: await tick
 	ok.append(["plongeon : %.2f m" % pi.global_position.y, pl and pi.global_position.y < -0.9]); v = await _aller_a(l, PackedVector2Array([Vector2(2, -51), Vector2(2, -58)]), 14.0); ok.append(["sortie de l'eau : %.2f m" % pi.global_position.y, v and pi.global_position.y > 0.2])
-	for g: String in ["cours_lumiere", "ceet_agence", "ceet_siege", "yas_agence", "restaurant", "lounge", "paillote", "bar"]:
+	for g: String in ["ceet_agence", "ceet_siege", "yas_agence", "restaurant", "lounge", "paillote", "bar"]:
 		var li: Array = vi.lieux.filter(func(x: Vivants.Lieu) -> bool: return x.modele == g); if li.is_empty(): ok.append([g + " absent", false]); continue
 		l = li[0]; jeu.horloge = 22.0 if g == "lounge" else 9.0 if l.genre in ["ecole", "ceet", "yas"] else 13.0; var e: Array = l.fiche.entrees[0]; pi.pose = {}; pi.global_position = l.tr * Vector3(e[0], 0.05, e[1]); vi._charger(pi.global_position); await tick; vi._charger(pi.global_position); await tick; vi._charger(pi.global_position); for i in 3: await get_tree().process_frame
 		var but := Vector2.INF; if not l.fiche.actions.is_empty(): but = Vector2(l.fiche.actions[0][1], l.fiche.actions[0][3])

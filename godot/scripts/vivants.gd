@@ -77,7 +77,11 @@ func _process(dt: float) -> void:
 	if not _a_garer.is_empty(): _garer_une.callv(_a_garer.pop_front())
 	_im += 1; var p: Vector3 = jeu.foyer(); var pied: bool = jeu.pieton.actif; if _im % 10 == 1: _charger(p)
 	if _im % 20 == 3: _lampes(p)
-	for x: Array in _suite.duplicate(): x[0] -= dt; if x[0] <= 0: _suite.erase(x); x[1].call()
+	for x: Array in _suite.duplicate():
+		x[0] -= dt
+		if x[0] <= 0:
+			_suite.erase(x); var f: Callable = x[1]
+			if f.is_valid(): f.call()
 	_lancer(dt); _tournee = maxf(0.0, _tournee - dt)
 	if pied and _im % 6 == 0: _proposer()
 	elif not pied and not offre.is_empty(): offre = {}
@@ -190,7 +194,7 @@ func _matieres_gens() -> Array:
 func _eclairer(l: Lieu, p: Vector3, m: int, t: float, mats: Array) -> void:
 	var o: Vector3 = l.inv * p; var q: Array = l.etages.eclairage(o, m) if l.etages else l.fiche.lampes.duplicate(); 
 	if l.etages == null: q.sort_custom(func(a: Array, b: Array) -> bool: return o.distance_squared_to(Vector3(a[0], a[1], a[2])) < o.distance_squared_to(Vector3(b[0], b[1], b[2]))); 
-	q = q.slice(0, m); var a := PackedVector4Array(); var b := PackedVector4Array(); var ouv := affluence(l.genre, temps()) > 0 or l.genre == "villa"; var k := (1.5 + 2.1 * float(jeu.nuit)) * (1.0 if ouv else 0.30)
+	q = q.slice(0, m); var a := PackedVector4Array(); var b := PackedVector4Array(); var ouv := affluence(l.genre, temps()) > 0 or l.genre == "villa"; var k := (1.5 + 2.1 * float(jeu.nuit)) * (1.0 if ouv else 0.30) * (0.7 if l.etages else 1.0)
 	for x: Array in q: var w: Vector3 = l.tr * Vector3(x[0], x[1], x[2]); a.append(Vector4(w.x, w.y, w.z, x[3] * k * (1.9 if l.genre == "lounge" else 1.0) * (1.0 if int(x[8]) == 0 else 0.65 + 0.35 * sin(t * 2.6 + x[8] * 2.1)))); var c := Color(x[4], x[5], x[6]); c = c.lerp(Color.WHITE, 0.42 if c.r > 0.9 and c.b > 0.1 else 0.12); b.append(Vector4(c.r, c.g, c.b, maxf(x[7], 0.1) * (7.0 if l.genre == "lounge" else 2.2)))
 	while a.size() < 18: a.append(Vector4.ZERO); b.append(Vector4.ZERO)
 	for s: ShaderMaterial in mats: s.set_shader_parameter("lampes", a); s.set_shader_parameter("teintes", b); s.set_shader_parameter("nb_lampes", q.size())
@@ -264,7 +268,7 @@ func _habiller(l: Lieu, h: Hote, k: int) -> void:
 	g.dpos = Vector2.INF; g.derniere = ""; g.fondu = 0.0
 
 func _jouer(l: Lieu, h: Hote, t: float, heure: float, af: float) -> void:
-	if l.etages: l.etages.jouer(h, t, heure, af); return
+	if l.etages and (h.piece or h.role in ["passage", "coureur", "foot", "ballon", "baigneur", "cour"]): l.etages.jouer(h, t, heure, af); return
 	h.la = false; h.objet = ""; if h.pris: return
 	match h.role:
 		"table", "comptoir", "salon", "danse", "attente", "client", "curieux", "visiteur", "bain", "debout":

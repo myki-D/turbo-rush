@@ -22,10 +22,11 @@ def mur(m, x, y, a, L, zs, style, c, c2="#e6e2d8", verre="#2a4a60", trou=None, p
                 v = verre if R_.random() < .7 else tuple(min(1, w * R_.uniform(.8, 1.35)) for w in lin(verre)[:3]) + (1,); q(x0, x1, z0 + .55, z1, v, "vitre"); q(x0, x1, z0, z0 + .55, c, "uni"); e.boite((x0 - .05, -.14, z0), (x0 + .05, 0, z1), c2); e.boite((x0, -.09, z0 + .5), (x1, 0, z0 + .58), c2)
                 if b > 2.6: e.boite(((x0 + x1) / 2 - .025, -.07, z0 + .55), ((x0 + x1) / 2 + .025, 0, z1), c2)
             else:
-                m_ = dict(beton=(.55, .95, .5), bande=(.0, .95, .62), ecole=(.28, .9, .5))[style]; a0, a1, w0, w1 = x0 + m_[0], x1 - m_[0], z0 + m_[1], z1 - m_[2]; k_ = "mur0"; d = .2
+                m_ = dict(beton=(.55, .95, .5), bande=(.0, .95, .62), ecole=(.28, .9, .5), cours=(.6, .95, .75))[style]; a0, a1, w0, w1 = x0 + m_[0], x1 - m_[0], z0 + m_[1], z1 - m_[2]; k_ = "mur0"; d = .2
                 q(x0, x1, z0, w0, c, k_); q(x0, x1, w1, z1, c, k_); q(x0, a0, w0, w1, c, k_); q(a1, x1, w0, w1, c, k_); q(a0, a1, w0, w1, verre, "vitre", d)
                 e.f([(a0, 0, w0), (a1, 0, w0), (a1, d, w0), (a0, d, w0)], c2); e.f([(a0, d, w1), (a1, d, w1), (a1, 0, w1), (a0, 0, w1)], c2); m_[0] and (e.f([(a0, d, w0), (a0, d, w1), (a0, 0, w1), (a0, 0, w0)], c2), e.f([(a1, 0, w0), (a1, 0, w1), (a1, d, w1), (a1, d, w0)], c2)); e.boite(((a0 + a1) / 2 - .03, d - .06, w0), ((a0 + a1) / 2 + .03, d, w1), c2)
                 if style == "beton": e.boite((a0 - .1, -.28, w1 + .02), (a1 + .1, 0, w1 + .14), c2); e.boite((a0 - .06, -.10, w0 - .1), (a1 + .06, 0, w0), c2)
+                if style == "cours": e.boite((a0 - .2, -.35, w1 + .2), (a1 + .2, 0, w1 + .4), "#a99a7f"); e.boite((a0, d - .05, (w0 + w1) / 2 - .03), (a1, d, (w0 + w1) / 2 + .03), c2)
                 if style == "ecole": e.boite((x0 - .09, -.42, z0), (x0 + .09, 0, z1), ("#c8202e", "#e9e2d0", "#2f6a9a", "#e9e2d0")[(i + graine) % 4]); e.boite((x0, -.3, w1 + .05), (x1, 0, w1 + .16), c2)
     if style == "verre": e.boite((L - .05, -.14, zs[0]), (L + .05, 0, zs[-1]), c2)
     if style == "bande": [e.boite((0, -.55, z - .28), (L, 0, z + .12), c2) for z in zs[1:]]
@@ -149,37 +150,66 @@ def bassin(m, x0, y0, x1, y1, S=.3): # piscine des cours : six couloirs, plots, 
     for i in range(1, 6): y = y0 + (y1 - y0) * i / 6; [m.boite((x0 + k * .5, y - .05, .17), (x0 + k * .5 + .42, y + .05, .24), "#c8202e" if k < 8 or k > (x1 - x0) * 2 - 9 else ("#f4f4f2", "#2f6ac0")[k % 2]) for k in range(int((x1 - x0) * 2))]
     for i in range(6): y = y0 + (y1 - y0) * (i + .5) / 6; m.boite((x1 + .25, y - .35, S), (x1 + .95, y + .35, S + .55), "#f4f6f8"); m.boite((x1 + .24, y - .3, S + .15), (x1 + .25, y + .3, S + .45), "#2f6ac0"); m.bloc((x1 + .25, y - .35, 0), (x1 + .95, y + .35, S + .55))
     m.geste("plonger", x1 + .1, (y0 + y1) / 2, pi / 2, "Plonger", S); [m.poste(x0 + 4 + k * 3.1, y0 + 2 + (k * 5) % 8, k * 1.7, "baigneur", k, -1.02) for k in range(6)]; m.poste(x0 - 1.5, (y0 + y1) / 2, -pi / 2, "prof", 3, S)
-def anneau(nom, N, L, c, c2, stade): # N secteurs de 14 m ; L : niveaux, chacun une liste de N secteurs (un module de 14 m ou deux de 7 m)
-    m = Immeuble("ecole"); ri = 7 / math.tan(pi / N); rg = ri - 3; ro = ri + 9.35; CY = ro / 1. ; n = len(L); H = n * HN; HT = (n - 1) * HN; t_ = math.tan(pi / N); P = lambda r, k: ((r / cos(pi / N)) * sin(2 * pi * (k - .5) / N), CY - (r / cos(pi / N)) * cos(2 * pi * (k - .5) / N)) # coin entre les secteurs k-1 et k
-    O = lambda r, k, u=0.: (r * sin(2 * pi * k / N) - u * cos(2 * pi * k / N), CY - r * cos(2 * pi * k / N) - u * sin(2 * pi * k / N)) # point au milieu du secteur k, décalé de u le long du couloir
-    an = lambda k: pi + 2 * pi * k / N; m.anneau = [0, CY, rg, ro, N]; zs = [k * HN for k in range(n)]; pont = [] # toits du dernier niveau
-    for e, sect in enumerate(L):
-        Q = []; murs = []
-        for k, s in enumerate(sect):
-            x = 7.
-            for q, nn in lit_spec(s): l = large(q); x -= l; Q.append([q, *[round(v, 3) for v in O(ri, k, x + l / 2)], round(an(k), 5), nn]) # de gauche à droite vu du couloir
-            if sum(large(q) for q, _ in lit_spec(s)) != 14: assert s == "" and e == n - 1, (e, k, s)
-            g = O(rg + .06, k); e and murs.append([round(v, 2) for v in (g[0] - rg * t_, g[1] - .06, e * HN, g[0] + rg * t_, g[1] + .06, e * HN + 1.12)] + [0, round(an(k), 4)]); g = O((rg + ri) / 2, k); e < n - 1 and murs.append([round(v, 2) for v in (g[0] - ri * t_, g[1] - 1.5, e * HN + 3.35, g[0] + ri * t_, g[1] + 1.5, e * HN + 3.55)] + [1, round(an(k), 4)])
-            if s == "": g = O(ro - .2, k); murs.append([round(v, 2) for v in (g[0] - ro * t_, g[1] - .1, e * HN, g[0] + ro * t_, g[1] + .1, e * HN + 1.2)] + [0, round(an(k), 4)])
-        m.niveaux.append(dict(nom=etage_(e), y=e * HN, pieces=Q, murs=murs, marche=[[round(v, 2) for v in O(ri - 1.6, k)] for k in range(N)] + [[round(v, 2) for v in O(ri - 1.6, 0)]]))
-    for k in range(N): # façade sur la rue, galeries, garde-corps
-        a = an(k) - pi; A, B = P(ro, k), P(ro, k + 1); lo = math.dist(A, B); dernier = L[-1][k] not in ("", "terrasse")
-        mur(m, *A, a, lo, zs + ([H] if dernier else []), "ecole", c, "#f4efe2", "#24506e", trou=(-1, 99) if k == 0 else None, pas=lo / 4, graine=k)
-        if k == 0: m.e.T = Matrix.Translation((*A, 0)) @ Matrix.Rotation(a, 4, "Z"); u = (lo - 14) / 2; [m.e.f([(p, 0, 0), (q, 0, 0), (q, 0, HN), (p, 0, HN)], c, "mur0") for p, q in ((0, u), (lo - u, lo))]; m.e.T = Matrix()
-        for e in range(1, n): # dalle de la galerie et son bandeau
-            z = e * HN; D = [P(rg - .25, k), P(rg - .25, k + 1), P(ri, k + 1), P(ri, k)]; m.f([(*p, z - .0) for p in D][::-1], "#d9d2c0", "carreau"); m.f([(*p, z - .22) for p in D], "#f1efe8"); m.f([(*D[1], z - .22), (*D[0], z - .22), (*D[0], z + .04), (*D[1], z + .04)], "#f4efe2", "mur0"); F_ = [P(rg, k), P(rg, k + 1)]; cc = ("#c8202e", "#f4efe2", "#f4efe2", "#2f6a9a", "#f4efe2", "#f4efe2")[(k + e) % 6]
-            m.f([(*F_[1], z + .04), (*F_[0], z + .04), (*F_[0], z + .9), (*F_[1], z + .9)], cc, "mur0"); m.tube([(*F_[0], z + 1.08), (*F_[1], z + 1.08)], .035, "#c9ccce", "dore", 5, bouts=False); [m.tube([(F_[0][0] + (F_[1][0] - F_[0][0]) * u, F_[0][1] + (F_[1][1] - F_[0][1]) * u, z + .9), (F_[0][0] + (F_[1][0] - F_[0][0]) * u, F_[0][1] + (F_[1][1] - F_[0][1]) * u, z + 1.08)], .018, "#c9ccce", n=3, bouts=False) for u in (0, .33, .66)]
-        p = P(rg - .05, k); m.tube([(*p, 0), (*p, HT)], .22, "#e9e2d0", "beton", 8, bouts=False); m.bloc((p[0] - .2, p[1] - .2, 0), (p[0] + .2, p[1] + .2, HT)); D = [P(rg, k), P(rg, k + 1), P(ro, k + 1), P(ro, k)]; m.f([(*q, .04) for q in D][::-1], "#cfc8b6", "carreau")
-        D = [P(ri, k), P(ri, k + 1), P(ro, k + 1), P(ro, k)]; m.f([(*q, HT) for q in D][::-1], "#b9ad98", "carreau"); m.bloc_(*O((ri + ro) / 2, k), an(k), 2 * ro * t_, .2, HT - .3, HT - .02, 1)
-        if dernier: D = [P(ri - 1.2, k), P(ri - 1.2, k + 1), P(ro + .3, k + 1), P(ro + .3, k)]; m.f([(*q, H + .25) for q in D][::-1], "#8d8d88", "beton"); m.f([(*q, H) for q in D], "#f1efe8"); [m.f([(*a_, H), (*b_, H), (*b_, H + .25), (*a_, H + .25)], "#c8202e") for a_, b_ in zip(D, D[1:] + D[:1])]; [m.e.f([(*p, HT), (*q, HT), (*q, H), (*p, H)], c, "mur0") for p, q in ((P(ro, k + 1), P(ri, k + 1)), (P(ri, k), P(ro, k)))]
-        else: m.boite((0, 0, 0), (0, 0, 0), c) if False else None; F_ = [P(ro - .1, k), P(ro - .1, k + 1)]; m.f([(*F_[0], HT), (*F_[1], HT), (*F_[1], HT + 1.15), (*F_[0], HT + 1.15)], c, "mur0"); m.f([(*F_[1], HT), (*F_[0], HT), (*F_[0], HT + 1.15), (*F_[1], HT + 1.15)], c, "mur0") if False else None
-        if k: m.bloc_(*O(ro - .1, k), an(k), 2 * ro * t_, .2, 0, H)
-    for s in (-1, 1): g = O(ro - .1, 0, s * (7 + (ro * t_ - 7) / 2)); m.bloc_(*g, an(0), ro * t_ - 7, .2, 0, H)
-    m.bloc_(*O(ro - .1, 0), an(0), 14, .2, 3.3, H)
-    # portail : auvent, nom de l'école en grand, drapeaux, clôture basse et parking
-    m.boite((-8, -5.2, 3.5), (8, .6, 4.0), "#8d9196", "beton"); [(m.boite((x - .35, -4.9, 0), (x + .35, -4.2, 3.5), "#8d9196", "beton"), m.bloc((x - .35, -4.9, 0), (x + .35, -4.2, 3.4))) for x in (-7.3, 7.3)]; m.boite((-8, -5.3, 4.0), (8, -5.05, 5.5), "#f4f1ea"); m.ens = (0, -5.33, 4.1, 15, 1.3); m.f([(-9, -6, .05), (9, -6, .05), (9, 1, .05), (-9, 1, .05)], "#c9c4b8", "granit")
-    zt = HT + 1.3; m.boite((-11, .05, zt), (11, .25, zt + 2.6), "#f4f1ea"); lettres(m, "Cours Lumière", 0, zt + .6, 1.9, .04, "#c8202e"); [m.tube([(x, .3, zt + 2), (x, 2.5, HT)], .07, "#5a5e62", n=4) for x in (-10, 0, 10)]; drapeau(m, -12, -6.4, 10); drapeau(m, 12, -6.4, 10)
-    y0 = -7.6; pw = min(ro * .78, 42); parc_(m, -pw, y0 - 17, pw, y0, graine=N, plein=.6); place_libre(m, "P", -pw + 1, y0 + .6); m.entrees = [(0, -7)]; stade(m, CY, rg); return m
+def ecole_(nom, L, cote, prof, terrain_): # l'école garde sa vraie façade (portique gris, verre bleu, tour ronde vitrée, aile beige à piliers, nom rouge sur le toit) ; la cour, le stade et la piscine sont derrière
+    m = Immeuble("ecole"); n = len(L); H = n * HN; HT = H - HN; zs = [k * HN for k in range(n + 1)]; W = sum(large(k) for k, _ in lit_spec(L[0][1])); X = W / 2 + .25; Y0, Y1 = -.25, 21.25; T0 = -W / 2 + 21 # milieu de la tour ronde
+    b, g, v, v2, C2, VE, J = "#d6c5a6", "#8d9196", "#3f86d6", "#62a6ea", "#e2dccd", "#25405e", "#63676b"; vides, pas_ = [], None
+    for k, (no, av, ar) in enumerate(L):
+        P = []; x = -W / 2
+        for q, nn in lit_spec(av): l = large(q); P.append([q, x + l / 2, 9., pi, nn]); x += l
+        assert abs(x - W / 2) < .01, (nom, no, "devant", x - W / 2); x = -W / 2
+        for q, nn in lit_spec(ar):
+            l = 7 if q == "passage" else large(q)
+            if q == "passage": pas_ = (x, x + 7)
+            else: P.append([q, x + l / 2, 12., 0., nn]); q == "terrasse" and vides.append((x, x + l))
+            x += l
+        assert abs(x - W / 2) < .01, (nom, no, "derrière", x - W / 2)
+        P += [["couloir", -W / 2 + 3.5 + 7 * i, 12., 0., ""] for i in range(int(W / 7))] + [["bout", W / 2 - .06, 12., 0., ""], ["bout", -W / 2 + .06, 12., 0., ""]]; m.niveaux.append(dict(nom=no, y=k * HN, pieces=P, marche=[[-W / 2 + 1.5, 10.5], [W / 2 - 1.5, 10.5]]))
+    m.emprise = [-W / 2, 0, W / 2, 21]; t0, t1 = min(a for a, _ in vides), max(c for _, c in vides); e = m.e
+    # aile beige : fenêtres, casquettes et piliers gris jusqu'au-dessus du toit
+    xa = T0 + 5.1; np_ = round((X - .9 - xa) / 3.85); pp = (X - .9 - xa) / np_; mur(m, xa, Y0, 0, X - xa, zs, "cours", b, C2, VE, pas=(X - xa) / np_, graine=5)
+    for i in range(np_ + 1): x = xa + i * pp - .1; m.boite((x, -1.3, 0), (x + 1, Y0, H + 1.6), g, "beton"); joints(m, x, x + 1, 0, H + 1.6, -1.3, 3, 1.75, J); m.bloc((x, -1.3, 0), (x + 1, 0, 4))
+    # portique gris et verre bleu
+    xg, xd = -X - .1, T0 - 5.3; m.boite((xg, -1.8, 0), (xg + 1.9, Y0, H + 3.4), g, "beton"); m.boite((xd - 1.6, -1.8, 0), (xd, Y0, H + 3.4), g, "beton"); m.boite((xg, Y0, H), (xg + 1.9, 5, H + 3.4), g, "beton"); m.boite((xd - 1.6, Y0, H), (xd, 3, H + 3.4), g, "beton"); m.boite((xg, -1.8, H + 1.6), (xd, 5, H + 3.4), g, "beton")
+    joints(m, xg, xg + 1.9, 0, H + 3.4, -1.8, 3, 1.75, J); joints(m, xd - 1.6, xd, 0, H + 3.4, -1.8, 3, 1.75, J); joints(m, xg + 1.9, xd - 1.6, H + 1.6, H + 3.4, -1.8, 1.5, 3, J); [m.bloc((u, -1.8, 0), (w, 0, 4.4)) for u, w in ((xg, xg + 1.9), (xd - 1.6, xd))]
+    xb = xg + 5.2; nv = round((xd - 1.6 - xb) / 1.1); lv = (xd - 1.6 - xb) / nv; Q_ = lambda x0, x1, z0, z1, y, c, q="uni": e.f([(x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1)], c, q); Q_(xg + 1.9, xb, 0, H + 1.6, -1.1, b, "mur0"); Q_(xb, xd - 1.6, 0, H + 1.6, -1.1, "#1d3d66")
+    for i in range(n):
+        z = i * HN; [Q_(xb + j * lv + .04, xb + (j + 1) * lv - .04, z + q * HN / 2 + .05, z + (q + 1) * HN / 2 - .05, -1.13, v if (i * 3 + j + q) % 4 else v2, "vitre") for j in range(nv) for q in (0, 1)]; x = xg + 2.4; Q_(x, x + 2.3, z + .95, z + 2.75, -1.13, VE, "vitre"); [e.boite(A, B, "#a9b0b6") for A, B in (((x - .08, -1.2, z + .87), (x + 2.38, -1.1, z + .95)), ((x - .08, -1.2, z + 2.75), (x + 2.38, -1.1, z + 2.83)), ((x - .08, -1.2, z + .95), (x, -1.1, z + 2.75)), ((x + 2.3, -1.2, z + .95), (x + 2.38, -1.1, z + 2.75)), ((x + 1.11, -1.18, z + .95), (x + 1.19, -1.1, z + 2.75)))]; e.boite((xg + 1.9, -1.35, z + 3.1), (xb, -1.1, z + 3.4), g)
+    Q_(xd, T0 - 4.9, 0, H, Y0, b, "mur0"); Q_(T0 + 4.9, xa, 0, H, Y0, b, "mur0"); m.bloc((-X, -1.1, 0), (xd, 0, H)); m.bloc((xa, Y0, 0), (X, 0, H)); m.bloc((xd, Y0, 3.3), (xa, 0, H)); m.bloc((xd, Y0, 0), (T0 - 5.1, 0, 3.3)); m.bloc((T0 + 5.1, Y0, 0), (xa, 0, 3.3))
+    # tour ronde vitrée, l'entrée est à son pied
+    r = 5.2; N = 14; A = [pi + pi * i / N for i in range(N + 1)]; Q = [(T0 + r * cos(a), .4 + r * sin(a)) for a in A]; K = 2 * (n - 1); hk = (H + .4 - HN) / K
+    for i in range(N):
+        p, q = Q[i], Q[i + 1]; ou = abs(p[0] + q[0] - 2 * T0) < 3.9; F_ = lambda z0, z1, c, k_="uni", r0=1.: e.f([(T0 + (p[0] - T0) * r0, .4 + (p[1] - .4) * r0, z0), (T0 + (q[0] - T0) * r0, .4 + (q[1] - .4) * r0, z0), (T0 + (q[0] - T0) * r0, .4 + (q[1] - .4) * r0, z1), (T0 + (p[0] - T0) * r0, .4 + (p[1] - .4) * r0, z1)], c, k_)
+        F_(2.95, HN, "#3a3f46"); mx, my, an_, lg = (p[0] + q[0]) / 2, (p[1] + q[1]) / 2, math.atan2(q[1] - p[1], q[0] - p[0]), math.dist(p, q)
+        if not ou: F_(0, .5, "#3a3f46"); F_(.5, 2.95, v if i % 3 else v2, "vitre"); m.bloc_(mx, my, an_, lg, .14, 0, 3.3)
+        for k in range(K): F_(HN + k * hk, HN + (k + 1) * hk, v if (i * 2 + k * 3) % 5 else v2, "vitre")
+        F_(H + .4, H + 2.2, g, "beton"); m.f([(*q, H + .4), (*p, H + .4), (*p, H + 2.2), (*q, H + 2.2)], g, "beton"); m.f([(*p, H + 2.2), (*q, H + 2.2), (T0, .4, H + 2.2)], "#777b7f"); m.f([(*p, .05), (*q, .05), (T0, .4, .05)], "#c9c4b8", "granit"); m.f([(*q, 3.4), (*p, 3.4), (T0, .4, 3.4)], "#f1efe8"); m.tube([(T0 + (p[0] - T0) * 1.006, p[1] - .02, 0), (T0 + (p[0] - T0) * 1.006, p[1] - .02, H + .4)], .055, "#1a3558", n=3, bouts=False)
+    for k in range(n): z = HN + k * (H + .4 - HN) / (n - 1); z < H + .5 and m.tube([(T0 + (x - T0) * 1.008, y - .03, z) for x, y in Q], .06, "#1a3558", n=3, bouts=False)
+    m.boite((T0 - 3.4, -7, 3.2), (T0 + 3.4, -4, 3.6), g, "beton"); [(m.tube([(x, -6.6, 0), (x, -6.6, 3.2)], .14, "#d8d8d4", n=8), m.bloc((x - .14, -6.74, 0), (x + .14, -6.46, 3.2))) for x in (T0 - 3, T0 + 3)]
+    # côtés et arrière : grille régulière de fenêtres ; la terrasse du dernier niveau reste ouverte
+    mur(m, X, Y0, pi / 2, Y1 - Y0, zs, "cours", b, C2, VE, graine=6); mur(m, -X, Y1, -pi / 2, Y1 - Y0, zs, "cours", b, C2, VE, graine=7); mur(m, X, Y1, pi, 2 * X, zs[:-1], "cours", b, C2, VE, trou=(X - pas_[1] - .3, X - pas_[0] + .3), pas=2 * X / (W / 3.5), graine=8)
+    for u, w in ((-X, t0), (t1, X)): mur(m, w, Y1, pi, w - u, zs[-2:], "cours", b, C2, VE, graine=9) if w - u > 1 else None
+    Z = lambda P_, c=b, k="mur0": e.f(P_, c, k); Z([(t0, 21.25, HT), (t0, 12, HT), (t0, 12, H), (t0, 21.25, H)][::-1]); Z([(t1, 21.25, HT), (t1, 12, HT), (t1, 12, H), (t1, 21.25, H)]); Z([(t1, Y1, HT), (t0, Y1, HT), (t0, Y1, HT + 1.15), (t1, Y1, HT + 1.15)]); m.f([(t0, 21, HT + .01), (t1, 21, HT + .01), (t1, 12, HT + .01), (t0, 12, HT + .01)][::-1], "#b9ad98", "carreau"); m.boite((t0, 21.0, HT + 1.15), (t1, 21.3, HT + 1.25), C2)
+    for s_ in (-1, 1): m.boite((min(s_ * (X + .1), s_ * (X - .8)), Y1, 0), (max(s_ * (X + .1), s_ * (X - .8)), Y1 + .3, H + .9), g, "beton")
+    m.f([(-X, Y0, H), (X, Y0, H), (X, 12.1, H), (-X, 12.1, H)], "#8d8d88", "beton"); [m.f([(u, 12.1, H), (w, 12.1, H), (w, Y1, H), (u, Y1, H)], "#8d8d88", "beton") for u, w in ((-X, t0), (t1, X))]; m.f([(t0, 12.1, H), (t0, 12.1, H - .25), (t1, 12.1, H - .25), (t1, 12.1, H)], "#777b7f", "beton")
+    ac = "#777b7f"; [m.boite(A_, B_, ac, "beton") for A_, B_ in (((xa, Y0 - .15, H), (X + .15, Y0 + .2, H + .9)), ((X - .2, Y0, H), (X + .15, Y1, H + .9)), ((-X - .15, 5, H), (-X + .2, Y1, H + .9)), ((-X - .15, Y1 - .2, H), (t0, Y1 + .15, H + .9)), ((t1, Y1 - .2, H), (X + .15, Y1 + .15, H + .9)), ((t0 - .2, 12.1, H), (t0, Y1, H + .9)), ((t1, 12.1, H), (t1 + .2, Y1, H + .9)), ((t0, 11.9, H), (t1, 12.2, H + .9)))]
+    m.boite((X - 12, 4, H), (X - 5, 10.5, H + 2.7), b, "mur0"); citerne(m, -X + 7, 15, H); xe = X - 6.2; m.boite((xe - 6, -1.55, H + 1.7), (xe + 6, -1.3, H + 3.7), "#f4f1ea"); lettres(m, "Cours Lumière", xe, H + 2.25, 1.08, -1.56, "#c8202e"); [m.tube([(x, -1.3, H + 2.6), (x, 1.5, H + .9)], .06, "#5a5e62", n=4) for x in (xe - 5, xe, xe + 5)]
+    for A_, B_ in (((-X, Y1 - .25, 0), (pas_[0], Y1, H)), ((pas_[1], Y1 - .25, 0), (X, Y1, H)), ((pas_[0], Y1 - .25, 3.3), (pas_[1], Y1, H)), ((-X, Y0, 0), (-X + .25, Y1, H)), ((X - .25, Y0, 0), (X, Y1, H))): m.bloc(A_, B_) if B_[2] < H or True else None
+    m.murs = [q for q in m.murs if not (q[1] > 20.9 and q[4] < 21.3 and q[5] > HT + 2)] if False else m.murs; m.bloc((-X, Y0, H), (X, 12, H + .3))
+    # passage couvert du hall vers la cour
+    u, w = pas_; m.f([(u, 12, .04), (w, 12, .04), (w, 24, .04), (u, 24, .04)], "#cfc8b6", "carreau"); m.f([(u, 12, 3.3), (u, 21.3, 3.3), (w, 21.3, 3.3), (w, 12, 3.3)], "#f1efe8"); m.f([(u + .02, 12, 0), (u + .02, 21.3, 0), (u + .02, 21.3, 3.3), (u + .02, 12, 3.3)], "#ece3cf", "mur0"); m.f([(w - .02, 21.3, 0), (w - .02, 12, 0), (w - .02, 12, 3.3), (w - .02, 21.3, 3.3)], "#ece3cf", "mur0"); m.f([(w, 21.3, 3.3), (u, 21.3, 3.3), (u, 21.3, HN), (w, 21.3, HN)], b, "mur0"); [m.bloc(A_, B_) for A_, B_ in (((u - .12, 12, 0), (u, 21.2, 3.3)), ((w, 12, 0), (w + .12, 21.2, 3.3)))]; [m.f([(u + 2.6, y, 3.28), (u + 2.6, y + .6, 3.28), (w - 2.6, y + .6, 3.28), (w - 2.6, y, 3.28)], "#fff6e0", "lumiere") for y in (14, 18)]; m.lampe((u + w) / 2, 16.5, 3.0) if hasattr(m, "lampe_") else None
+    # parvis : clôture de tôle rayée, portail, plots orange et blancs, drapeaux, puis le parking sur la rue
+    yc = -12.; m.f([(-X, yc, .03), (X, yc, .03), (X, 0, .03), (-X, 0, .03)], "#b7a48c", "galets")
+    for x0, x1 in ((-X, T0 - 4), (T0 + 4, X)):
+        m.boite((x0, yc, 0), (x1, yc + .2, .5), "#8d8579", "beton"); k = int((x1 - x0) / .5); m.bloc((x0, yc, 0), (x1, yc + .2, 2.5))
+        for i in range(k): x = x0 + i * .5; m.boite((x + .05, yc + .05, .5), (x + .36, yc + .12, 2.5), "#5e554e" if i % 2 else "#7a7068")
+        for i in range(max(3, int((x1 - x0) / 3.2))): x = x0 + 1 + i * 3.2; x < x1 - .8 and (m.boite((x - .7, yc - 1.6, 0), (x + .7, yc - .8, .95), ("#ea7a2c", "#e9e6de")[i % 2], "beton"), m.bloc((x - .7, yc - 1.6, 0), (x + .7, yc - .8, .95)))
+    for x in (T0 - 4.4, T0 + 4): m.boite((x, yc - .2, 0), (x + .5, yc + .4, 3.2), "#e9e6de", "mur0"); m.bloc((x, yc - .2, 0), (x + .5, yc + .4, 3.2))
+    m.boite((T0 - 4.4, yc - .25, 3.2), (T0 + 4.5, yc + .45, 4.7), "#c8202e"); m.ens = (T0, yc - .32, 3.35, 8.4, 1.2); drapeau(m, T0 - 9, -7.5, 8); drapeau(m, T0 + 9, -7.5, 8); parc_(m, -X, yc - 19, X, yc - 2, graine=n, plein=.6); place_libre(m, "P", -X + 1, yc - 1.9); m.entrees = [(T0, yc + 2.5)]
+    # cour : mur beige à piliers gris, passage de chaque côté du bâtiment
+    yb = prof; m.f([(-cote, Y1, .015), (cote, Y1, .015), (cote, yb, .015), (-cote, yb, .015)], "#a8b06a" if n > 6 else "#b9a878", "masse")
+    def cloture(a_, b_): # mur plein de 2,2 m, chaperon et piliers
+        lo = math.dist(a_, b_); k = max(1, round(lo / 4.2)); xs = [(a_[0] + (b_[0] - a_[0]) * i / k, a_[1] + (b_[1] - a_[1]) * i / k) for i in range(k + 1)]; dx, dy = (.1, 0) if abs(a_[0] - b_[0]) < .01 else (0, .1); x0, x1, y0, y1 = min(a_[0], b_[0]), max(a_[0], b_[0]), min(a_[1], b_[1]), max(a_[1], b_[1]); m.boite((x0 - dx, y0 - dy, 0), (x1 + dx, y1 + dy, 2.2), b, "mur0"); m.boite((x0 - dx * 1.6, y0 - dy * 1.6, 2.2), (x1 + dx * 1.6, y1 + dy * 1.6, 2.32), g); m.bloc((x0 - .1, y0 - .1, 0), (x1 + .1, y1 + .1, 2.3)); [m.boite((x - .25, y - .25, 0), (x + .25, y + .25, 2.55), g, "beton") for x, y in xs]
+    cloture((-cote, Y1), (-cote, yb)); cloture((cote, Y1), (cote, yb)); cloture((-cote, yb), (cote, yb)); cloture((-cote, Y1), (-X, Y1)); cloture((X, Y1), (cote, Y1)); CY = terrain_(m); return m
 def lire_sect(t): return [s.strip() for s in t.strip().strip("|").split("|")]
 def stade_lycee(m, CY, r): # r = 50 : stade de foot dans sa piste de six couloirs, basket, volley, piscine
     LX_, RO = 21., 20.; cl = "#b4492f"; N = 20
@@ -195,7 +225,7 @@ def stade_lycee(m, CY, r): # r = 50 : stade de foot dans sa piste de six couloir
     for s, x in ((-1, bx + 1.2), (1, bx + 24.8)): panier(m, x, by + 7, s); trait(m, rond(x, by + 7, 6.2, 16, -pi / 2 if s < 0 else pi / 2, pi / 2 if s < 0 else 3 * pi / 2), ferme=False); trait(m, [(x + s * 1.2, by + 4.6), (x - s * 4.4, by + 4.6), (x - s * 4.4, by + 9.4), (x + s * 1.2, by + 9.4)], ferme=False)
     vx, vy = 4.5, CY - 36.5; terrain(m, vx, vy, vx + 18, vy + 9, "#e0a24a", "#3f7a5a"); trait(m, [(vx, vy), (vx + 18, vy), (vx + 18, vy + 9), (vx, vy + 9)]); [trait(m, [(vx + u, vy), (vx + u, vy + 9)], ferme=False) for u in (6, 9, 12)]; [m.tube([(vx + 9, y, 0), (vx + 9, y, 2.5)], .05, "#2a2c2e", n=7) for y in (vy - .6, vy + 9.6)]; [m.tube([(vx + 9, vy - .6, z), (vx + 9, vy + 9.6, z)], .012, "#f4f4f0", n=3) for z in (1.45, 1.66, 1.87, 2.08, 2.29, 2.43)]; [m.tube([(vx + 9, vy - .6 + i * .4, 1.45), (vx + 9, vy - .6 + i * .4, 2.43)], .006, "#f4f4f0", n=3) for i in range(26)]; m.bloc((vx + 8.95, vy - .6, 0), (vx + 9.05, vy + 9.6, 2.43))
     [m.poste(x, y, a_, "ballon", k, 0) for k, (x, y, a_) in enumerate(((bx + 6, by + 4, 1), (bx + 8, by + 9, 2), (bx + 17, by + 6, 4), (bx + 20, by + 10, 5), (vx + 4, vy + 3, -pi / 2), (vx + 5, vy + 6.6, -pi / 2), (vx + 13, vy + 2.6, pi / 2), (vx + 14, vy + 6.2, pi / 2)))]; bassin(m, -12.5, CY + 24.5, 12.5, CY + 37)
-    for k in range(10): a_ = 2 * pi * (k + .5) / 10; m.poste(44.5 * cos(a_), CY + 44.5 * sin(a_), a_ * 2, "cour", k, 0)
+    for k in range(10): a_ = 2 * pi * (k + .5) / 10; m.poste(44.5 * cos(a_), max(24., CY + 44.5 * sin(a_)), a_ * 2, "cour", k, 0)
     for s in (-1, 1): [arbre_cour(m, s * x, CY + y) for x, y in ((33, 27), (38, 20), (26, 35), (43, -12), (33, -28))]
 def stade_primaire(m, CY, r): # r = 32 : petit terrain de foot et piste, basket, volley, bassin, jeux
     LX_, RO = 12., 12.5; N = 16; ov = lambda R_: [(LX_ + R_ * cos(a), CY + R_ * sin(a)) for a in [-pi / 2 + pi * i / N for i in range(N + 1)]] + [(-LX_ - R_ * cos(a), CY - R_ * sin(a)) for a in [-pi / 2 + pi * i / N for i in range(N + 1)]]
@@ -208,39 +238,44 @@ def stade_primaire(m, CY, r): # r = 32 : petit terrain de foot et piste, basket,
     [m.poste(x, y, a_, "ballon", k, 0) for k, (x, y, a_) in enumerate(((bx + 5, by + 3, 1), (bx + 12, by + 6, 2), (vx + 3, vy + 3, -pi / 2), (vx + 9, vy + 4, pi / 2)))]; bassin(m, -7, CY + 16, 7, CY + 23.5)
     for x, y in ((-17, CY + 18), (17, CY + 18)): # toboggan et portique
         m.boite((x - .8, y - .8, 1.5), (x + .8, y + .8, 1.6), "#c8402e"); [m.tube([(x + u, y + v, 0), (x + u, y + v, 2.5)], .05, "#2f6a9a", n=6) for u in (-.75, .75) for v in (-.75, .75)]; m.f([(x - .4, y - .8, 1.55), (x + .4, y - .8, 1.55), (x + .4, y - 3.6, .2), (x - .4, y - 3.6, .2)][::-1], "#f2c21a"); [m.tube([(x + u, y - .8, 1.75), (x + u, y - 3.6, .4)], .04, "#c8402e", n=5) for u in (-.42, .42)]; m.f([(x - 1, y - 1, 2.5), (x + 1, y - 1, 2.5), (x, y, 3.3)], "#3f7a5a"); m.f([(x + 1, y - 1, 2.5), (x + 1, y + 1, 2.5), (x, y, 3.3)], "#e0a81a"); m.f([(x + 1, y + 1, 2.5), (x - 1, y + 1, 2.5), (x, y, 3.3)], "#3f7a5a"); m.f([(x - 1, y + 1, 2.5), (x - 1, y - 1, 2.5), (x, y, 3.3)], "#e0a81a"); m.bloc((x - .8, y - 3.6, 0), (x + .8, y + .8, 2.4))
-    for k in range(10): a_ = 2 * pi * (k + .5) / 10; m.poste(27.5 * cos(a_), CY + 27.5 * sin(a_), a_ * 2, "cour", k, 0)
+    for k in range(10): a_ = 2 * pi * (k + .5) / 10; m.poste(27.5 * cos(a_), max(24., CY + 27.5 * sin(a_)), a_ * 2, "cour", k, 0)
     for s in (-1, 1): [arbre_cour(m, s * x, CY + y) for x, y in ((25, 9), (25, -9), (12.5, 24))]
 def arbre_cour(m, x, y): # arbre d'ombre dans son bac, avec son banc rond
     R_ = random.Random(int(x * 3 + y)); m.tube([(x, y, 0), (x, y, .45)], 1.25, "#8d8579", "beton", 14); m.tube([(x, y, .4), (x + .1, y, 2.2), (x - .1, y + .1, 3.4)], [.17, .13, .09], "#5a4430", "bois", 7); m.bloc((x - 1.1, y - 1.1, 0), (x + 1.1, y + 1.1, .5)); m.bloc((x - .2, y - .2, 0), (x + .2, y + .2, 3))
     for i in range(9): a = i * 2.4; r = R_.uniform(.5, 1.5); m.boule((x + r * cos(a), y + r * sin(a), 3.7 + R_.uniform(-.3, 1.0)), R_.uniform(.8, 1.15), ("#2f6a30", "#3a7a38", "#4a8a42")[i % 3], "masse", 9, 6)
 CA = ["classe_a", "classe_b", "classe_c"]
-def sixieme(niv, lettres_="ABCDEFGHIJKLMNOPQR"): # noms des classes d'un niveau
-    return iter("%s %s" % (niv, x) for x in lettres_)
-def etage_classes(N, noms, fixes): # fixes : {secteur: pièces} ; le reste en classes
-    it = iter(noms); return [fixes.get(k) or "%s:%s" % (CA[k % 3], next(it).replace(" ", "_")) for k in range(N)]
+def classes(noms, k=0): return " ".join("%s:%s" % (CA[(i + k) % 3], x.replace(" ", "_")) for i, x in enumerate(noms))
 def cours_lumiere(): # lycée : rez-de-chaussée, six étages et un dernier niveau de détente
-    N = 24; AS = {5: "ascenseur toilettes", 12: "ascenseur toilettes", 18: "ascenseur toilettes"}
-    R0 = lire_sect("""accueil_ecole | secretariat:Secrétariat surveillants:Bureau_des_surveillants | direction:Proviseur direction:Proviseur_adjoint | compta:Comptabilité rh:Ressources_humaines | service:CPE reunion:Conseil_pédagogique | ascenseur toilettes
-      | profs:Salle_des_professeurs | cdi | cantine:Petite_cantine | conference | consultation:Infirmerie informatique:Service_informatique | entretien:Dames_d'entretien vestiaires:Vestiaire_piscine | ascenseur toilettes | danse:Salle_de_danse | muscu:Salle_de_sport | cantine:Cafétéria
-      | informatique:Salle_informatique service:Vie_scolaire | vestiaires:Vestiaire_garçons vestiaires:Vestiaire_filles | ascenseur toilettes | service:Orientation reunion | direction:Censeur secretariat:Inscriptions | compta:Économat service:Archives | surveillants:Salle_des_surveillants rh:Examens | vigiles:Vigiles service:Accueil_des_parents""")
-    E1 = etage_classes(N, [f"6e {x}" for x in "ABCDEFGHIJKLMNOPQR"], {**AS, 0: "cantine:Grande_cantine", 1: "cantine:Grande_cantine", 23: "cantine:Grande_cantine", 9: "cdi"}); niv = []
-    for e, (t, g) in enumerate((("5e", "4e"), ("3e", "2nde"), ("1ère", "1ère S"), ("Tle A", "Tle D"), ("Tle C", "Prépa"))): L_ = "ABCDEFGHIJKL"; niv.append(etage_classes(N, [f"{t} {x}" for x in L_] + [f"{g} {x}" for x in L_], {**AS, 9: ("informatique:Salle_informatique informatique:Salle_informatique", "cdi", "conference:Amphithéâtre", "profs:Salle_d'étude", "cdi")[e], 15: "surveillants service:Vie_scolaire"}))
-    T8 = [""] * N; T8[0] = "cinema"; T8[1] = "profs:Salle_des_professeurs"; T8[2] = "surveillants:Salle_des_surveillants service:Club_photo"; T8[23] = "cantine:Cafétéria"; T8[22] = "danse:Atelier_de_création"; [T8.__setitem__(k, v) for k, v in AS.items()]; [T8.__setitem__(k, "terrasse") for k in (3, 4, 6, 7, 9, 11, 13, 15, 17, 19, 20, 21)]
-    return anneau("lycee", N, [R0, E1, *niv, T8], "#d6c5a6", "#8d9196", stade_lycee)
+    L = [("Rez-de-chaussée · Administration", "vigiles:Vigiles secretariat:Secrétariat accueil_ecole surveillants:Salle_des_surveillants direction:Proviseur direction:Proviseur_adjoint service:CPE informatique:Service_informatique", "ascenseur toilettes passage profs:Salle_des_professeurs compta:Comptabilité rh:Ressources_humaines cantine:Petite_cantine"),
+         ("1er étage · Cantine", classes(["6e A", "6e B", "6e C"]) + " cdi:CDI vestiaires:Vestiaire_piscine", "ascenseur toilettes entretien:Dames_d'entretien cantine:Grande_cantine cantine:Grande_cantine consultation:Infirmerie reunion:Conseil_pédagogique")]
+    for e, (t, g_, a, b_) in enumerate((("5e", "4e", "informatique:Salle_informatique", "surveillants"), ("4e", "3e", "service:Vie_scolaire", "informatique:Salle_informatique"), ("3e", "2nde", "informatique:Salle_informatique", "service:Orientation"), ("2nde", "1ère", "reunion:Salle_d'étude", "informatique:Salle_informatique"), ("1ère", "Tle", "informatique:Laboratoire", "surveillants"))):
+        L.append(("%de étage · %s et %s" % (e + 2, t, g_), classes([f"{t} {x}" for x in "ABCD"], e) + " " + a, "ascenseur toilettes " + classes([f"{g_} {x}" for x in "EFG"], e + 1) + " " + b_))
+    L.append(("Dernier étage · Terrasse et cinéma", "cinema:Cinéma profs:Salle_des_professeurs surveillants:Salle_des_surveillants service:Club_photo cantine:Cafétéria reunion:Salle_des_clubs", "ascenseur toilettes terrasse terrasse terrasse service:Atelier_de_création")); return ecole_("lycee", L, 46., 105., lambda m: stade_lycee(m, 62.5, 50))
 def cours_lumiere_2(): # école primaire : rez-de-chaussée, trois étages et le dernier niveau
-    N = 16; AS = {4: "ascenseur toilettes", 11: "ascenseur toilettes"}
-    R0 = lire_sect("""accueil_ecole | secretariat surveillants:Bureau_des_surveillants | direction:Directeur direction:Directeur_adjoint | compta:Comptabilité rh:Ressources_humaines | ascenseur toilettes | profs:Salle_des_maîtres | cantine:Petite_cantine | cdi:Bibliothèque
-      | informatique:Service_informatique consultation:Infirmerie | entretien:Dames_d'entretien vestiaires:Vestiaire_piscine | danse:Salle_de_danse | ascenseur toilettes | vestiaires:Vestiaire_garçons vestiaires:Vestiaire_filles | service:Conseil_pédagogique reunion | classe_a:Maternelle_A | vigiles:Vigiles service:Accueil_des_parents""")
-    E_ = [etage_classes(N, [f"{t} {x}" for x in "ABCDEFGH"] + [f"{g} {x}" for x in "ABCDEFGH"], {**AS, **f}) for t, g, f in (("CP1", "CP2", {0: "cantine:Grande_cantine", 15: "cantine:Grande_cantine"}), ("CE1", "CE2", {7: "cdi"}), ("CM1", "CM2", {7: "informatique:Salle_informatique informatique:Salle_informatique"}))]
-    T = [""] * N; T[0] = "cinema"; T[1] = "profs:Salle_des_maîtres"; T[15] = "surveillants:Salle_des_surveillants service:Atelier"; T[14] = "danse:Atelier_de_création"; [T.__setitem__(k, v) for k, v in AS.items()]; [T.__setitem__(k, "terrasse") for k in (2, 3, 6, 8, 9, 12)]
-    return anneau("primaire", N, [R0, *E_, T], "#ecd9a8", "#8d9196", stade_primaire)
-def _ecole(f):
-    def g():
-        global stade; s = stade; stade = stade_lycee if f is cours_lumiere else stade_primaire
-        try: return f()
-        finally: stade = s
-    return g
-LIEUX["cours_lumiere"] = _ecole(cours_lumiere); LIEUX["cours_lumiere_2"] = _ecole(cours_lumiere_2)
+    L = [("Rez-de-chaussée · Administration", "vigiles:Vigiles secretariat:Secrétariat accueil_ecole surveillants:Salle_des_surveillants direction:Directeur direction:Directeur_adjoint", "ascenseur toilettes passage compta:Comptabilité rh:Ressources_humaines cantine:Petite_cantine"),
+         ("1er étage · Cantine", classes(["CP1 A", "CP1 B"]) + " cdi:Bibliothèque consultation:Infirmerie", "ascenseur toilettes entretien:Dames_d'entretien cantine:Grande_cantine profs:Salle_des_maîtres"),
+         ("2e étage · CP2 et CE1", classes(["CP2 A", "CP2 B", "CP2 C"]) + " informatique:Service_informatique", "ascenseur toilettes " + classes(["CE1 A", "CE1 B"], 1) + " vestiaires:Vestiaire_piscine"), ("3e étage · CE2 et CM", classes(["CE2 A", "CM1 A", "CM1 B"], 1) + " informatique:Salle_informatique", "ascenseur toilettes " + classes(["CM2 A", "CM2 B"], 2) + " service:Conseil_pédagogique"),
+         ("Dernier étage · Terrasse et cinéma", "cinema:Cinéma profs:Salle_des_maîtres surveillants:Salle_des_surveillants danse:Salle_de_danse", "ascenseur toilettes terrasse terrasse service:Atelier_de_création")]; return ecole_("primaire", L, 31., 78., lambda m: stade_primaire(m, 48.5, 32))
+LIEUX["cours_lumiere"] = cours_lumiere; LIEUX["cours_lumiere_2"] = cours_lumiere_2
+def yas_agence_(): # l'agence Yas garde sa façade et sa boutique ; deux étages de bureaux au-dessus, par l'ascenseur de la boutique
+    g = yas_agence_0.__globals__; P0 = g["Place"]; g["Place"] = lambda: Immeuble("yas")
+    try: m = yas_agence_0()
+    finally: g["Place"] = P0
+    garde, e = [], m.e # ce qui est au-dessus du rez-de-chaussée ne se voit que du dehors
+    for k, f in enumerate(m.F):
+        zs = [m.V[i].z for i in f]; P = [tuple(m.V[i]) for i in f]
+        if min(zs) >= 4.9 and max(zs) <= 13.5 and max(zs) - min(zs) > .01 and all(-12.2 < p[0] < 12.2 and -.5 < p[1] < 12.6 for p in P): e.V += [Vector(p) for p in P]; n = len(e.V); e.F.append(tuple(range(n - len(P), n))); [getattr(e, q).append(getattr(m, q)[k]) for q in "CKUZN"]
+        else: garde.append(k)
+    m.F, m.C, m.K, m.U, m.Z, m.N = ([L_[k] for k in garde] for L_ in (m.F, m.C, m.K, m.U, m.Z, m.N)); i = m.i
+    i.en() if hasattr(i, "en") else None; i.boite((-11.4, 4.75, 0), (-11.3, 6.25, 2.45), "#12357f"); i.boite((-11.32, 4.9, .06), (-11.27, 5.49, 2.3), "#b9bfc4", "dore"); i.boite((-11.32, 5.51, .06), (-11.27, 6.1, 2.3), "#b9bfc4", "dore"); i.boite((-11.38, 6.4, 1.05), (-11.33, 6.55, 1.35), "#26292d"); i.boite((-11.33, 6.44, 1.16), (-11.32, 6.51, 1.24), "#ffb13a", "lumiere"); i.boite((-11.38, 4.9, 2.55), (-11.34, 6.1, 2.85), "#ffd21f")
+    m.geste("etages", -10.6, 5.5, pi / 2, "Ascenseur des étages", .06); L = [("Rez-de-chaussée · Boutique", ""), ("1er étage · Plateau et services", "ascenseur plateau_yas"), ("2e étage · Direction", "ascenseur direction:Directeur_d'agence reunion")]; W = 21.; X0 = -11.3
+    for k, (no, av) in enumerate(L):
+        y = (0, 5.0, 8.5)[k]; P = []; x = X0
+        for q, nn in lit_spec(av): l = large(q); P.append([q, x + l / 2, 9., pi, nn]); x += l
+        if av: P += [["couloir", X0 + 3.5 + 7 * j, 12., 0., ""] for j in range(3)] + [["bout", X0 + W - .06, 12., 0., ""], ["bout", X0 + .06, 12., 0., ""]]
+        mu = [[X0 - .2, 11.95, y, X0 + W + .2, 12.1, y + 3.3, 0], [X0 - .2, 0, y - .2, X0 + W + .2, 12, y, 0]] if av else []; m.niveaux.append(dict(nom=no, y=y, pieces=P, murs=mu, marche=[[X0 + 1.5, 10.5], [X0 + W - 1.5, 10.5]] if av else []))
+    m.emprise = [X0, 0, X0 + W, 12]; return m
+yas_agence_0 = LIEUX["yas_agence"]; LIEUX["yas_agence"] = yas_agence_
 # façades côté cour des pièces de l'école : dessinées seulement quand la vraie pièce n'est pas là
 def front_(W, D):
     def fn():

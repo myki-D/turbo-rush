@@ -135,12 +135,12 @@ MODELE = lambda g, i: {"hotel": ["hotel", "hotel_petit", "hotel_grand"][(i * 7) 
 def lieu(k, g, nom, q, imp):
     x, y, a = q; LIEUX.append([nom, round(x, 1), round(y, 1), g, imp]); z = F.get("ens:" + k)
     if z: u, v = z[0], -z[1] + .06; ENS.append([x + math.cos(a) * u + math.sin(a) * v, z[2] + z[4] / 2, y - math.sin(a) * u + math.cos(a) * v, a, z[3], z[4], g, nom])
-def anneau_(k, c, rayon=620, acces=16): # école en anneau : le cercle et son parking doivent tomber entre les rues, l'entrée près d'une rue
-    c = T(c); f = F[k]; ro = (f[3] - 0.) / 2; u, v = np.meshgrid(np.arange(f[0] - 1, f[2] + 1, 1.6), np.arange(-f[3] - 1, -f[1] + 1, 1.6)); pw = min(ro * .78, 42) + .5; m = (np.hypot(u, v + ro) < ro + .8) | ((abs(u) < pw) & (v > -2) & (v < -f[1])); u, v = u[m], v[m]; mieux = None
+def ecole_(k, c, rayon=620, acces=12): # école et sa grande cour : bâtiment, parking et cour doivent tomber entre les rues, l'entrée près d'une rue
+    c = T(c); f = F[k]; cote = (f[2] - f[0]) / 2; yb = f[3]; pb = {"cours_lumiere": 31.8, "cours_lumiere_2": 24.8}[k]; u, v = np.meshgrid(np.arange(-cote - 1, cote + 1, 1.6), np.arange(-yb - 1, -f[1] + 1, 1.6)); m = (v < -20) | (abs(u) < pb + .6); u, v = u[m], v[m]; mieux = None; ro = (yb + 21) / 2; dm = min(cote, (yb - 21) / 2) - 3
     for r_ in np.arange(0, rayon, 9.):
         for q in range(max(1, int(r_ / 9))):
             an = q * 2 * math.pi / max(1, int(r_ / 9)); mx, my = c[0] + math.cos(an) * r_, c[1] + math.sin(an) * r_
-            if not (X0 + 90 < mx < X1 - 90 and Y0 + 90 < my < Y1 - 90) or lit(e, mx, my, RES) < min(ro + 1, 57): continue # milieu du cercle assez loin de toute rue
+            if not (X0 + 90 < mx < X1 - 90 and Y0 + 90 < my < Y1 - 90) or lit(e, mx, my, RES) < min(dm, 57): continue # milieu de la cour assez loin de toute rue
             for a in np.arange(24) * math.pi / 12:
                 co, si = math.cos(a), math.sin(a); x, y = mx + si * ro, my + co * ro; px, py = x + co * u + si * v, y - si * u + co * v
                 if px.min() < X0 + 5 or px.max() > X1 - 5 or py.min() < Y0 + 5 or py.max() > Y1 - 5: continue
@@ -150,7 +150,7 @@ def anneau_(k, c, rayon=620, acces=16): # école en anneau : le cercle et son pa
                 mieux = min(mieux or (1e9,), (av_, x, y, a))
             if mieux: break
         if mieux: break
-    if not mieux: return anneau_(k, (c[0] / E + OX, c[1] / E + OY), rayon, acces + 20) if acces < 60 else print("PAS DE PLACE POUR", k)
+    if not mieux: return ecole_(k, (c[0] / E + OX, c[1] / E + OY), rayon, acces + 20) if acces < 60 else print("PAS DE PLACE POUR", k)
     _, x, y, a = mieux; co, si = math.cos(a), math.sin(a); occ[(y - si * u + co * v - Y0).astype(int), (x + co * u + si * v - X0).astype(int)] = True; B.append([k, round(float(x), 2), round(float(y), 2), round(float(a), 4)]); print(k, "à", round(math.hypot(x - c[0], y - c[1])), "m de sa vraie place"); return (float(x), float(y), float(a))
 rate = []; GRAND = {"stade": 420, "hotel_tour": 300, "siege_gta": 600, "palais": 260, "universite": 320, "stade_petit": 400, "grande_roue": 300, "cathedrale": 300, "marche": 300, "hopital": 560, "banque_tour": 420, "banque": 320, "siege": 300, "salle_sport": 300, "ceet_siege": 300, "cours_lumiere": 300, "cours_lumiere_2": 300, "yas_agence": 260, "ceet_agence": 260, "restaurant": 300, "lounge": 300}
 LIEUX.append(["Ma villa", round(float(VILLA[0]), 1), round(float(VILLA[1]), 1), "villa", 3])
@@ -160,7 +160,7 @@ for k, c, a in (("aerogare", (895, 372), math.atan2(-.79, -.62)),): # l'aérogar
 for x, y, a in ((943, 318, .9), (962, 296, .9), (925, 341, .9)): c = T((x, y)); pose("avion", c[0], c[1], a, -30, True)
 for i, (g, nom, x, y, imp) in sorted(enumerate(LX), key=lambda q: (-(q[1][0] in ("siege_gta", "ceet_siege", "cours_lumiere", "cours_lumiere_2", "yas_agence", "ceet_agence")), -(q[1][0] in ("hopital", "banque_tour")), -max(q[1][4], 1.5 * (q[1][0] in ("lounge", "restaurant"))), -(F[MODELE(q[1][0], q[0])][2] - F[MODELE(q[1][0], q[0])][0]))):
     if nom.startswith("Port autonome"): x, y = 1185, 640
-    k = MODELE(g, i); q = anneau_(k, (x, y)) if k.startswith("cours_") else borde(k, (x, y), GRAND.get(k, 170), 26 if imp > 1 else 12) or (borde({"hotel_grand": "hotel_petit", "hotel": "hotel_petit"}.get(k, k), (x, y), 330) if imp > 1 or k.startswith("hotel") else None)
+    k = MODELE(g, i); q = ecole_(k, (x, y)) if k.startswith("cours_") else borde(k, (x, y), GRAND.get(k, 170), 26 if imp > 1 else 12) or (borde({"hotel_grand": "hotel_petit", "hotel": "hotel_petit"}.get(k, k), (x, y), 330) if imp > 1 or k.startswith("hotel") else None)
     if not q and g in ("lounge", "restaurant"): k, g = "bar", "bar"; q = borde(k, (x, y), 200, 12)
     if q: lieu(B[-1][0], g, nom, q, imp)
     else: rate.append(nom)

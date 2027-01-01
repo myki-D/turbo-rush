@@ -67,7 +67,7 @@ def classe_(c, sg, ms):
         for i in range(5):
             for j in range(6): pupitre(m, -2.6 + i * 1.62, .95 + j * 1.42, pi / 2, 1, sg, "eleve" if (i * 5 + j * 3) % 7 < 5 else None, k=i * 3 + j)
         m.boite((0, 0, 0), (0, 0, 0), c) if False else None; poste_(m, -5.5, 7.6, -pi / 2, None, 1, 1.6, "#9a6a3e"); m.poste(-5.9, 4.1, -pi / 2, "prof", 1, ZS)
-        classeurs(m, 2.2, 8.84, pi, 2.4, 1.0, "#d9c8a6", 3, True); classeurs(m, 6.86, 6.6, pi / 2, 2.6, 2.0, "#d9c8a6", 5, True); casiers(m, 6.86, 3.3, pi / 2, 7, c); cadre(m, 6.88, 1.0 + .6, pi / 2, .9, .7, 1.5); affiche_(m, -3.6, 8.82, pi, 1.4, .9, 1.5, "#2f6a9a", "TOGO"); plante(m, -6.5, .6, 1.2, "#b5632f", ZS)
+        classeurs(m, 2.2, 8.84, pi, 2.4, 1.0, "#d9c8a6", 3, True); classeurs(m, 6.86, 6.6, pi / 2, 2.6, 2.0, "#d9c8a6", 5, True); casiers(m, 6.86, 3.3, pi / 2, 7, c); cadre(m, 6.88, 1.0 + .6, pi / 2, .9, .7, 1.5); affiche_(m, 6.86, 7.6 + .55, pi / 2, .9, .6, 2.3, "#2f6a9a", "TOGO"); plante(m, -6.5, .6, 1.2, "#b5632f", ZS)
         m.geste("classe", -2.6 + 2 * 1.62, .95, pi / 2, "Suivre le cours", ZS, .45); m.geste("tableau", -6.1, 5.4, pi / 2, "Écrire sur l'écran", ZS); m.geste("film", -6.0, 3.2, pi / 2, "Lancer un film", ZS); return m
     return fn
 PIECES["classe_a"] = classe_("#2f6a9a", "#2f5f8a", "#f1ead9"); PIECES["classe_b"] = classe_("#c8742a", "#c8642a", "#f3ecd8"); PIECES["classe_c"] = classe_("#3f7f5a", "#3f7a5a", "#eef0e2")
@@ -136,7 +136,7 @@ def cinema(): # petite salle de cinéma : gradins, fauteuils rouges, grand écra
         for k in range(8):
             y = .75 + k * .85; n_ = m.la(x, y, pi / 2, ZS + h); doux_(n_, (-.3, -.24, .34), (.3, .28, .48), "#a01f2c", r=.05); doux_(n_, (-.3, -.34, .44), (.3, -.22, 1.08), "#a01f2c", r=.05); [n_.boite((u - .035, -.28, .05), (u + .035, .24, .64), "#17141a") for u in (-.37, .37)]; (r * 5 + k * 3) % 5 < 2 and m.poste(x, y, pi / 2, "film", 1, ZS + h, .48)
         m.la(x, 3.72, pi / 2, ZS + h); m.dur(-3.35, -.34, 3.35, .1, 1.0)
-    m.geste("cinema", -2.6 + 2 * 1.45, 7.55, pi / 2, "Regarder le film", ZS + .36, .48); m.lampes = []; m.lampe(-4.8, 4.5, 2.2, .5, "#9ab8e0", .2); m.lampe(3, 8.2, 2.6, .25, "#ffb060"); m.lampe(-3, 8.2, 2.6, .25, "#ffb060"); return m
+    m.geste("cinema", -2.6 + 2 * 1.45, 7.55, pi / 2, "Regarder le film", ZS + .36, .48); m.lampes = []; m.lampe(-4.6, 4.5, 2.2, 1.0, "#a8c4ea", .2); [m.lampe(x, y, 2.6, .5, "#ffb060") for x in (-3, 1.5, 5.5) for y in (.9, 8.2)]; return m
 @piece
 def toilettes():
     m = salle(7, "#e6edee", "#b9c6ca", bas="#4c8fa8", fen=1)
