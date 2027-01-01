@@ -278,7 +278,7 @@ func _telecharger_lieux() -> void:
 
 ## Les grandes images du décor : légères au départ pour jouer plus tôt, puis les vraies, une par une (web/paquet.py).
 func _images() -> void:
-	for n: String in ["bitume", "murs", "feuillage", "terre", "affiches", "ombre"]:
+	for n: String in ["bitume", "murs", "feuillage", "terre", "affiches", "ombre", "facades"]:
 		if FileAccess.file_exists("res://hd/%s.ctex" % n): (load("res://textures/%s.png" % n) as CompressedTexture2D).load("res://hd/%s.ctex" % n); await get_tree().create_timer(0.7).timeout
 	print("images complètes")
 
