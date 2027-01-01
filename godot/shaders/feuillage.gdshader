@@ -10,6 +10,6 @@ void vertex() {
 void fragment() {
 	vec4 t = texture(planche, UV); vec2 d = fwidth(UV * 1024.0); float l = max(0.0, log2(max(d.x, d.y)));
 	ALPHA = t.a * (1.0 + l * 0.28); ALPHA_SCISSOR_THRESHOLD = 0.45;
-	vec3 c = t.rgb * COLOR.r * mix(vec3(0.92, 1.0, 0.86), vec3(1.12, 1.02, 0.80), v) * 1.15; ALBEDO = c; ROUGHNESS = 0.8; BACKLIGHT = c * vec3(0.95, 0.95, 0.28) * 1.1; EMISSION = lisere(NORMAL, VIEW, VIEW_MATRIX) * c * 0.9;
+	vec3 c = t.rgb * COLOR.r * mix(vec3(0.92, 1.0, 0.86), vec3(1.12, 1.02, 0.80), v) * 1.15; c = max(mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 1.25), 0.0) * (0.55 + 1.9 * dot(t.rgb, vec3(0.33))); ALBEDO = c; ROUGHNESS = 0.8; BACKLIGHT = c * vec3(0.95, 0.95, 0.28) * 1.1; EMISSION = lisere(NORMAL, VIEW, VIEW_MATRIX) * c * 0.9;
 	if (!FRONT_FACING) { NORMAL = -NORMAL; }
 }

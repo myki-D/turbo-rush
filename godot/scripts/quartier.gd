@@ -33,6 +33,8 @@ var _file: Array = []
 var _choix: Array = []
 var _mat_loin: ShaderMaterial
 var _formes := {}
+var coques := {} # position -> bâtiment visible de la rue
+var places: Array = [] # lieux où l'on entre : modèle, x, z, angle
 var _pas_zone := 2.5
 var _masques := {} # modèle -> cases proches où il se trouve, un bit par case
 var _boites := {} # case -> lignes des boîtes qui portent l'ombre des bâtiments
@@ -90,8 +92,9 @@ func _decor(d: Dictionary) -> void:
 		_cases[modele] = cs; var mm := _paquet(Matieres.maille(modele)); mm.visible_instance_count = 0; mm.custom_aabb = AABB(Vector3(origine.x, -5, origine.y), Vector3(etendue.x, 60, etendue.y)); _paquets[modele] = mm
 		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.visible = false; mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(mi); _noeuds_mm[modele] = mi
 		if not OMBRE_VRAIE.has(modele.get_slice("_", 0)): mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	places = d.get("places", []); var entrables := places.map(func(b: Array) -> String: return b[0])
 	for b: Array in d.reperes: # grands repères : toujours les vrais
-		var tr := Transform3D(Basis(Vector3.UP, b[3]), Vector3(b[1], 0, b[2])); var mi := MeshInstance3D.new(); mi.mesh = Matieres.maille(b[0]); mi.transform = tr; mi.visibility_range_end = 1700 if fiches[b[0]][4] > 25 else 900; add_child(mi); var f: Variant = _forme(b[0])
+		var tr := Transform3D(Basis(Vector3.UP, b[3]), Vector3(b[1], 0, b[2])); var mi := MeshInstance3D.new(); mi.mesh = Matieres.maille(b[0]); mi.transform = tr; mi.visibility_range_end = 1700 if fiches[b[0]][4] > 25 else 900 if fiches[b[0]][4] > 6.5 else 420; add_child(mi); coques[Vector2i(roundi(b[1]), roundi(b[2]))] = mi; var f: Variant = _forme(b[0]) if not b[0] in entrables else null
 		if f: var c := StaticBody3D.new(); c.collision_layer = 2; c.collision_mask = 0; c.transform = tr; var cs := CollisionShape3D.new(); cs.shape = f[0]; cs.position = f[1]; c.add_child(cs); add_child(c)
 	_mat_loin = ShaderMaterial.new(); _mat_loin.shader = load("res://shaders/loin.gdshader"); _mat_loin.set_shader_parameter("origine", origine); _mat_loin.set_shader_parameter("carre", CASE); _mat_loin.set_shader_parameter("bas", BAS); _mat_loin.set_shader_parameter("arbres", ARBRES); _mat_loin.set_shader_parameter("centre", Vector2(1e6, 1e6)); _mat_loin.set_shader_parameter("rayon", 1.0)
 	_mm_ombre = _paquet(_maison_loin()); var mo := ShaderMaterial.new(); mo.shader = load("res://shaders/ombre_boite.gdshader"); _mm_ombre.mesh.surface_set_material(0, mo); _mm_ombre.custom_aabb = AABB(Vector3(origine.x, -5, origine.y), Vector3(etendue.x, 60, etendue.y)); var io := MultiMeshInstance3D.new(); io.multimesh = _mm_ombre; io.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; io.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(io)

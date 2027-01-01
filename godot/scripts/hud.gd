@@ -214,6 +214,7 @@ func _boutons() -> Dictionary: # nom -> [centre, rayon]
 	if jeu.pieton.actif:
 		d.poing = [Vector2(dte - r, bas - r * 1.05), r]; d.pied = [Vector2(dte - r * 2.95, bas - r * 0.8), r * 0.78]; d.esquive = [Vector2(dte - r * 2.45, bas - r * 2.42), r * 0.72]; d.courir = [Vector2(dte - r * 0.78, bas - r * 2.95), r * 0.68]
 		if jeu.proche_voiture(): d.monter = [Vector2(g + 84 * _k, hg), 40 * _k]
+		if not jeu.vivants.offre.is_empty(): d.agir = [Vector2(s.x / 2, bas - r * 0.55), r * 0.78]
 		return d
 	d.gaz = [Vector2(dte - r, bas - r * 1.05), r]; d.frein = [Vector2(dte - r * 3.0, bas - r * 0.86), r * 0.86]; d.nitro = [Vector2(dte - r * 2.5, bas - r * 2.5), r * 0.72]; d.main = [Vector2(dte - r * 0.78, bas - r * 2.95), r * 0.68]; d.klaxon = [Vector2(dte - r * 0.62, bas - r * 4.45), r * 0.56]
 	d.vue = [Vector2(g + 70 * _k, hg), 29 * _k]; if jeu.voiture.vitesse_kmh() < 9.0: d.descendre = [Vector2(g + 148 * _k, hg), 34 * _k]
@@ -243,6 +244,7 @@ func _input(e: InputEvent) -> void:
 				"poing": jeu.pieton.frapper()
 				"pied": jeu.pieton.frapper(true)
 				"esquive": jeu.pieton.esquiver()
+				"agir": jeu.vivants.agir(); return
 			if role not in ["", "volant", "manche"]: Input.vibrate_handheld(12) # la touche répond sous le pouce
 			if role == "": role = "regard" # ailleurs sur l'écran : on tourne autour de la voiture
 			_doigts[e.index] = [role, p, p]
@@ -280,7 +282,7 @@ func _touche_sous(p: Vector2) -> String: # la touche la plus proche du doigt, av
 	var n := ""; var m := 1.35; var bs := _boutons()
 	for k: String in bs: var e: float = p.distance_to(bs[k][0]) / bs[k][1]; if e < m: m = e; n = k
 	return n
-func _sur_panneau(p: Vector2) -> bool: return telephone.sous(p) or _choix.visible and _choix.get_global_rect().has_point(p) or _bureau.visible and _bureau.get_global_rect().has_point(p)
+func _sur_panneau(p: Vector2) -> bool: return telephone.sous(p) or jeu.vivants.sous(p) or _choix.visible and _choix.get_global_rect().has_point(p) or _bureau.visible and _bureau.get_global_rect().has_point(p)
 var _parti := false # l'accélération seule commence au premier appui
 func commandes() -> Dictionary:
 	var c := {volant = 0.0, gaz = 0.0, frein = false, main = false, nitro = false, klaxon = false, manche = Vector2.ZERO, courir = false, parade = false}
@@ -336,7 +338,8 @@ func _draw() -> void:
 	var n := Rect2(x + 18 * k, y + h + 7 * k, w - 36 * k, 4.5 * k); draw_rect(n, Color(0.05, 0.06, 0.08, 0.45)); var pi_: Pieton = jeu.pieton; var pied := pi_.actif
 	if pied: draw_rect(Rect2(n.position, Vector2(n.size.x * pi_.pv / 100.0, n.size.y)), Color("#ff5b45") if pi_.pv < 35 else Color("#6fdc84")) # à pied, le filet montre la santé
 	else: draw_rect(Rect2(n.position, Vector2(n.size.x * v.nitro, n.size.y)), Color("#cfe9ff") if v.nitro_on and v.nitro > 0 else Color("#4f9bea"))
-	if pied and not tactile and jeu.proche_voiture(): var te := "Entrée : monter"; var ze := int(17 * k); var we := f.get_string_size(te, 0, -1, ze).x; _pilule(Rect2(size.x / 2 - we / 2 - 16 * k, size.y - 66 * k, we + 32 * k, 34 * k), 0.6); draw_string(f, Vector2(size.x / 2 - we / 2, size.y - 43 * k), te, 0, -1, ze, blanc)
+	var of: Dictionary = jeu.vivants.offre
+	if pied and (not tactile and jeu.proche_voiture() or not of.is_empty()): var te: String = ("" if tactile else "F : ") + of.texte if not of.is_empty() else "Entrée : monter"; var ze := int(17 * k); var we := f.get_string_size(te, 0, -1, ze).x; _pilule(Rect2(size.x / 2 - we / 2 - 16 * k, size.y - 66 * k, we + 32 * k, 34 * k), 0.6); draw_string(f, Vector2(size.x / 2 - we / 2, size.y - 43 * k), te, 0, -1, ze, blanc)
 	var c := Vector2(size.x / 2, size.y - 62 * k)
 	if jeu.voiture.arriere < 6.0 and not pied: # radar de recul : trois arcs et la distance
 		var dr: float = maxf(0.0, jeu.voiture.arriere); var cr := Color("#ff4d3a") if dr < 1.2 else Color("#ffb02e") if dr < 2.8 else Color("#5fe08a")
@@ -380,7 +383,7 @@ func _draw() -> void:
 		draw_circle(o0, 74 * k, Color(0.05, 0.06, 0.08, 0.3), true, -1, true); draw_arc(o0, 74 * k, 0, TAU, 48, Color(1, 1, 1, 0.35), 2 * k, true); draw_circle(o0 + man * 50 * k, 32 * k, Color(1, 1, 1, 0.55), true, -1, true)
 	if tactile and not pied and not jeu.fleches and not tenu.has("volant"): _volant(Vector2(130 * k, size.y - 120 * k), 70 * k, 0.0, 0.38)
 
-const MOTS := {"nitro": "N2O", "main": "DRIFT", "poing": "POING", "pied": "PIED", "esquive": "ESQUIVE", "courir": "COURIR", "monter": "MONTER", "descendre": "SORTIR"}
+const MOTS := {"nitro": "N2O", "main": "DRIFT", "poing": "POING", "pied": "PIED", "esquive": "ESQUIVE", "courir": "COURIR", "monter": "MONTER", "descendre": "SORTIR", "agir": "OK"}
 
 ## Un vrai volant sous le pouce : il tourne avec le doigt.
 func _volant(o: Vector2, r: float, v: float, a: float) -> void:

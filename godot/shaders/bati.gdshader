@@ -2,47 +2,4 @@
 shader_type spatial;
 render_mode cull_disabled;
 #define LEGER
-#include "commun.gdshaderinc"
-uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
-uniform sampler2D murs : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D affiches : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
-uniform float nuit = 0.0; uniform vec3 ciel_haut : source_color = vec3(0.30, 0.52, 0.78); uniform vec3 ciel_bas : source_color = vec3(0.76, 0.84, 0.90); uniform float feux = 0.0; uniform float mouille = 0.0;
-varying vec3 loc; varying vec3 monde; varying vec3 nl; varying flat float id; varying flat vec4 tt;
-void vertex() { loc = VERTEX; nl = NORMAL; id = floor(UV2.x * 32.0); tt = INSTANCE_CUSTOM; monde = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
-float joint(vec2 q, vec2 t, float e, float px) { vec2 f = abs(fract(q / t) - 0.5) * t; return max(smoothstep(t.x * 0.5 - e, t.x * 0.5 - e * 0.4, f.x), smoothstep(t.y * 0.5 - e, t.y * 0.5 - e * 0.4, f.y)) * (1.0 - smoothstep(0.15, 0.6, px / min(t.x, t.y))); }
-void fragment() {
-	int m = int(id + 0.5); vec3 n = normalize(nl); vec2 q = abs(n.y) > 0.6 ? loc.xz : vec2(dot(loc, normalize(cross(vec3(0.0, 1.0, 0.0), n) + vec3(1e-5))), loc.y);
-	float px = max(length(dFdx(q)), length(dFdy(q))), pres = 1.0 - smoothstep(25.0, 70.0, -VERTEX.z); float g1 = bruit(grain, q * 9.0 + monde.xz * 0.3), g2 = nuage(grain, q * 1.3 + monde.xz * 0.21);
-	vec3 c = COLOR.rgb, w = vec3(0.0); vec2 qm = q + (monde.xz - loc.xz) * 0.37; vec4 e = texture(murs, qm / 3.7); float ru = 0.8, me = 0.0, sp = 0.35; vec3 em = vec3(0.0); bool enduit = false;
-	if (m == 1 || m == 2) { // enduit peint
-		c *= m == 1 ? tt.rgb : vec3(0.93 + 0.12 * tt.a); float us = smoothstep(0.60, 0.80, e.a * 0.55 + g2 * 0.55 + 0.10 * tt.a - 0.05 + 0.10 * (1.0 - smoothstep(0.0, 1.6, loc.y))); c *= (0.72 + 0.56 * e.b) * (0.90 + 0.2 * g2); c = mix(c, c * 0.45 + lin(vec3(0.62, 0.58, 0.51)) * (0.25 + 0.7 * e.a) * 0.62, us * 0.62); // peinture passée, ciment qui reparaît
-		ru = 0.88; sp = 0.25; w = vec3(e.r - 0.5, e.g - 0.5, 0.0) * 1.5; enduit = true;
-	} else if (m == 3) { // vitres
-		vec3 k = floor(monde / vec3(1.7, 3.3, 1.7)); float h = fract(sin(dot(k, vec3(12.7, 78.2, 37.7))) * 4375.5); ru = 0.10; me = 0.0; sp = 0.5; vec3 nw = normalize((MODEL_MATRIX * vec4(n, 0.0)).xyz), dv = normalize(monde - CAMERA_POSITION_WORLD); if (dot(nw, dv) > 0.0) { nw = -nw; } nw = normalize(nw + (vec3(h, fract(h * 7.0), fract(h * 13.0)) - 0.5) * 0.014); vec3 re = reflect(dv, nw); float az = atan(re.x, re.z), li = 0.02 + 0.13 * bruit(grain, vec2(az * 14.0, 3.5)), nua = smoothstep(0.45, 0.62, nuage(grain, re.xz / (abs(re.y) + 0.25) * 2.2 + 9.0)); vec3 cr = mix(mix(ciel_bas, ciel_haut, smoothstep(0.0, 0.7, re.y)), vec3(0.95), nua * 0.55 * (1.0 - nuit)); cr = mix(ciel_bas * vec3(0.40, 0.36, 0.31), cr, smoothstep(li - 0.02, li + 0.02, re.y)); float fr = 0.16 + 0.74 * pow(1.0 - max(dot(nw, -dv), 0.0), 3.0); float rd = step(0.62, fract(h * 5.0)) * smoothstep(0.02, 0.06, fract(q.x * 0.9 + h) - 0.35); c = mix(c * (0.35 + 0.3 * h), vec3(0.42, 0.38, 0.32) * (0.75 + 0.25 * sin(q.x * 60.0)), rd * 0.55) * (1.0 - fr); em = cr * fr * mix(0.85, 0.10, nuit) + step(0.66, h) * mix(vec3(1.0, 0.62, 0.26), vec3(0.45, 0.75, 1.0), step(0.96, h)) * (0.7 + 0.5 * fract(h * 31.0)) * 1.3 * nuit * nuit;
-	} else if (m == 4 || m == 18) { // tôles
-		float p = m == 4 ? 38.0 : 22.0, net = 1.0 - smoothstep(0.02, 0.09, px); w.x = cos((m == 4 ? loc.x : q.x) * p) * 0.55 * net; float r = m == 4 ? smoothstep(0.46, 0.72, nuage(grain, loc.xz * 1.7 + monde.xz * 0.05)) : 0.0; c = mix(c * (0.85 + 0.2 * g1), lin(vec3(0.46, 0.26, 0.15)), r * 0.7); me = mix(0.45, 0.05, r); ru = mix(0.45, 0.92, r); c *= 1.0 - 0.18 * (0.5 - 0.5 * sin((m == 4 ? loc.x : q.x) * p)) * net;
-	} else if (m == 5) { float j = joint(q, vec2(0.62, 0.42), 0.012, px); vec2 k = floor(q / vec2(0.62, 0.42)); c *= (0.92 + 0.14 * bruit(grain, k * 5.3)) * (1.0 - 0.4 * j) * (0.92 + 0.14 * g2); ru = 0.38; sp = 0.5; enduit = true; }
-	else if (m == 6) { vec2 t = vec2(0.24, 0.085), k = q; k.x += 0.12 * mod(floor(q.y / t.y), 2.0); float j = joint(k, t, 0.012, px); c = mix(c * (0.75 + 0.5 * bruit(grain, floor(k / t) * 7.7)), vec3(0.42, 0.37, 0.32), j * 0.7); ru = 0.85; enduit = true; }
-	else if (m == 7 || m == 13) { c *= (0.80 + 0.3 * g2) * (0.62 + 0.76 * e.a); w = vec3(e.r - 0.5, e.g - 0.5, 0.0) * 0.8; if (abs(n.y) < 0.6) { float cl = bruit(grain, vec2(q.x * 5.0, q.y * 0.4)); c *= 1.0 - 0.28 * smoothstep(0.52, 0.8, cl); } ru = m == 7 ? 0.9 : 0.72; enduit = m == 7; }
-	else if (m == 8) { float v = bruit(grain, vec2(q.x * 3.0, q.y * 40.0)); c *= 0.72 + 0.5 * v; c *= 1.0 - 0.4 * joint(q, vec2(2.2, 0.16), 0.008, px); ru = 0.62; }
-	else if (m == 9) { vec2 t = UV * vec2(4.2, 3.0); float s = fract(t.x), r = fract(t.y), net = 1.0 - smoothstep(0.10, 0.35, px); w.x = cos(s * 6.283) * 0.8 * net; c *= (0.80 + 0.34 * bruit(grain, floor(t) * 6.1)) * mix(1.0, 0.62 + 0.45 * smoothstep(0.0, 0.25, r), net); ru = 0.8; }
-	else if (m == 10) { vec2 k = q * 4.5, i = floor(k); float d = 9.0, h = 0.0; for (int a = -1; a < 2; a++) { for (int b = -1; b < 2; b++) { vec2 o = i + vec2(float(a), float(b)); vec2 r = vec2(bruit(grain, o * 7.1), bruit(grain, o * 5.3 + 90.0)); float l = length(k - o - r); if (l < d) { d = l; h = r.x; } } } float net = 1.0 - smoothstep(0.05, 0.2, px); c = mix(c, mix(lin(vec3(0.82, 0.66, 0.42)), lin(vec3(0.52, 0.42, 0.33)), h * 1.4) * (1.0 - 0.55 * smoothstep(0.42, 0.62, d)), net * 0.9); ru = 0.8; }
-	else if (m == 11) { float s = fract(UV.y * 9.0), net = 1.0 - smoothstep(0.03, 0.12, px); c *= mix(0.8, 0.60 + 0.5 * s, net) * (0.9 + 0.2 * g2); w.y = (s - 0.5) * 0.7 * net; me = 0.35; ru = 0.5; }
-	else if (m == 12) { c = texture(affiches, UV).rgb * 0.92; ru = 0.55; em = c * 0.55 * nuit; }
-	else if (m == 14) { c *= 0.7 + 0.7 * bruit(grain, q * 60.0 + loc.z * 40.0); ru = 0.35; sp = 0.5; }
-	else if (m == 15) { me = 0.75; ru = 0.36; }
-	else if (m == 16) { c *= 0.8 + 0.35 * g2; ru = 0.95; sp = 0.1; em = c * max(dot(n, vec3(0.0, -1.0, 0.0)), 0.0) * 0.25 * (1.0 - nuit); }
-	else if (m == 25) { float a = abs(feux - tt.r) < 0.25 ? 0.0 : abs(feux - 2.0 - tt.r) < 0.25 ? 1.0 : 2.0, l = c.g > c.r ? 0.0 : c.g > 0.2 ? 1.0 : 2.0; float on = step(abs(a - l), 0.1); em = c * on * 4.0; c *= 0.12 + 0.6 * on; ru = 0.3; }
-	else if (m == 17) { em = c * 2.2; }
-	else if (m == 19) { c *= tt.rgb; ru = 0.24; me = 0.25; sp = 0.6; c = mix(c, vec3(0.33, 0.22, 0.14), 0.45 * (1.0 - smoothstep(0.25, 0.75, loc.y)) * g2); }
-	else if (m == 20) { em = c * mix(0.35, 5.0, nuit); ru = 0.2; } else if (m == 21) { em = c * mix(0.25, 3.0, nuit) + c * tt.a * 5.0; ru = 0.2; }
-	else if (m == 22) { c *= 0.55 + 0.9 * bruit(grain, vec2(q.x * 26.0, q.y * 7.0)); ru = 0.95; sp = 0.15; }
-	else { c *= 0.88 + 0.24 * g2; ru = 0.72; }
-	if (enduit) { if (abs(n.y) < 0.5) { float cl = bruit(grain, vec2(q.x * 4.0, loc.y * 0.35)); c *= 1.0 - 0.20 * smoothstep(0.55, 0.85, cl) * smoothstep(0.3, 2.5, loc.y); c = mix(c, lin(vec3(0.60, 0.42, 0.29)), (1.0 - smoothstep(0.05, 1.1, loc.y + 0.9 * g2 - 0.4)) * 0.5); } }
-	float lum = float(m != 17 && m != 20 && m != 21 && m != 12 && m != 3 && m != 25), pied = exp(-max(loc.y, 0.0) * 1.9) * (1.0 - smoothstep(0.35, 0.75, abs(n.y))); // ombre de contact, dessous sombres, chaleur renvoyée par la latérite
-	c *= 1.0 - lum * (0.44 * pied + 0.40 * smoothstep(0.35, 0.95, -n.y)); em += c * vec3(0.30, 0.19, 0.11) * lum * (1.0 - nuit) * (1.0 - abs(n.y)) * exp(-loc.y * 0.30) * (1.0 - pied);
-	if (mouille > 0.0 && m != 17 && m != 20 && m != 21) { c *= 1.0 - 0.24 * mouille * step(0.3, ru); ru = mix(ru, ru * 0.55, mouille); }
-	if (!FRONT_FACING) { NORMAL = -NORMAL; }
-	if (dot(w, w) > 0.0 && pres > 0.0) { vec3 a = abs(n.y) > 0.6 ? vec3(1.0, 0.0, 0.0) : normalize(cross(vec3(0.0, 1.0, 0.0), n)), b = cross(n, a); NORMAL = normalize(NORMAL + (VIEW_MATRIX * MODEL_MATRIX * vec4(a * w.x + b * w.y, 0.0)).xyz * pres); }
-	ALBEDO = c; ROUGHNESS = ru; METALLIC = me; SPECULAR = sp; EMISSION = em + lisere(NORMAL, VIEW, VIEW_MATRIX) * (c + 0.03) * 0.55 * (1.0 - 0.7 * nuit);
-}
+#include "bati.gdshaderinc"

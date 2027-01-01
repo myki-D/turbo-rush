@@ -45,7 +45,7 @@ func suivre(dt: float) -> void:
 	ciel = move_toward(ciel, 1.0 if _tombe or pluie > 0.35 else 0.0, dt / 16.0); pluie = move_toward(pluie, 1.0 if _tombe and ciel > 0.55 else 0.0, dt / 9.0); mouille = move_toward(mouille, 1.0 if pluie > 0.25 else 0.0, dt / (14.0 if pluie > 0.25 else 75.0))
 	if absf(ciel - _vu) > 0.09 or (ciel != _vu and (ciel == 0.0 or ciel == 1.0)): _vu = ciel; jeu.eclairer()
 	if absf(mouille - _sol) > 0.03 or (mouille != _sol and (mouille == 0.0 or mouille == 1.0)): _pousser()
-	var on := pluie > 0.01 or _prepare; _gouttes.visible = on
+	var on := pluie > 0.01 or _prepare; _gouttes.visible = on and not jeu.vivants.abrite
 	if on != _bruit.playing: _bruit.playing = on
 	if on:
 		var v: Vector3 = jeu.voiture.velocity; var ch := Vector3(1.3, -11.5, 0.7); _defile += ch * dt; _defile = Vector3(fposmod(_defile.x, 30), fposmod(_defile.y, 16), fposmod(_defile.z, 30)); _mat.set_shader_parameter("defile", _defile); _mat.set_shader_parameter("chute", ch - v * 0.55); _mat.set_shader_parameter("force", pluie); _mat.set_shader_parameter("clarte", lerpf(0.75, 0.28, jeu.nuit)); _gouttes.multimesh.visible_instance_count = maxi(int(_prepare), int(pluie * [500, 800, 1100, 1400, 1600, 1800, 1800][jeu.niveau])); _bruit.volume_db = linear_to_db(pluie * (0.22 if jeu.camera.mode == 3 else 0.40))

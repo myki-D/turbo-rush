@@ -336,13 +336,13 @@ if __name__ == "__main__":
     except FileNotFoundError: pass
     exec(open(os.path.join(ICI, "lome_lieux.py"), encoding="utf-8").read())
     exec(open(os.path.join(ICI, "lome_moderne.py"), encoding="utf-8").read())
-    exec(open(os.path.join(ICI, "lome_societes.py"), encoding="utf-8").read())
+    for f_ in ("lome_interieurs.py", "lome_villa.py", "lome_societes.py", "lome_salles.py"): os.path.exists(os.path.join(ICI, f_)) and exec(open(os.path.join(ICI, f_), encoding="utf-8").read())
     bpy.ops.wm.read_factory_settings(use_empty=True); ch = os.path.join(G, "donnees", "lieux.json"); F = json.load(open(ch)) if os.path.exists(ch) else {}
     L = sys.argv[1:] or list(LIEUX); k = [x for x in L if "/" in x]; L = list(LIEUX)[int(k[0][0])::int(k[0][2])] if k else L # « 0/4 » : un quart des modèles
     exec(open(os.path.join(ICI, "lome_facades.py"), encoding="utf-8").read())
     for n in L:
         r = LIEUX[n]()
         if n in HABILLES and isinstance(r, M): print("habillé", n, habiller_murs(r, n))
-        F[n] = exporter(n, r)
+        F[n] = exporter_place(n, r) if isinstance(r, Place) else exporter(n, r)
         if hasattr(r, "ens"): F["ens:" + n] = [round(v, 2) for v in r.ens]
     import fcntl; v = open("/tmp/lieux.verrou", "w"); fcntl.flock(v, fcntl.LOCK_EX); T = json.load(open(ch)) if os.path.exists(ch) else {}; T.update({k: v for k, v in F.items() if k.replace("ens:", "") in L}); json.dump(T, open(ch, "w"), indent=0); v.close()

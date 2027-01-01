@@ -23,7 +23,7 @@ class Vehicule:
 	var pts := PackedVector2Array(); var vits := PackedFloat32Array(); var i := 0; var pos := Vector2.ZERO; var dir := Vector2.UP; var cap := 0.0; var v := 0.0
 	var troncon := 0; var fin := 0; var voie := 0; var attente := 0.0; var bloc := 0.0; var force := 0.0; var arret := 0.0; var recul := Vector2.ZERO; var tour := 0.0; var haltes: Array = []; var but := 9.0; var n := 0; var corps: AnimatableBody3D
 class Passant:
-	var modele := ""; var troncon := -1; var seg := 0; var sens := 1; var cote := 1.0; var pos := Vector2.ZERO; var ecart := Vector2.ZERO; var cap := 0.0; var allure := 1.0; var graine := 0.0; var teint := 0.5; var ancre := false; var pause := 0.0; var large := 0.0
+	var dedans := false; var modele := ""; var troncon := -1; var seg := 0; var sens := 1; var cote := 1.0; var pos := Vector2.ZERO; var ecart := Vector2.ZERO; var cap := 0.0; var allure := 1.0; var graine := 0.0; var teint := 0.5; var ancre := false; var pause := 0.0; var large := 0.0
 	var phase := 0.0; var anim := "marche"; var etat := 0; var t := 0.0; var y := 0.95; var vy := 0.0; var v := Vector2.ZERO; var bascule := 0.0; var tours := 0.0; var alerte := 0.0; var traverse := false
 	var humeur := 0; var colere := 0.0; var pv := 100.0; var acte := ""; var acte_t := 0.0; var acte_d := 1.0; var porte := false; var repli := 0.0; var geste := "fache"; var fuite := 0.0 # humeur : 0 calme, 1 peureux, 2 râleur, 3 bagarreur
 	var derniere := ""; var rang_l := 0.0; var rang_f := 0.0; var fondu := 0.0
@@ -53,6 +53,7 @@ var proches_de_nuit := 34.0
 signal cri(ou: Vector3, genre: String)
 signal parole(g: Passant, texte: String)
 signal portiere(cote: float) # un passant en colère a ouvert la porte
+var vivants: Vivants
 var joueur: Pieton # le joueur quand il est à pied
 var bagarre := true
 var _bas: Array = []
@@ -63,7 +64,7 @@ func _ready() -> void:
 	for k in quartier.troncons.size(): var t: Dictionary = quartier.troncons[k]; _sortants[t.a].append([k, 1]); _sortants[t.b].append([k, -1])
 	for m: String in VEHICULES: _mm[m] = _paquet(Matieres.maille(m), 40)
 	var co := Corps.tous()
-	for m: String in co: _gm[m] = [_paquet(co[m][0], 40), _paquet(co[m][1], 60, false), co[m][2]]; _nb[m] = [0, 0]
+	for m: String in co: _gm[m] = [_paquet(co[m][0], 64), _paquet(co[m][1], 84, false), co[m][2]]; _nb[m] = [0, 0]
 	for f: Array in quartier.feux: _feux[int(f[0])] = Vector2(f[1], f[2])
 	var par := {}
 	for o: Array in quartier.objets: if not par.has(o[0]): par[o[0]] = []
@@ -306,7 +307,8 @@ func _marcher(dt: float) -> void:
 		if g.etat == 3 and g.t > LEVER: _relever(g, d2)
 		if g.etat == 4: anim = g.geste; var vers := r2 if not pied else p - fo; cap = lerp_angle(g.cap, atan2(vers.x, vers.y), minf(1, dt * 5)); g.cap = cap; if g.t > 3.2: g.etat = 0; g.pause = 0; _tombes.erase(g)
 		_dessiner(g, g.pos + g.ecart, cap, anim, cad, dt)
-	if pied: var g := joueur.corps; g.t += dt; _dessiner(g, g.pos, g.cap, joueur.anim, joueur.cadence, dt); joueur.tenir(dt)
+	if pied: var g := joueur.corps; g.t += dt; _dessiner(g, g.pos, g.cap, joueur.anim, joueur.cadence, dt, joueur.global_position.y - 0.02); joueur.tenir(dt)
+	if vivants: vivants.dessiner(dt)
 	for m: String in _nb:
 		for i in 2: _compter(_gm[m][i], _nb[m][i])
 var _oeil := Vector2.ZERO
@@ -343,7 +345,7 @@ func _dessiner(g: Passant, p: Vector2, cap: float, anim: String, cad: float, dt:
 	if g.etat == 1 and not g.chute: t = Transform3D(Basis(Vector3.UP, g.cap) * Basis(Vector3.RIGHT, g.bascule), Vector3(p.x, y + g.y, p.y)) * Transform3D(Basis(), Vector3(0, -0.95, 0))
 	else: t = Transform3D(Basis(Vector3.UP, cap) * Basis(Vector3.RIGHT, g.pli.x) * Basis(Vector3.BACK, g.pli.y), Vector3(p.x, y, p.y))
 	g.place = t
-	var niv := 0 if fc * fc + dc * 0.3 < 420.0 else 1; var nb: Array = _nb[g.modele]; var mm: MultiMesh = _gm[g.modele][niv]; var rg: int = nb[niv]; if rg >= mm.instance_count: return
+	var niv := 0 if fc * fc + dc * 0.3 < (60.0 if g.dedans else 420.0) else 1; var nb: Array = _nb[g.modele]; var mm: MultiMesh = _gm[g.modele][niv]; var rg: int = nb[niv]; if rg >= mm.instance_count: return
 	nb[niv] = rg + 1; mm.set_instance_transform(rg, t); mm.set_instance_custom_data(rg, Color(ra, rb, g.graine, floorf(g.teint * 9.0) + me * 0.97))
 
 func acte(g: Passant, nom: String, duree: float) -> void: g.acte = nom; g.acte_t = 0.0; g.acte_d = duree

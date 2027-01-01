@@ -55,6 +55,15 @@ func _go() -> void:
 				var t := sv.get_texture().get_image(); t.convert(Image.FORMAT_RGB8); if im == null: im = Image.create(tw * nc, th * ceili(l.size() / float(nc)), false, Image.FORMAT_RGB8)
 				im.blit_rect(t, Rect2i(0, 0, tw, th), Vector2i(i % nc * tw, i / nc * th)); sv.queue_free()
 			im.save_png(a[1] + "/" + a[5] + ".png")
+		"dedans": # dedans <nom> <modèle> <x> <y> <z> <lacet°> <tangage°> <heure> <jour de semaine 0=dimanche> [champ]
+			var l: Vivants.Lieu; for x: Vivants.Lieu in jeu.vivants.lieux: if x.modele == a[6]: l = x; break
+			while Telephone.jour_semaine(jeu.jour) != int(a[13]) or Telephone.fete(jeu.jour) != "": jeu.jour += 1
+			jeu.heure = "Cycle"; jeu.horloge = float(a[12]); jeu.eclairer(); var w := l.tr * Vector3(float(a[7]), float(a[8]), float(a[9])); v.placer(l.tr * Transform3D(Basis(Vector3.UP, PI), Vector3(5.5 if a[6] == "villa" else 0.0, 0.05, -11.5 if a[6] == "villa" else l.cadre.end.y + 9.0))); var yaw := l.a + deg_to_rad(float(a[10])); jeu.pieton.sortir(w + Basis(Vector3.UP, yaw) * Vector3(0, 0, 0.6), yaw); jeu.pieton.set_physics_process(false); jeu.hud.a_pied(true); jeu.hud.visible = false; jeu.camera.set_process(false); jeu.camera.near = 0.08; jeu.quartier.suivre(w, true)
+			jeu.camera.fov = float(a[14]) if a.size() > 14 else 68.0; jeu.camera.global_position = w; jeu.camera.global_basis = Basis.from_euler(Vector3(deg_to_rad(float(a[11])), yaw, 0)); jeu.vie.nombre(6, 8); await attendre(30); jeu.camera.global_position = w; jeu.camera.global_basis = Basis.from_euler(Vector3(deg_to_rad(float(a[11])), yaw, 0)); await attendre(3); _qui(l); await photo(a[5])
+		"chezsoi": # chezsoi <nom> <heure> <tactile 0/1> [téléphone 0/1] : début de la partie
+			jeu.heure = "Cycle"; jeu.horloge = float(a[6]); jeu.eclairer(); jeu.chez_soi(); jeu.hud.tactile = a[7] == "1"; await attendre(25); if a.size() > 8 and a[8] == "1": jeu.hud.telephone.muet = false; jeu.hud.telephone.commencer(); jeu.hud.telephone._prochain = 0.1; await attendre(25)
+			await photo(a[5])
+		"interieurs": await _interieurs()
 		"voitures": await _voitures()
 		"menu": jeu.choisir(a[6], a[7] if a.size() > 7 else ""); jeu.hud.tactile = true; jeu.hud.ouvrir_choix(true); await attendre(8); await photo(a[5])
 		"menujantes": # menujantes <nom> <voiture> <jante> <finition> <tactile 0/1>
@@ -520,3 +529,51 @@ func _piloter(rang: int) -> int: # conducteur d'essai : vise un peu devant et ra
 	var loin := 0.0; i = m
 	while loin < 7 + vis * 0.14: loin += c[i].distance_to(c[(i + 1) % n]); i = (i + 1) % n
 	var l := v.to_local(Vector3(c[i].x, 0, c[i].y)); var an := atan2(l.x, -l.z); v.volant = clampf(an * 2.4, -1, 1); v.gaz = 1.0 if vis < but else 0.0; v.frein = vis > but + 12; return m
+func _qui(l: Vivants.Lieu) -> void:
+	var n := {}; for h: Vivants.Hote in l.hotes: if h.la: n[h.role] = n.get(h.role, 0) + 1
+	print(l.modele, " ", l.hotes.size(), " ", n, " ", jeu.heure_dite(), " ", jeu.vivants.affluence(l.genre, jeu.vivants.temps()), " ", l.ecart)
+
+## Marche vers un point local du lieu en suivant le chemin, comme avec le manche ; rend vrai s'il arrive.
+func _aller_a(l: Vivants.Lieu, pts: PackedVector2Array, secondes: float) -> bool:
+	var pi: Pieton = jeu.pieton; var i := 0; var h: Hud = jeu.hud
+	for n in int(secondes * 60):
+		var p: Vector3 = l.inv * pi.global_position; var c := Vector2(p.x, p.z)
+		while i < pts.size() - 1 and c.distance_to(pts[i]) < 0.55: i += 1
+		if i >= pts.size() - 1 and c.distance_to(pts[i]) < 0.45: h._doigts.clear(); return true
+		var d := (pts[i] - c).normalized(); var w: Vector3 = l.tr.basis * Vector3(d.x, 0, d.y); var yaw: float = jeu.camera.global_rotation.y; var r := Vector2(w.x * cos(yaw) - w.z * sin(yaw), w.x * sin(yaw) + w.z * cos(yaw)); h._doigts = {9: ["manche", Vector2.ZERO, r * 62.0 * h._k]}; await get_tree().physics_frame
+	h._doigts.clear(); return false
+func _interieurs() -> void:
+	var ok := []; var vi: Vivants = jeu.vivants; var pi: Pieton = jeu.pieton; var tick := get_tree().physics_frame; jeu.heure = "Cycle"; jeu.vie.nombre(4, 6); jeu.missions.argent = 50000
+	while Telephone.jour_semaine(jeu.jour) != 3 or Telephone.fete(jeu.jour) != "": jeu.jour += 1
+	jeu.horloge = 9.0; jeu.chez_soi(); for i in 60: await tick
+	var l := vi.villa; ok.append(["départ dans la villa (sol %.2f)" % pi.global_position.y, absf(pi.global_position.y - 0.32) < 0.06 and vi.ici == l]); ok.append(["abrité, la voiture dehors", vi.abrite and jeu.voiture.global_position.distance_to(pi.global_position) < 32.0])
+	ok.append(["garage : %d voitures" % l.autos.size(), l.autos.size() == 30]); var v := await _aller_a(l, PackedVector2Array([Vector2(0, -32), Vector2(3.1, -26.9), Vector2(3.1, -34.6)]), 14.0); ok.append(["escalier : étage à %.2f m" % pi.global_position.y, v and absf(pi.global_position.y - 4.1) < 0.15])
+	var faire := func(genre: String) -> bool:
+		for a: Array in l.fiche.actions:
+			if a[0] == genre: pi.quitter_pose(); pi.global_position = l.tr * (Vector3(a[1], a[2] + 0.02, a[3]) + Basis(Vector3.UP, a[4]) * Vector3(0.5, 0, -0.5)); vi._proposer(); if vi.offre.get("genre", "") == genre: vi.agir(); return true
+		return false
+	ok.append(["dormir", faire.call("dormir")]); for i in 190: await get_tree().process_frame
+	ok.append(["réveil à %s" % jeu.heure_dite(), absf(jeu.horloge - 7.0) < 0.2 and pi.pose.is_empty()])
+	for g: String in ["asseoir", "manger", "bronzer", "regarder"]: var f: bool = faire.call(g); for i in 20: await tick
+	ok.append(["s'asseoir, manger, bronzer, regarder", not pi.pose.is_empty()]); vi.lever()
+	ok.append(["panier", faire.call("panier")]); for i in 80: await get_tree().process_frame
+	ok.append(["but", faire.call("but")]); for i in 90: await get_tree().process_frame
+	ok.append(["%d but marqué" % vi._buts, vi._buts == 1]); var pl: bool = faire.call("plonger"); for i in 100: await tick
+	ok.append(["plongeon : %.2f m" % pi.global_position.y, pl and pi.global_position.y < -0.9]); v = await _aller_a(l, PackedVector2Array([Vector2(2, -51), Vector2(2, -58)]), 14.0); ok.append(["sortie de l'eau : %.2f m" % pi.global_position.y, v and pi.global_position.y > 0.2])
+	for g: String in ["cours_lumiere", "ceet_agence", "ceet_siege", "yas_agence", "restaurant", "lounge", "paillote", "bar"]:
+		var li: Array = vi.lieux.filter(func(x: Vivants.Lieu) -> bool: return x.modele == g); if li.is_empty(): ok.append([g + " absent", false]); continue
+		l = li[0]; jeu.horloge = 22.0 if g == "lounge" else 9.0 if l.genre in ["ecole", "ceet", "yas"] else 13.0; var e: Array = l.fiche.entrees[0]; pi.pose = {}; pi.global_position = l.tr * Vector3(e[0], 0.05, e[1]); vi._charger(pi.global_position); await tick; vi._charger(pi.global_position); await tick; vi._charger(pi.global_position); for i in 3: await get_tree().process_frame
+		var but := Vector2.INF; if not l.fiche.actions.is_empty(): but = Vector2(l.fiche.actions[0][1], l.fiche.actions[0][3])
+		else: for q: Array in l.fiche.postes: if q[4] == "table" and q[2] > -11: but = Vector2(q[0], q[2]); break
+		var c: Array = vi.chemin(l, "essai", Vector2(e[0], e[1]), but); var p: PackedVector2Array = c[0]; p.remove_at(p.size() - 1); var arrive := await _aller_a(l, p, 32.0); vi._proposer(); var n := l.hotes.filter(func(h: Vivants.Hote) -> bool: return h.la).size(); var loin: Vector3 = l.inv * pi.global_position; ok.append(["%s : entré (%.0f m), %d personnes, geste « %s »" % [g, c[1][c[1].size() - 1], n, vi.offre.get("texte", "")], arrive and n > 2 and not vi.offre.is_empty()])
+		if not arrive: print("   bloqué en ", loin, " vers ", but)
+		if l.genre in ["restaurant", "lounge", "paillote", "maquis"]:
+			var libre: Array = l.hotes.filter(func(h: Vivants.Hote) -> bool: return h.role in ["table", "comptoir", "salon"] and not h.la); if libre.is_empty(): continue
+			var h: Vivants.Hote = libre[0]; pi.pose = {}; pi.global_position = l.tr * (h.p + Basis(Vector3.UP, h.cap) * Vector3(0.4, 0, 0.5)); await get_tree().process_frame; vi.offre = {texte = "", genre = "place", lieu = l, hote = h, ou = h.p, cap = h.cap, extra = h.assise}; vi.agir(); var ar: int = jeu.missions.argent; var ouvert := vi._menu.visible; vi.touche(1); for i in 200: await get_tree().process_frame
+			ok.append(["%s : carte, plat servi, payé %d" % [g, ar - jeu.missions.argent], ouvert and ar > jeu.missions.argent and pi.pose.get("objet", "") != ""]); vi.lever()
+	l = vi.villa; pi.global_position = l.tr * Vector3(-36, 0.05, -20); vi._charger(pi.global_position); await tick; vi._charger(pi.global_position); var a: Array = l.autos[2]; pi.global_position = l.tr * Vector3(a[3][0] + 2.3, 0.05, a[3][1]); vi._charger(pi.global_position); vi._proposer(); var auto: bool = vi.offre.get("genre", "") == "auto"; if auto: vi.agir()
+	for i in 30: await tick
+	ok.append(["prendre %s au garage" % a[0].nom, auto and not pi.actif and jeu.voiture.fiche.cle == a[0].cle]); var o: Vector3 = jeu.voiture.global_position; jeu.set_physics_process(false); jeu.voiture.gaz = 0.5; for i in 60: await tick
+	ok.append(["elle roule (%.1f m)" % o.distance_to(jeu.voiture.global_position), o.distance_to(jeu.voiture.global_position) > 1.0]); var rate := 0
+	for x: Array in ok: print("ok   " if x[1] else "RATÉ ", x[0]); rate += 0 if x[1] else 1
+	print("intérieurs : %d / %d" % [ok.size() - rate, ok.size()]); get_tree().quit()

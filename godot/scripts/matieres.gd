@@ -1,7 +1,7 @@
 class_name Matieres
 ## Matières partagées par toute la ville.
 static var m := {}
-const TEXTURES := {"bati": ["murs", "affiches"], "sol": ["terre", "relief", "bitume", "ombre"], "gens": [], "feuillage": [], "brins": ["ombre"], "rochers": ["ombre", "terre"], "habitacle": [], "vitre": []}
+const TEXTURES := {"bati": ["murs", "affiches"], "sol": ["terre", "relief", "bitume", "ombre"], "gens": [], "feuillage": [], "brins": ["ombre"], "rochers": ["ombre", "terre"], "habitacle": [], "vitre": [], "vitrage": [], "piscine": []}
 
 static func shader(nom: String) -> ShaderMaterial:
 	if not m.has(nom):
@@ -14,12 +14,20 @@ static func shader(nom: String) -> ShaderMaterial:
 		m[nom] = s
 	return m[nom]
 
+## Matière d'une pièce : celle de la ville, avec ses propres lampes.
+static var _pieces: Array = []
+static func piece() -> ShaderMaterial:
+	var s: ShaderMaterial = shader("bati").duplicate(); s.shader = load("res://shaders/dedans.gdshader"); _pieces = _pieces.filter(func(w: WeakRef) -> bool: return w.get_ref() != null); _pieces.append(weakref(s)); return s
+static func ciel(haut: Color, bas: Color) -> void:
+	for x in ["bati", "vitrage", "piscine"]: shader(x).set_shader_parameter("ciel_haut", haut); shader(x).set_shader_parameter("ciel_bas", bas)
+
 ## Le sol existe en deux versions : complète, ou allégée pour les machines modestes.
 static func richesse(oui: bool) -> void: shader("sol").shader = load("res://shaders/sol.gdshader" if oui else "res://shaders/sol_leger.gdshader")
 
 static func nuit(v: float) -> void:
-	for x in ["habitacle", "vitre"]: shader(x).set_shader_parameter("nuit", v)
+	for x in ["habitacle", "vitre", "vitrage", "piscine"]: shader(x).set_shader_parameter("nuit", v)
 	shader("bati").set_shader_parameter("nuit", v); if m.has("enseigne"): m["enseigne"].set_shader_parameter("nuit", v)
+	for w: WeakRef in _pieces: var s: ShaderMaterial = w.get_ref(); if s: s.set_shader_parameter("nuit", v * 0.6)
 
 static func couleur(c: Color, rugosite := 0.7, metal := 0.0) -> StandardMaterial3D:
 	var s := StandardMaterial3D.new()

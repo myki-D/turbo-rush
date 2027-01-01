@@ -15,7 +15,7 @@ const NIVEAUX := [
 	{haut = 480, msaa = 0, ombre = 32.0, coupes = 1, atlas = 1024, r = 85.0, lueur = false, autos = 9, gens = 14, riche = false},
 	{haut = 600, msaa = 0, ombre = 42.0, coupes = 1, atlas = 1024, r = 105.0, lueur = false, autos = 13, gens = 22, riche = false},
 	{haut = 720, msaa = 0, ombre = 52.0, coupes = 1, atlas = 2048, r = 130.0, lueur = true, autos = 17, gens = 32, riche = false},
-	{haut = 900, msaa = 0, ombre = 65.0, coupes = 1, atlas = 2048, r = 160.0, lueur = true, autos = 21, gens = 44, riche = false},
+	{haut = 900, msaa = 0, ombre = 65.0, coupes = 1, atlas = 2048, r = 160.0, lueur = true, autos = 21, gens = 44, riche = true},
 	{haut = 1080, msaa = 1, ombre = 90.0, coupes = 1, atlas = 2048, r = 175.0, lueur = true, autos = 26, gens = 60, riche = true},
 	{haut = 1440, msaa = 1, ombre = 150.0, coupes = 2, atlas = 4096, r = 240.0, lueur = true, autos = 32, gens = 80, riche = true},
 	{haut = 2160, msaa = 2, ombre = 300.0, coupes = 4, atlas = 4096, r = 330.0, lueur = true, autos = 38, gens = 120, riche = true},
@@ -51,6 +51,7 @@ var _finition := 0
 var _lampes: Array[OmniLight3D] = []
 var vie: Vie
 var pieton := Pieton.new()
+var vivants := Vivants.new()
 var effets := Effets.new()
 var lumiere := Lumiere.new()
 var conduite := "Facile"
@@ -81,7 +82,8 @@ func _ready() -> void:
 	AudioServer.set_bus_mute(0, not son)
 	for i in 6: var l := OmniLight3D.new(); l.omni_range = 19; l.light_color = Color("#ffc98a"); l.light_energy = 16; l.omni_attenuation = 1.3; l.visible = false; add_child(l); _lampes.append(l)
 	_ambiance(); voiture.casse = casse
-	for n: Node3D in [meteo, ambiance, missions, effets, lumiere]: n.jeu = self; add_child(n)
+	for n: Node3D in [meteo, ambiance, missions, effets, lumiere, vivants]: n.jeu = self; add_child(n)
+	vie.vivants = vivants
 	if web: puce = str(JavaScriptBridge.eval("(()=>{try{const g=document.createElement('canvas').getContext('webgl2'),e=g.getExtension('WEBGL_debug_renderer_info'),n=e?String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)):'';g.getExtension('WEBGL_lose_context')?.loseContext();const m=n.match(/ANGLE \\([^,]*, *(.*?)(?: Direct3D| \\(0x|, |$)/);return (m?m[1]:n).slice(0,48)}catch(e){return ''}})()", true))
 	hud = Hud.new(); hud.jeu = self; var c := CanvasLayer.new(); c.add_child(hud); add_child(c); vie.parole.connect(hud.dire)
 	if web and not f.has_section_key("image", "niveau10") and not doigts() and RegEx.create_from_string("(?i)intel|iris|uhd|vega|radeon\\(tm\\) graphics|radeon graphics").search(puce): niveau = 1 # puce intégrée : on part léger, et on monte si ça tient
@@ -105,7 +107,9 @@ func _echauffer() -> void:
 		for r: Array in [[false, false], [true, false]] + ([] if doigts() else [[true, true]]): env.glow_enabled = r[0]; Matieres.richesse(r[1]); voiture.echauffer(true); meteo.echauffer(true); await im.call(1) # halo et sol fin : les trois familles de niveaux
 	effets._chauffe = 1; reglage()
 	for l in _lampes: l.omni_range = 19.0; l.light_energy = 16.0; l.visible = vu[0]
-	voiture.echauffer(false); meteo.echauffer(false); voiture.phares(nuit > 0.2 or meteo.ciel > 0.6); lumiere.preparer(false, niveau, RenderingServer.get_current_rendering_method() == "gl_compatibility"); vp.scaling_3d_scale = ech; await im.call(2); pret = true; _temps.clear(); _pause = 2.0
+	voiture.echauffer(false); meteo.echauffer(false); voiture.phares(nuit > 0.2 or meteo.ciel > 0.6); lumiere.preparer(false, niveau, RenderingServer.get_current_rendering_method() == "gl_compatibility"); vp.scaling_3d_scale = ech
+	if not "essai" in OS.get_cmdline_user_args(): chez_soi() # la route est prête : la partie commence au salon
+	await im.call(4); pret = true; _temps.clear(); _pause = 2.0
 	if web: JavaScriptBridge.eval("window.pret&&window.pret()")
 
 func appliquer() -> void:
@@ -159,7 +163,7 @@ func eclairer() -> void:
 	env.tonemap_exposure = h.expo; env.fog_light_color = h.brume; env.fog_light_energy = lerpf(1.0, 0.5, smoothstep(0.55, 1.0, h.nuit)); env.fog_density = 0.00055 + 0.0022 * g; env.volumetric_fog_albedo = h.brume.lightened(0.4)
 	if RenderingServer.get_current_rendering_method() == "gl_compatibility": env.ambient_light_color = h.haut.lerp(h.bas, 0.82).lerp(Color("#e6d3bd"), 0.25 * (1.0 - smoothstep(0.0, 0.3, h.nuit)) * (1.0 - g)); env.ambient_light_energy = h.douce * (1.0 + (0.12 + 1.1 * h.nuit) * g)
 	else: env.ambient_light_energy = h.ambiant
-	Matieres.nuit(h.nuit); quartier.nuit(h.nuit); Matieres.shader("sol").set_shader_parameter("nuit", h.nuit); Matieres.shader("bati").set_shader_parameter("ciel_haut", h.haut.lightened(0.15)); Matieres.shader("bati").set_shader_parameter("ciel_bas", h.bas)
+	Matieres.nuit(h.nuit); quartier.nuit(h.nuit); Matieres.shader("sol").set_shader_parameter("nuit", h.nuit); Matieres.ciel(h.haut.lightened(0.15), h.bas)
 	voiture.phares(h.nuit > 0.2 or g > 0.6); effets.eclairer(h.couleur, maxf(h.nuit, g * 0.4)); Matieres.shader("sol").set_shader_parameter("soleil", soleil.global_basis.z); var ec: Color = h.couleur.srgb_to_linear() * minf(h.force, 1.6); Matieres.shader("sol").set_shader_parameter("eclat", Vector3(ec.r, ec.g, ec.b))
 	for l in _lampes: l.visible = h.nuit > 0.2
 	lumiere.eclairer(h, g)
@@ -295,6 +299,11 @@ func descendre(cote := -1.0, ecart := 0.75) -> bool:
 func amener_voiture() -> void:
 	var t: Transform3D = quartier.retour(pieton.global_position, -camera.global_basis.z); if Vector2(t.origin.x - pieton.global_position.x, t.origin.z - pieton.global_position.z).length() < 2.6: t.origin += t.basis.z * 5.0
 	vie.degager(Vector2(t.origin.x, t.origin.z)); voiture.placer(t); hud.annoncer("Ta voiture est là")
+## La partie commence dans le salon de la villa, la voiture garée devant la maison.
+func chez_soi() -> void:
+	var l := vivants.villa; if l == null: return
+	monter(); voiture.placer(l.tr * Transform3D(Basis(Vector3.UP, PI), Vector3(5.5, 0.05, -11.5))); var o := l.tr * Vector3(-3.0, 0.32, -32.0)
+	voiture.velocity = Vector3.ZERO; voiture.conducteur = false; pieton.sortir(o, l.a + PI); camera._pret = false; camera.near = 0.08; hud.a_pied(true); quartier.suivre(o, true); vivants.ici = l; vivants._corps(l) if l.corps == null else null
 func proche_voiture() -> bool: # assez près pour remonter
 	var l := voiture.global_transform.affine_inverse() * pieton.global_position; var b: Array = voiture.fiche.boite; return pieton.actif and not pieton.ko and absf(l.x) < float(voiture.fiche.get("demi_l", 0.93)) + 1.7 and l.z > float(b[1]) - 1.3 and l.z < float(b[4]) + 1.3
 func monter() -> void:
@@ -325,6 +334,8 @@ func _unhandled_input(e: InputEvent) -> void:
 				KEY_J: pieton.frapper(); return
 				KEY_K: pieton.frapper(true); return
 				KEY_SPACE: pieton.esquiver(); return
+				KEY_F: if not vivants.offre.is_empty(): vivants.agir(); return
+				KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6: if vivants.touche(e.physical_keycode - KEY_0): return
 				KEY_C, KEY_Q, KEY_E, KEY_H: return
 		match e.physical_keycode:
 			KEY_C: camera.suivante()

@@ -31,12 +31,12 @@ void fragment() {
 		em = f * 0.9; c = vec3(0.01); ru = 0.10; sp = 0.5; }
 	else if (m == 1) { em = c * mix(0.9, 2.2, nuit); }
 	else if (m == 4) { em = mix(vec3(0.30, 0.27, 0.23), jour, smoothstep(0.35, 0.60, UV.y)) * mix(0.75, 0.06, nuit); c = vec3(0.02); ru = 0.05; }
-	else if (m == 9) { c *= 0.90 + 0.20 * g; ru = 0.50 + 0.2 * g; sp = 0.4; n = normalize(n + (vec3(g, g2, 1.0 - g) - 0.5) * 0.07); }
-	else if (m == 0) { c *= 0.95 + 0.10 * g2; ru = 0.55; sp = 0.35; }
+	else if (m == 9) { c *= 0.78 + 0.44 * g; ru = 0.50 + 0.2 * g; sp = 0.4; n = normalize(n + (vec3(g, g2, 1.0 - g) - 0.5) * 0.14); }
+	else if (m == 0) { c *= 0.88 + 0.24 * g2; ru = 0.55; sp = 0.35; }
 	else if (m == 8) { c *= 0.80 + 0.35 * bruit(grain, vec2(q.x * 30.0, q.y * 2600.0)); me = 0.75; ru = 0.34; sp = 0.6; ciel *= 0.95; }
 	else if (m == 7) { vec2 t = q * 210.0; float w = mod(floor(t.x) + floor(t.y), 4.0) < 2.0 ? 1.0 : 0.45; c = mix(c, vec3(0.090, 0.095, 0.105) * w, 0.9); ru = 0.16; sp = 0.6; }
 	else if (m == 6) { c *= 0.86 + 0.28 * g; ru = 0.95; sp = 0.1; }
-	else { c *= 0.88 + 0.24 * g; ru = 0.72; sp = 0.25; n = normalize(n + (vec3(g, g2, 1.0 - g) - 0.5) * 0.10); }
+	else { c *= 0.74 + 0.52 * g; ru = 0.72; sp = 0.25; n = normalize(n + (vec3(g, g2, 1.0 - g) - 0.5) * 0.20); }
 	vec3 nv = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(FRONT_FACING ? n : -n, 0.0)).xyz), v = -normalize(VERTEX); float fr = pow(1.0 - abs(dot(nv, v)), 4.0), br = pow(max(dot(normalize(reflect(-v, nv)), normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(0.25, 0.75, -0.6, 0.0)).xyz)), 0.0), mix(60.0, 6.0, ru)) * (1.0 - ru);
 	float mat_ = float(m > 4 || m == 0); vec3 li = jour * ciel * mix(1.75, 0.22, nuit) + vec3(0.36, 0.42, 0.52) * 0.62 * nuit * (0.3 + max(n.z, 0.0)); c = mix(vec3(dot(c, vec3(0.30, 0.59, 0.11))), c, 0.74); ALBEDO = em + (c * 4.6 + 0.012 + (0.014 + 0.05 * fr + 0.30 * br * (0.4 + me)) * mat_) * li;
 }

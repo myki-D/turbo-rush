@@ -22,12 +22,10 @@ def faces(m, x0, x1, y0, y1): # repère de chacun des côtés : droite, arrière
 
 @lieu
 def ceet_siege(): # siège de la CEET : gros bloc de plaques de béton gris en porte-à-faux, grilles à lames, mur incliné, claustras, deux pylônes
-    m = M(); g, g2 = "#cbcdca", "#b4b6b3"; H = 14.4
-    m.boite((-4, 2, 0), (19, 17, 6.2), g2, "beton"); m.boite((-6, 0, 6.2), (20, 18, H), g, "beton"); m.boite((-6.2, -.2, H), (20.2, 18.2, H + .5), "#cfd0cd", "beton"); joints(m, -6, 20, 6.2, H, 0, 2.6, 1.37)
-    persiennes(m, 4.6, 19.6, 6.5, 8.6, -.02); persiennes(m, -3.4, 3.2, 1.2, 5.6, 2)
-    for i in range(4): m.baie(5 + i * 3.5, 1, 2.6, 3.6, 2, "#8c8f90", 2)
+    m = Place(); g, g2 = "#cbcdca", "#b4b6b3"; H = 14.4; v_ = lambda a, b: (a, b, .5, 3.5, "v")
+    m.boite((-4, 2, 4.1), (19, 17, 6.2), g2, "beton"); murs4(m, -4, 19, 2, 17, 0, 4.1, g2, "#ece9e0", F=[(2.4, 5.6, 0, 2.8, "p")] + [v_(9 + k * 3.5, 11.6 + k * 3.5) for k in range(4)], D=[v_(1.5, 4.5), v_(6, 8.6)], G=[v_(8, 12)], kext="beton", cadre="#8c8f90"); dedans_siege(m); m.boite((-6, 0, 6.2), (20, 18, H), g, "beton"); m.boite((-6.2, -.2, H), (20.2, 18.2, H + .5), "#cfd0cd", "beton"); joints(m, -6, 20, 6.2, H, 0, 2.6, 1.37)
+    persiennes(m, 4.6, 19.6, 6.5, 8.6, -.02); persiennes(m, -3.4, 3.2, 3.1, 5.6, 2)
     for i, l in enumerate(faces(m, -6, 20, 0, 18)): joints(m, -l, l, 6.2, H, 0, 2.6, 1.37); persiennes(m, -l + 1, l - 1, 8.9 if i != 1 else 7, 10.9 if i != 1 else 9, 0)
-    for i, l in enumerate(faces(m, -4, 19, 2, 17)): rangs(m, -l, l, 5, 0, (1.4,), 2, 2.6)
     # panneau carré à l'angle, comme sur la photo
     m.boite((-5.4, -.5, 10), (-1.4, -.02, 14), "#e39a2c"); m.boite((-5.2, -.56, 10.2), (-1.6, -.4, 13.8), "#f7f6f1"); lettres(m, "CEET", -3.4, 11.5, 1.05, -.57, "#d8232a"); m.boite((-4.9, -.6, 10.75), (-1.9, -.55, 10.95), "#f2c400"); m.boite((-4.9, -.6, 13.05), (-1.9, -.55, 13.25), "#f2c400")
     # aile basse blanche : claustras et bandeau de fenêtres à poteaux
@@ -47,10 +45,10 @@ def ceet_siege(): # siège de la CEET : gros bloc de plaques de béton gris en p
     m.boite((9.6, -6.12, 2.7), (20, -6.02, 4.4), "#f7f6f1"); m.ens = (14.8, -6.18, 2.85, 9.6, 1.4); return m
 @lieu
 def ceet_agence(): # agence CEET : mur blanc, gros pilier au panneau cerclé d'orange, cour pavée, bâtiment blanc à un étage
-    m = M(); b = "#eeeae0"; m.boite((-11, 1, 0), (11, 10, 7.4), b, "mur0"); m.boite((-11.3, .6, 7.4), (11.3, 10.3, 7.9), "#d9d4c6", "beton"); m.boite((-11, .3, 3.55), (11, 1, 3.75), "#d9d4c6"); m.boite((-11.05, .95, 0), (11.05, 10.05, .7), "#c98a3c", "mur0")
-    rangs(m, -11, -1, 3, 1, (1.1, 4.7), 1.9, 1.7, cadre="#4a5258"); rangs(m, 3.4, 11, 2, 1, (1.1, 4.7), 2, 1.7, cadre="#4a5258"); m.baie(-.6, .1, 3.6, 2.7, 1, "#e07a24", 3); m.boite((-1.2, -1, 3), (3.8, 1, 3.3), "#e07a24")
+    m = Place(); b = "#eeeae0"; m.boite((-11, 1, 3.55), (11, 10, 7.4), b, "mur0"); v_ = lambda a, l=1.9: (a, a + l, 1.1, 2.8, "v"); murs4(m, -11, 11, 1, 10, 0, 3.55, b, "#f1ece0", F=[v_(.8), v_(4), v_(7.2), (10.4, 14, 0, 2.8, "p"), v_(15.4, 2), v_(18.6, 2)], D=[v_(1), v_(5)], A=[v_(3), v_(8), v_(14)], G=[v_(5)], cadre="#4a5258"); dedans_ceet(m); m.boite((-11.3, .6, 7.4), (11.3, 10.3, 7.9), "#d9d4c6", "beton"); m.boite((-11, .3, 3.55), (11, 1, 3.75), "#d9d4c6"); [m.boite(p, q, "#c98a3c", "mur0") for p, q in (((-11.13, .84, 0), (-.62, .9, .7)), ((3.02, .84, 0), (11.13, .9, .7)), ((-11.13, 10.1, 0), (11.13, 10.16, .7)), ((-11.17, .84, 0), (-11.1, 10.16, .7)), ((11.1, .84, 0), (11.17, 10.16, .7)))]
+    rangs(m, -11, -1, 3, 1, (4.7,), 1.9, 1.7, cadre="#4a5258"); rangs(m, 3.4, 11, 2, 1, (4.7,), 2, 1.7, cadre="#4a5258"); porte_(m, -.5, 1.2, 1.3, 2.7, 1.2, "#e07a24"); porte_(m, 2.9, 1.2, 1.85, 2.7, 1.2, "#e07a24"); m.boite((-1.2, -1, 3), (3.8, 1, 3.3), "#e07a24")
     for i in range(3): m.boite((-.9 + i * 1.75, .8, 4.4), (-.7 + i * 1.75, 1, 7.4), "#e07a24")
-    for l in faces(m, -11, 11, 1, 10): rangs(m, -l, l, 3, 0, (1.2, 4.7), 1.4, 1.4, cadre="#4a5258")
+    for l in faces(m, -11, 11, 1, 10): rangs(m, -l, l, 3, 0, (4.7,), 1.4, 1.4, cadre="#4a5258")
     m.f([(-11.5, -7, .03), (11.5, -7, .03), (11.5, 1, .03), (-11.5, 1, .03)], "#a88a72", "galets")
     for x0, x1 in ((-12, -8.4), (4, 12)): m.boite((x0, -8, 0), (x1, -7.6, 2.7), b, "mur0"); m.boite((x0, -8.05, 0), (x1, -7.55, .45), "#c98a3c", "mur0"); m.boite((x0 - .05, -8.1, 2.7), (x1 + .05, -7.5, 2.85), "#d9d4c6")
     m.boite((-7.2, -8.3, 0), (-4, -7.3, 3.2), b, "mur0"); m.boite((-7.25, -8.35, 0), (-3.95, -7.25, .5), "#c98a3c", "mur0") # pilier
@@ -62,13 +60,15 @@ def ceet_agence(): # agence CEET : mur blanc, gros pilier au panneau cerclé d'o
     m.boite((1.2, -7.85, .1), (3.4, -7.75, 2.5), "#b98f4e", "tole2"); citerne(m, 7, 7, 7.9); m.ens = (-5.6, -8.58, 3.45, 3.7, 1.25); return m
 @lieu
 def yas_agence(): # agence Yas : trois niveaux blancs et orangés à l'angle arrondi, bas jaune et portes bleues, grands panneaux sur le toit
-    m = M(); J, O, B, W_ = "#f6bd12", "#f0a030", "#12357f", "#f2efe8"
+    m = Place(); J, O, B, W_ = "#f6bd12", "#f0a030", "#12357f", "#f2efe8"
     def plan(d): # contour élargi de d, coin avant droit arrondi
         r = 4.2 + d; return [(-11.5 - d, -d), (7.3, -d)] + [(7.3 + r * sin(a), 4.2 - r * cos(a)) for a in (.39, .79, 1.18)] + [(11.5 + d, 4.2), (11.5 + d, 12 + d), (-11.5 - d, 12 + d)]
     def bande(d, z0, z1, c, k="mur0", dessus=None): m.prisme(plan(d), z0, z1, c, k, dessus=dessus); m.f([(*p, z0) for p in plan(d)][::-1], c)
-    bande(0, 0, 4, J); bande(.55, 3.9, 5, O); bande(.1, 5, 13.2, O); bande(.45, 5, 5.9, W_); bande(.45, 7.6, 9.3, W_); bande(.45, 11, 13.6, W_, dessus="#b9b4a8")
-    m.boite((-11.6, -.12, 0), (7.3, 0, .5), B)
-    for i, (x, l) in enumerate(((-11, 2.6), (-7.8, 3.6), (-3.6, 3.6), (.6, 3.2), (4.4, 2.7))): m.boite((x - .15, -.14, .4), (x + l + .15, -.02, 3.4), B); m.baie(x, .2 if i in (1, 3) else .9, l, 3 if i in (1, 3) else 2.3, -.14, "#e9ecef", 2 if l < 3 else 3)
+    Q = plan(0); v_ = lambda a, b, z=.9: (a, b, z, 3.2, "v"); w_ = dict(cadre="#e9ecef", verre="#2f6f78"); m.paroi(Q[0], Q[1], 0, 4, J, "#f7e3a0", [v_(.5, 3.1), (3.7, 7.3, 0, 3.2, "p"), v_(7.9, 11.5), (12.1, 15.3, 0, 3.2, "p"), v_(15.9, 18.6)], **w_)
+    for p, q in zip(Q[1:5], Q[2:6]): m.paroi(p, q, 0, 4, J, "#f7e3a0", [v_(.15, math.dist(p, q) - .15)], **w_)
+    m.paroi(Q[5], (11.5, 12), 0, 4, J, "#f7e3a0", [v_(.4, 6.3, .3)], **w_); m.paroi((11.5, 12), (-11.5, 12), 0, 4, J, "#f4f1ea", [v_(3, 6), v_(14, 18)], **w_); m.paroi((-11.5, 12), (-11.5, 0), 0, 4, J, "#f4f1ea", **w_); dedans_yas(m); bande(.55, 3.9, 5, O); bande(.1, 5, 13.2, O); bande(.45, 5, 5.9, W_); bande(.45, 7.6, 9.3, W_); bande(.45, 11, 13.6, W_, dessus="#b9b4a8")
+    [m.boite((a, -.19, 0), (b, -.11, .5), B) for a, b in ((-11.6, -7.95), (-4.05, .45), (3.95, 7.3))]
+    for x, l, p in ((-11, 2.6, 0), (-7.8, 3.6, 1), (-3.6, 3.6, 0), (.6, 3.2, 1), (4.4, 2.7, 0)): [m.boite(a, b, B) for a, b in (((x - .15, -.18, .4), (x, -.11, 3.4)), ((x + l, -.18, .4), (x + l + .15, -.11, 3.4)), ((x - .15, -.18, 3.2), (x + l + .15, -.11, 3.4)))]; p and (porte_(m, x + .08, .15, 1.35, 3.0, 1.2, B), porte_(m, x + l - .08, .15, 1.8, 3.0, 1.2, B))
     for z in (6.05, 9.45):
         for x in (-10.8, -6.9, -3, .9): m.baie(x, z, 3, 1.4, -.1, "#dfe5e6", 3, verre="#2f6f78")
         m.baie(4.8, z, 2.2, 1.4, -.1, "#dfe5e6", 2, verre="#2f6f78")
@@ -76,7 +76,6 @@ def yas_agence(): # agence Yas : trois niveaux blancs et orangés à l'angle arr
         for a0, a1 in ((.06, .36), (.43, .75), (.82, 1.14), (1.21, 1.51)): r = 4.36; P = [(7.3 + r * sin(a), 4.2 - r * cos(a)) for a in (a0, a1)]; m.f([(*P[0], z), (*P[1], z), (*P[1], z + 1.4), (*P[0], z + 1.4)], "#2f6f78", "vitre")
     for i, l in enumerate(faces(m, -11.6, 11.6, -.1, 12.1)):
         for z in (6.05, 9.45): rangs(m, -l + (4.6 if i == 0 else .4), l - .4, 2 if i != 1 else 5, 0, (z,), 2.4, 1.3, c="#2f6f78")
-        if i == 0: m.boite((-1.5, -.12, .4), (5, -.02, 3.4), B); m.baie(-1.2, .3, 5.9, 2.9, -.12, "#e9ecef", 4)
     # bandeaux bleus au-dessus des portes, nom en lettres simples
     for x, l in ((-7.4, 5.2), (3, 4.4)): m.boite((x - l / 2, -.75, 3.75), (x + l / 2, -.5, 5.1), B); lettres(m, "yas", x, 4.05, .8, -.76, "#ffd21f")
     m.boite((-1.9, -.62, 11.7), (6.2, -.4, 13.3), J); lettres(m, "yas TOGO", 2.1, 12.05, .95, -.63, B)
@@ -85,25 +84,26 @@ def yas_agence(): # agence Yas : trois niveaux blancs et orangés à l'angle arr
         for i in range(n): x = x0 + .4 + (x1 - x0 - .8) * i / (n - 1); m.tube([(x, y + .4, 13.6), (x, y + .4, 18)], .06, "#5a5e62", n=4); m.tube([(x, y + 2.2, 13.6), (x, y + .4, 16.6)], .05, "#5a5e62", n=4)
     citerne(m, -6, 8.5, 13.6); m.f([(-12, -4, .03), (12, -4, .03), (12, 0, .03), (-12, 0, .03)], "#b7a48c", "galets"); m.ens = (-2.3, -.78, 3.85, 4.8, 1.15); return m
 def cours_(n): # lycée Cours Lumière : portique gris sombre, façade de verre bleu, tour ronde vitrée, ailes beiges à piliers, nom rouge sur le toit
-    m = M(); H = 1 + 3.5 * n; b, g, v, v2 = "#d6c5a6", "#8d9196", "#3f86d6", "#62a6ea"
-    m.boite((-17, 0, 0), (17, 15, H), b, "mur0"); m.boite((-17.2, -.2, H), (17.2, 15.2, H + .9), "#777b7f", "beton")
+    m = Place(); H = 1 + 3.5 * n; b, g, v, v2 = "#d6c5a6", "#8d9196", "#3f86d6", "#62a6ea"
+    m.boite((-17, 0, 4.4), (17, 15, H), b, "mur0"); v_ = lambda a, l=2.3: (a, a + l, 1.5, 3.3, "v"); w_ = dict(cadre="#e2dccd", verre="#25405e"); C_ = "#ece3cf"
+    m.paroi((-17, 0), (-5.3, 0), 0, 4.4, b, C_, [v_(4.7, 5.3)], **w_); m.paroi((5.2, 0), (17, 0), 0, 4.4, b, C_, [v_(1.4), v_(5), v_(8.8)], **w_); m.paroi((17, 0), (17, 15), 0, 4.4, b, C_, [v_(1.6, 2.6), v_(9.5, 3)], **w_); m.paroi((17, 15), (-17, 15), 0, 4.4, b, C_, [v_(k, 2.6) for k in (1.5, 5.5, 13, 17, 24, 28.5)], **w_); m.paroi((-17, 15), (-17, 0), 0, 4.4, b, C_, [(6.8, 8.6, 1.2, 3.2, "v")], **w_); dedans_cours(m); m.boite((-17.2, -.2, H), (17.2, 15.2, H + .9), "#777b7f", "beton")
     # portique : deux montants et une poutre qui dépassent du toit
-    m.boite((-17.6, -1.6, 0), (-15.7, 5, H + 3.4), g, "beton"); m.boite((-6.9, -1.6, 0), (-5.3, 3, H + 3.4), g, "beton"); m.boite((-17.6, -1.6, H + 1.6), (-5.3, 5, H + 3.4), g, "beton"); joints(m, -17.6, -15.7, 0, H + 3.4, -1.6, 3, 1.75, "#63676b"); joints(m, -6.9, -5.3, 0, H + 3.4, -1.6, 3, 1.75, "#63676b"); joints(m, -15.7, -6.9, H + 1.6, H + 3.4, -1.6, 1.5, 3, "#63676b")
+    m.boite((-17.6, -1.6, 4.4), (-15.7, 5, H + 3.4), g, "beton"); m.boite((-6.9, -1.6, 4.4), (-5.3, 3, H + 3.4), g, "beton"); [m.boite(p, q, g, "beton") for p, q in (((-17.6, -1.6, 0), (-15.7, -.13, 4.4)), ((-17.6, -.13, 0), (-17.13, 5, 4.4)), ((-6.9, -1.6, 0), (-5.3, -.13, 4.4)))]; [m.bloc((x, -1.6, 0), (X, 0, 4.4)) for x, X in ((-17.6, -15.7), (-6.9, -5.3))]; m.boite((-17.6, -1.6, H + 1.6), (-5.3, 5, H + 3.4), g, "beton"); joints(m, -17.6, -15.7, 0, H + 3.4, -1.6, 3, 1.75, "#63676b"); joints(m, -6.9, -5.3, 0, H + 3.4, -1.6, 3, 1.75, "#63676b"); joints(m, -15.7, -6.9, H + 1.6, H + 3.4, -1.6, 1.5, 3, "#63676b")
     m.boite((-15.7, -.9, 0), (-12.4, 0, H + 1.6), b, "mur0"); m.boite((-12.4, -1.1, 3.9), (-6.9, 0, H + 1.6), "#1d3d66")
     for i in range(n): # verre bleu par panneaux, fenêtres de la bande beige
         z = 1 + 3.5 * i; i and [m.f([(-12.4 + j * 1.1 + .04, -1.13, z + q * 1.75 + .05), (-11.3 + j * 1.1 - .04, -1.13, z + q * 1.75 + .05), (-11.3 + j * 1.1 - .04, -1.13, z + q * 1.75 + 1.7), (-12.4 + j * 1.1 + .04, -1.13, z + q * 1.75 + 1.7)], v if (i * 3 + j + q) % 4 else v2, "vitre") for j in range(5) for q in (0, 1)]
         vit(m, -15.2, z + .9, 2.3, 1.7, -.9, "#25405e", "#a9b0b6"); m.boite((-15.7, -1.15, z + 3), (-12.4, -.9, z + 3.3), g)
-        for x in (6.4, 10.2, 14): vit(m, x, z + .9, 2.3, 1.7, 0, "#25405e", "#a9b0b6"); m.boite((x - .3, -.35, z + 2.8), (x + 2.6, 0, z + 3), "#a99a7f")
+        for x in (6.4, 10.2, 14): i and vit(m, x, z + .9, 2.3, 1.7, 0, "#25405e", "#a9b0b6"); m.boite((x - .3, -.35, z + 2.8), (x + 2.6, 0, z + 3), "#a99a7f")
     for x in (5, 9, 12.8, 16.5): m.boite((x, -1.1, 0), (x + 1, 0, H + 1.6), g, "beton"); joints(m, x, x + 1, 0, H + 1.6, -1.1, 3, 1.75, "#63676b")
     r = 5.2; N = 14; A = [pi + pi * i / N for i in range(N + 1)]; Q = [(r * cos(a), .6 + r * sin(a)) for a in A] # tour ronde
     for i in range(N):
-        p, q = Q[i], Q[i + 1]; m.f([(*p, 0), (*q, 0), (*q, 3.9), (*p, 3.9)], "#3a3f46", "beton"); m.f([(*p, H + .4), (*q, H + .4), (*q, H + 2.2), (*p, H + 2.2)], g, "beton"); m.f([(*p, H + 2.2), (*q, H + 2.2), (0, .6, H + 2.2)], "#777b7f")
+        p, q = Q[i], Q[i + 1]; ou = abs(p[0] + q[0]) < 3.2; m.paroi(p, q, 2.9 if ou else 0, 4.4, "#3a3f46", C_, [] if ou or i in (0, N - 1) else [(.12, math.dist(p, q) - .12, .9, 3.1, "v")], ep=.14, **w_); m.f([(*p, H + .4), (*q, H + .4), (*q, H + 2.2), (*p, H + 2.2)], g, "beton"); m.f([(*p, H + 2.2), (*q, H + 2.2), (0, .6, H + 2.2)], "#777b7f")
         for k in range(2 * (n - 1)): z = 4.1 + k * (H - 3.9) / (2 * n - 2); m.f([(*p, z), (*q, z), (*q, z + (H - 3.9) / (2 * n - 2)), (*p, z + (H - 3.9) / (2 * n - 2))], v if (i * 2 + k * 3) % 5 else v2, "vitre")
         m.tube([(p[0] * 1.006, p[1] - .02, 3.9), (p[0] * 1.006, p[1] - .02, H + .4)], .055, "#1a3558", n=3, bouts=False)
     for k in range(n): z = 3.95 + k * (H - 3.6) / (n - 1); z < H + .3 and m.tube([(x * 1.008, y - .03, z) for x, y in Q], .06, "#1a3558", n=3, bouts=False)
-    m.boite((-2.2, -5.1, .1), (2.2, -4.3, 3), "#1c3340", "vitre"); m.boite((-3.4, -7, 3.2), (3.4, -4, 3.6), g, "beton"); [m.tube([(x, -6.6, 0), (x, -6.6, 3.2)], .14, "#d8d8d4", n=8) for x in (-3, 3)]
+    m.boite((-3.4, -7, 3.2), (3.4, -4, 3.6), g, "beton"); [m.tube([(x, -6.6, 0), (x, -6.6, 3.2)], .14, "#d8d8d4", n=8) for x in (-3, 3)]
     for i, l in enumerate(faces(m, -17, 17, 0, 15)): # côtés et arrière : grille régulière de fenêtres
-        rangs(m, -l + .6, l - .6, 4 if i != 1 else 8, 0, [1.9 + 3.5 * k for k in range(n)], 2 if i != 1 else 2.4, 1.6, c="#25405e", cadre="#e2dccd"); m.boite((-l - .1, -.3, 0), (-l + .9, 0, H + .9), g, "beton"); m.boite((l - .9, -.3, 0), (l + .1, 0, H + .9), g, "beton")
+        rangs(m, -l + .6, l - .6, 4 if i != 1 else 8, 0, [1.9 + 3.5 * k for k in range(1, n)], 2 if i != 1 else 2.4, 1.6, c="#25405e", cadre="#e2dccd"); m.boite((-l - .1, -.3, 0), (-l + .9, 0, H + .9), g, "beton"); m.boite((l - .9, -.3, 0), (l + .1, 0, H + .9), g, "beton")
         if i == 1: m.boite((-8.5, -.5, H + 1), (3.5, -.2, H + 2.9), "#f4f1ea"); lettres(m, "Cours Lumière", -2.5, H + 1.5, 1.05, -.51, "#c8202e")
     m.boite((6, 4, H + .9), (13, 11, H + 3.6), b, "mur0"); citerne(m, -10, 11, H + .9); m.boite((5.4, -1.35, H + 1.7), (17.2, -1.1, H + 3.7), "#f4f1ea"); lettres(m, "Cours Lumière", 11.3, H + 2.25, 1.08, -1.36, "#c8202e"); [m.tube([(x, -1.1, H + 2.6), (x, 1.5, H + .9)], .06, "#5a5e62", n=4) for x in (6, 11, 16.8)]
     # clôture de tôle rayée, portail, plots orange et blancs

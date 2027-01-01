@@ -12,6 +12,6 @@ void vertex() {
 	mo = vec3(m.x, -0.10 * t, m.y) + p * t; VERTEX = (inverse(MODEL_MATRIX) * vec4(mo, 1.0)).xyz;
 }
 void fragment() {
-	vec3 n = normalize(cross(dFdy(mo), dFdx(mo))); if (dot(n, CAMERA_POSITION_WORLD - mo) < 0.0) { n = -n; } vec4 t = texture(terre, (abs(n.y) > 0.6 ? pl.xz : pl.xy + pl.zz) * 0.33); n = normalize(n + vec3(t.r - 0.5, 0.0, t.g - 0.5) * 0.9);
-	vec3 c = mix(lin(vec3(0.47, 0.44, 0.41)), lin(vec3(0.60, 0.45, 0.34)), cas) * (0.45 + 1.0 * t.b); c = mix(c, lin(vec3(0.36, 0.40, 0.20)), smoothstep(0.75, 0.95, n.y) * 0.35 * t.a); ALBEDO = c * smoothstep(-0.05, 0.12, mo.y + 0.03); ROUGHNESS = 0.82; SPECULAR = 0.35; NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+	vec3 n = normalize(cross(dFdy(mo), dFdx(mo))); if (dot(n, CAMERA_POSITION_WORLD - mo) < 0.0) { n = -n; } vec4 t = texture(terre, (abs(n.y) > 0.6 ? pl.xz : pl.xy + pl.zz) * 0.33); n = normalize(n + vec3(t.r - 0.5, 0.0, t.g - 0.5) * 1.7);
+	vec3 c = mix(lin(vec3(0.47, 0.44, 0.41)), lin(vec3(0.60, 0.45, 0.34)), cas) * (0.15 + 1.6 * t.b); c = mix(c, lin(vec3(0.36, 0.40, 0.20)), smoothstep(0.75, 0.95, n.y) * 0.35 * t.a); ALBEDO = c * smoothstep(-0.05, 0.12, mo.y + 0.03); ROUGHNESS = 0.82; SPECULAR = 0.35; NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 }

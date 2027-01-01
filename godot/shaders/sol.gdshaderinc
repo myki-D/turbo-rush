@@ -14,13 +14,17 @@ uniform sampler2D plan : source_color, filter_linear, repeat_disable; uniform fl
 float caustique(vec2 p, float t) { mat2 m = mat2(vec2(-2.0, -1.0), vec2(1.0, -2.0)) * 0.42; vec3 a = vec3(p, t); float r = 9.0; for (int i = 0; i < 3; i++) { a.xy = m * a.xy; a.z *= 1.05; r = min(r, length(0.5 - fract(a.xy + 0.35 * sin(a.yx * 1.7 + a.z)))); } return pow(r, 5.0) * 26.0; }
 varying vec3 monde;
 void vertex() { monde = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
-const float RELIEF = 48.0; const float PROF = 0.10;
+const float RELIEF = 48.0; const float PROF = 0.14;
 float creux(vec2 p, float l, float k) { vec4 t = textureLod(relief, p / RELIEF, l); return min(1.0, t.r * 0.22 + t.g * k); }
 vec3 bande(float s, float g) { return mix(lin(vec3(0.72, 0.20, 0.14)), lin(vec3(0.90, 0.88, 0.83)), step(0.5, fract(s / 3.2))) * (0.70 + 0.35 * g); }
 #ifdef LEGER
+#define TERREF vec4(0.5)
+#define BF vec4(0.5)
 #define TERRE2 t1
 #define B2 b1
 #else
+#define TERREF texture(terre, p.yx / 1.27 + 0.19)
+#define BF texture(bitume, q.yx / 0.47 + 0.23)
 #define TERRE2 texture(terre, p / 23.0 + 0.37)
 #define B2 texture(bitume, q / 11.0)
 #endif
@@ -29,11 +33,12 @@ void fragment() {
 	vec4 c = texture(carte, uz), z = texture(zones, uz); { vec4 k = texelFetch(carte, clamp(ivec2(uz * vec2(textureSize(carte, 0))), ivec2(0), textureSize(carte, 0) - 1), 0); if (abs(k.a - c.a) > 2.0 || abs(k.g - c.g) > 2.5 || abs(k.b - c.b) > 2.5) { c.gba = k.gba; } } // pas de mélange entre deux rues
 	 float px = max(fwidth(p.x) + fwidth(p.y), 0.002), e = c.r, am = abs(c.b); int ty = int(floor(c.a / 32.0)); float aut = c.a - float(ty) * 32.0 - 6.0; bool ds = all(greaterThan(uz, vec2(0.0))) && all(lessThan(uz, vec2(1.0))); if (!ds) { e = 40.0; ty = 0; aut = 20.0; }
 	float gros = bruit(grain, p / 9.0), g2 = nuage(grain, p / 34.0), g3 = nuage(grain, p / 3.1); vec4 t1 = texture(terre, p / 5.3), t2 = TERRE2;
+	float prs = 1.0 - smoothstep(0.006, 0.03, px); vec4 tf = TERREF; // grain fin, de près
 	// terre, sable de rue, herbe sèche, plage
-	float vert = smoothstep(0.50, 0.66, g2 + (t1.b - 0.5) * 0.3 + z.b * 0.45 - 0.05); vec3 col = mix(mix(laterite, orange, smoothstep(0.42, 0.62, nuage(grain, p / 71.0 + 5.0))), plage, z.g) * (0.66 + 0.62 * t1.b); col = mix(col, mix(herbe, lin(vec3(0.62, 0.56, 0.36)), smoothstep(0.35, 0.7, g3) * (1.0 - z.b * 0.7)) * (0.5 + 0.95 * t1.b), vert * (1.0 - z.g)); col *= 0.80 + 0.40 * t2.b;
-	float mir = 0.0, om = 1.0, rug = 0.95, spec = 0.2; vec3 n = normalize(vec3((t1.r - 0.5) * 1.3 + (t2.r - 0.5) * 0.6, 1.0, (t1.g - 0.5) * 1.3 + (t2.g - 0.5) * 0.6));
+	float vert = smoothstep(0.50, 0.66, g2 + (t1.b - 0.5) * 0.3 + z.b * 0.45 - 0.05); vec3 col = mix(mix(laterite, orange, smoothstep(0.42, 0.62, nuage(grain, p / 71.0 + 5.0))), plage, z.g) * (0.34 + 1.26 * t1.b) * (1.0 + (tf.b - 0.5) * 1.5 * prs); col = mix(col, mix(herbe, lin(vec3(0.62, 0.56, 0.36)), smoothstep(0.35, 0.7, g3) * (1.0 - z.b * 0.7)) * (0.16 + 1.63 * t1.b), vert * (1.0 - z.g)); col *= 0.64 + 0.72 * t2.b;
+	float mir = 0.0, om = 1.0, rug = 0.95, spec = 0.2; vec3 n = normalize(vec3((t1.r - 0.5) * 1.9 + (t2.r - 0.5) * 0.9 + (tf.g - 0.5) * 1.1 * prs, 1.0, (t1.g - 0.5) * 1.9 + (t2.g - 0.5) * 0.9 + (tf.r - 0.5) * 1.1 * prs));
 	if (z.g > 0.3) { col = mix(col, col * 0.62, smoothstep(0.40, 0.49, z.r)); rug = mix(rug, 0.45, smoothstep(0.43, 0.49, z.r)); }
-	float loin = 1.0 - smoothstep(45.0, 110.0, d);
+	float loin = 1.0 - smoothstep(70.0, 170.0, d);
 	if (e < 4.2) {
 		bool goudron = ty < 2 || ty == 4; float bord = ty == 3 ? 1.4 * (gros - 0.5) + 0.8 * (g3 - 0.5) : 0.0, fl = ty == 3 ? 0.9 : px, route = 1.0 - smoothstep(-fl, fl, e + bord);
 		float kerb = ty == 3 || ty == 4 ? 0.0 : (1.0 - route) * (1.0 - smoothstep(0.32 - px, 0.32 + px, e)), trot = goudron && ty != 4 ? (1.0 - route) * (1.0 - kerb) * (1.0 - smoothstep(3.0 - px, 3.0 + px, e + (gros - 0.5) * 0.5)) : 0.0;
@@ -48,13 +53,13 @@ void fragment() {
 #ifndef LEGER
 				if (loin > 0.0 && pas > 0) { float s = 1.0 / float(pas), hh = 0.0; vec2 st = -v.xz / max(v.y, 0.14) * PROF * loin * s; float a = creux(q, l, k), b = a; for (int i = 0; i < pas; i++) { if (a <= hh) { break; } b = a; hh += s; q += st; a = creux(q, l, k); } if (hh > 0.0) { float u = a - hh, w = b - hh + s, y = w / max(1e-4, w - u); q += st * (y - 1.0); cr = hh + s * (y - 1.0); } }
 #endif
-				vec4 r = textureLod(relief, q / RELIEF, l), b1 = texture(bitume, q / 1.7), b2 = B2; float eps = max(0.04, exp2(l) * 0.03);
+				vec4 r = textureLod(relief, q / RELIEF, l), b1 = texture(bitume, q / 1.7), b2 = B2, bf = BF; float eps = max(0.04, exp2(l) * 0.03);
 #ifdef LEGER
 				vec2 g = vec2(0.0);
 #else
 				vec2 g = loin > 0.0 ? vec2(creux(q + vec2(eps, 0.0), l, k) - creux(q - vec2(eps, 0.0), l, k), creux(q + vec2(0.0, eps), l, k) - creux(q - vec2(0.0, eps), l, k)) * PROF / (2.0 * eps) * loin : vec2(0.0);
 #endif
-				as = lin(vec3(0.50, 0.485, 0.47)) * (0.62 + 0.75 * b1.b) * (0.78 + 0.44 * b2.a) * (0.88 + 0.26 * g2); float voie = ty == 0 ? abs(fract((am - 1.5) / 5.6) - 0.5) : abs(am / 4.0 - 1.0); as *= 1.0 - 0.13 * smoothstep(0.30, 0.10, abs(voie - 0.17)); // traces des roues
+				as = lin(vec3(0.50, 0.485, 0.47)) * (0.30 + 1.38 * b1.b) * (0.64 + 0.72 * b2.a) * (1.0 + (bf.b - 0.5) * 1.3 * prs) * (0.84 + 0.34 * g2); float voie = ty == 0 ? abs(fract((am - 1.5) / 5.6) - 0.5) : abs(am / 4.0 - 1.0); as *= 1.0 - 0.13 * smoothstep(0.30, 0.10, abs(voie - 0.17)); // traces des roues
 				as = mix(as, as * 0.8, smoothstep(0.64, 0.67, bruit(grain, p / 13.0 + 40.0)) * 0.6); as = mix(as, laterite * (0.55 + 0.6 * t1.b), poussiere * 0.6);
 				float us = 0.45 + 0.55 * smoothstep(0.32, 0.6, b1.b + g2 - 0.45), li = 0.0;
 				if (aut > 1.0) {
@@ -70,7 +75,7 @@ void fragment() {
 				if (ty < 2 && aut > 11.0) { float ca = fract(c.g / 83.0 + 0.6) * 83.0; float ra = step(ca, 6.5) * step(0.8, am) * step(am, 2.5 + 1.6 * bruit(grain, floor(vec2(c.g / 83.0, 3.0)) * 9.0)); float bo = min(min(ca, 6.5 - ca), am - 0.8); as = mix(as, lin(vec3(0.33, 0.325, 0.32)) * (0.7 + 0.6 * b1.b), ra * 0.8); as *= 1.0 - 0.5 * ra * (1.0 - smoothstep(0.03, 0.08 + px, bo)); } // tranchées rebouchées
 				if (ty < 2 && aut > 0.0 && aut < 22.0) { as *= 1.0 - 0.30 * smoothstep(0.52, 0.72, g3) * smoothstep(22.0, 6.0, aut) * smoothstep(0.9, 0.2, abs(voie - 0.02)); } // huile avant les feux
 				float fq = smoothstep(0.56, 0.66, bruit(grain, p / 61.0 + 37.3)) * humide; eau = ty == 4 ? 0.0 : max(smoothstep(0.50, 0.58, r.b * fq), smoothstep(0.62, 0.74, cr) * humide * fq) * (1.0 - smoothstep(120.0, 260.0, d)); float mo = smoothstep(0.05, 0.45, max(r.b * fq, eau)); as *= 1.0 - 0.45 * mo;
-				nr = normalize(vec3(g.x + (b1.r - 0.5) * 0.8 * loin, 1.0, g.y + (b1.g - 0.5) * 0.8 * loin)); ru = mix(mix(0.9, 0.72, b1.b * 0.6), 0.45, mo); so = 1.0 - 0.5 * cr;
+				nr = normalize(vec3(g.x + ((b1.r - 0.5) * 2.2 + (bf.g - 0.5) * 2.0 * prs) * loin, 1.0, g.y + ((b1.g - 0.5) * 2.2 + (bf.r - 0.5) * 2.0 * prs) * loin)); ru = mix(mix(0.9, 0.72, b1.b * 0.6), 0.45, mo); so = 1.0 - 0.5 * cr;
 			} else if (ty == 2) { // pavés autobloquants
 				vec2 q = p / vec2(0.26, 0.15); q.x += 0.5 * mod(floor(q.y), 2.0) + 0.10 * sin(p.y / 0.15 * 6.283); vec2 f = abs(fract(q) - 0.5); float net = 1.0 - smoothstep(0.02, 0.075, px), j = max(smoothstep(0.42, 0.475, f.x), smoothstep(0.37, 0.45, f.y)) * net; as = lin(vec3(0.60, 0.555, 0.50)) * (0.74 + 0.42 * bruit(grain, floor(q) * 7.3)) * (0.78 + 0.44 * g2) * (0.86 + 0.28 * t2.b); as = mix(as, laterite * 0.55, j * 0.75); as = mix(as, laterite * (0.6 + 0.6 * t1.b), max(poussiere * 0.8, smoothstep(0.56, 0.75, gros * 0.5 + g3 * 0.5) * 0.7)); nr = normalize(vec3((fract(q.x) - 0.5) * j * 0.9, 1.0, (fract(q.y) - 0.5) * j * 0.9)); ru = 0.86;
 			} else { // rue de sable : ornières
