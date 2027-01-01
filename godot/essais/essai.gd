@@ -183,6 +183,37 @@ func _go() -> void:
 						if not no.visible: continue
 						var x: int = fa.call(mm.mesh) * mm.visible_instance_count; t[k] += x; c[k] += mm.mesh.get_surface_count(); if k: l.append([x / 1000, m, mm.visible_instance_count])
 				l.sort(); l.reverse(); print("niveau %d %s : près %d k en %d appels, couronne %d k en %d appels ; image %d k, %d appels" % [jeu.niveau, ou, t[0] / 1000, c[0], t[1] / 1000, c[1], RenderingServer.get_rendering_info(1) / 1000, RenderingServer.get_rendering_info(2)]); print("   ", l.slice(0, 14)); var mi := q.milieu; q.milieu = 1.0 + q.rayon; q._centre = Vector2.INF; q.suivre(v.global_position, true); q.regarder(jeu.camera); jeu.set_process(false); await attendre(6); print("    sans couronne : %d k, %d appels" % [RenderingServer.get_rendering_info(1) / 1000, RenderingServer.get_rendering_info(2)]); q.milieu = mi; q._centre = Vector2.INF; jeu.set_process(true)
+		"tournee": # tournee : s'arrête à six endroits, pour comparer le navigateur et la version normale
+			for k in 6:
+				var ou: Vector2 = [Vector2(-576, -985), Vector2(-300, 60), Vector2(-453, 250), Vector2(-100, 320), Vector2(700, -400), Vector2(-1000, -1250)][k]; jeu.aller(ou); await attendre(70); if OS.has_feature("web"): print("POSE ", k); await get_tree().create_timer(5.0).timeout
+				else: await photo("tn%d" % k)
+		"facades": await _facades(a[1]) # facades : peint les vraies façades sur une planche, pour les boîtes lointaines ; à refaire quand un modèle de bâtiment change (voir outils/facades.sh)
+		"allege": # allege : ce que pèse chaque bâtiment, entier puis allégé
+			var q: Quartier = jeu.quartier; var fa := func(m: Mesh) -> int: return range(m.get_surface_count()).reduce(func(n: int, i: int) -> int: return n + m.surface_get_array_index_len(i) / 3, 0)
+			var l := []; var t := Vector2.ZERO
+			for m: String in q._milieux:
+				var nb := 0; for c: Vector2i in q._cases[m].values(): nb += c.y
+				var a0: int = fa.call(q._paquets[m].mesh); var a1: int = fa.call(q._milieux[m][0].mesh); l.append([nb * a1 / 1000, m, nb, a0, a1]); t += Vector2(a0, a1) * nb / 1000.0
+			l.sort(); l.reverse(); print("total ville : entier %d k, allégé %d k" % [t.x, t.y]); for x: Array in l.slice(0, 40): print(x)
+			get_tree().quit()
+		"trous": # trous : en roulant, avec des changements de qualité comme sur un téléphone lent, cherche les bâtiments dont ni la boîte ni le vrai modèle n'est affiché
+			var q: Quartier = jeu.quartier; jeu.set_process(false); jeu.set_physics_process(false); jeu.vie.set_process(false); var mt: ShaderMaterial = q._mat_loin; var hz := func(k: Vector2i) -> Vector2: return (Vector2(k) + Vector2(0.5, 0.5)) * q.CASE + q.origine
+			for e: Array in [[20.0, 60.0, 0], [33.0, 20.0, 0], [20.0, 20.0, 90], [6.0, 12.0, 40]]: # vitesse, images par seconde, changement de qualité toutes les n images
+				var p := Vector3(-900, 0, -500); q.portee(85.0); q.suivre(p, true); var tr := {}; var pires := 0; var im := 0; var prof := 0; var dt: float = 1.0 / e[1]; var niv := [85.0, 105.0, 130.0, 85.0]; var att := 0
+				for i in 420:
+					p.x += e[0] * dt; if e[2] and i % int(e[2]) == int(e[2]) - 1: q.portee(niv[(i / int(e[2])) % 4])
+					q.suivre(p, false, Vector3(e[0], 0, 0), dt); im += 1; if not q._file.is_empty(): att += 1
+					var ce: Vector2 = mt.get_shader_parameter("centre"); var an: Vector2 = mt.get_shader_parameter("ancien"); var ra: float = mt.get_shader_parameter("rayon"); var ar: float = mt.get_shader_parameter("ancien_rayon"); var fo: float = mt.get_shader_parameter("fondu"); var nb := 0
+					for m: String in q._cases:
+						if not q._milieux.has(m): continue
+						var f: float = q.ARBRES_MILIEU if q._famille(m) == 1 else q.BAS_MILIEU if q.fiches[m][5] else 1.0; var co: Array = q._contenu.get(m, [PackedInt32Array(), PackedInt32Array()])
+						for k: Vector2i in q._cases[m]:
+							var c: Vector2 = hz.call(k); if c.distance_to(Vector2(p.x, p.z)) > 330.0: continue
+							var la := c.distance_to(ce) < ra * f; var avant := c.distance_to(an) < ar * f; if not (la and (avant or fo <= 0.0)): continue
+							var o: int = q._cases[m][k].x; if not co[0].has(o) and not co[1].has(o): nb += q._cases[m][k].y; tr[m] = tr.get(m, 0) + 1
+					if nb: prof += 1; pires = maxi(pires, nb)
+				print("%2.0f m/s, %2.0f i/s, qualité changée toutes les %d images : images avec des trous %d sur %d, jusqu'à %d modèles absents ; en attente %d ; %s" % [e[0], e[1], e[2], prof, im, pires, att, tr.keys().slice(0, 6)])
+			get_tree().quit()
 		"pesee": # pesee : ce que chaque partie ajoute à l'image, en milliers de triangles et en appels
 			var q: Quartier = jeu.quartier; jeu.aller(Vector2(-300, 60)); await attendre(12); jeu.vie.set_process(false); jeu.set_process(false); await attendre(6)
 			var kt := RenderingServer.get_rendering_info(1) / 1000; var ap := RenderingServer.get_rendering_info(2); print("niveau %d : %d k, %d appels" % [jeu.niveau, kt, ap])
@@ -191,7 +222,8 @@ func _go() -> void:
 				var vu: Array = gr[k].filter(func(n: Node) -> bool: return n.get("visible") == true); for n: Node in vu: n.visible = false
 				await attendre(5); print("   %-20s %5d k  %4d appels  (%d nœuds)" % [k, kt - RenderingServer.get_rendering_info(1) / 1000, ap - RenderingServer.get_rendering_info(2), vu.size()]); for n: Node in vu: n.visible = true
 		"lieu": # lieu <nom> <caméra x,y,z> <cible x,y,z> [images] : une photo n'importe où ; « joueur » pose la voiture sous la cible
-			var c := a[6].split_floats(","); var q := a[7].split_floats(","); v.placer(jeu.quartier.retour(Vector3(q[0], 0, q[2]), Vector3(q[0] - c[0], 0, q[2] - c[2]))); jeu.camera.set_process(false); jeu.camera.fov = 58; jeu.camera.global_position = Vector3(c[0], c[1], c[2]); jeu.camera.look_at(Vector3(q[0], q[1], q[2])); await attendre(int(a[8]) if a.size() > 8 else 20); await photo(a[5])
+			var c := a[6].split_floats(","); var q := a[7].split_floats(","); v.placer(jeu.quartier.retour(Vector3(q[0], 0, q[2]), Vector3(q[0] - c[0], 0, q[2] - c[2]))); jeu.camera.set_process(false); jeu.camera.fov = 58; jeu.camera.global_position = Vector3(c[0], c[1], c[2]); jeu.camera.look_at(Vector3(q[0], q[1], q[2])); if OS.has_environment("LOIN"): var u: Quartier = jeu.quartier; u.portee(1.0); u.milieu = 1.0; u.suivre(v.global_position, true); u.regarder(jeu.camera) # tout en façades peintes
+			await attendre(int(a[8]) if a.size() > 8 else 20); await photo(a[5])
 		"habit": # habit <nom> <clé,clé…> <vues> : chaque habitacle, au volant (v), du siège passager (p), portière ouverte (o), de l'extérieur (e), vers l'arrière (a)
 			jeu.hud.visible = false; jeu.vie.auto_max = 0; v.placer(Transform3D(Basis(Vector3.UP, jeu.quartier.angle_depart), jeu.quartier.depart + Vector3.UP * 0.05)); RenderingServer.render_loop_enabled = false; await attendre(40)
 			for cle: String in a[6].split(","):
@@ -766,3 +798,53 @@ func _interieurs() -> void:
 	ok.append(["elle roule (%.1f m)" % o.distance_to(jeu.voiture.global_position), o.distance_to(jeu.voiture.global_position) > 1.0]); var rate := 0
 	for x: Array in ok: print("ok   " if x[1] else "RATÉ ", x[0]); rate += 0 if x[1] else 1
 	print("intérieurs : %d / %d" % [ok.size() - rate, ok.size()]); get_tree().quit()
+
+## Chaque bâtiment photographié de face, des côtés, de dos et d'en haut, à plat, avec ses ombres : textures/facades.png (transparence : 0 vide, 0,5 couleur du modèle, 1 couleur propre à chaque maison) et donnees/facades.json.
+func _facades(dossier: String) -> void:
+	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://donnees/lome.json")); var F: Dictionary = jeu.quartier.fiches; var FL: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://donnees/loin.json"))
+	jeu.process_mode = Node.PROCESS_MODE_DISABLED; jeu.visible = false; RenderingServer.render_loop_enabled = true; var fiches := {}; var bandes := []
+	var inc := FileAccess.get_file_as_string("res://shaders/bati.gdshaderinc"); inc = inc.replace("\"commun.gdshaderinc\"", "\"res://shaders/commun.gdshaderinc\""); var masque := Shader.new(); masque.code = "shader_type spatial;\nrender_mode cull_disabled, unshaded;\n" + inc.replace("ALBEDO = c; ROUGHNESS = ru;", "c = vec3(m == 1 ? 1.0 : 0.0); em = vec3(0.0); ALBEDO = c; ROUGHNESS = ru;").replace("EMISSION = em + lisere(NORMAL, VIEW, VIEW_MATRIX) * (c + 0.03) * 0.55 * (1.0 - 0.7 * nuit);", "")
+	var noir := ShaderMaterial.new(); noir.shader = Shader.new(); noir.shader.code = "shader_type spatial;\nrender_mode cull_disabled, unshaded;\nvoid fragment() { ALBEDO = vec3(0.0); }"
+	for k: String in d.facades:
+		if k.get_slice("_", 0) in ["cocotier", "palmier", "parasol", "etal", "kiosque", "pirogue", "conteneurs", "manguier", "flamboyant", "v", "moto", "haie", "panneau", "poteau", "lampe", "feu"]: fiches[k] = [0, 0, 0, 0, 0, 0, 0, 0, 0]; continue
+		var f: Array = F[k]; var l := Vector3(f[2] - f[0], f[4], f[3] - f[1]); var o := Vector3((f[0] + f[2]) / 2, 0, -(f[1] + f[3]) / 2); var s := minf(5.0, minf(236.0 / l.y, 150.0 / maxf(l.x, l.z))); var pente: bool = FL[k].pente == 1 and not k.begins_with("villa_")
+		var vues := [[Vector3(0, 0, 1), l.x, l.y, l.z], [Vector3(1, 0, 0), l.z, l.y, l.x], [Vector3(0, 0, -1), l.x, l.y, l.z], [Vector3(-1, 0, 0), l.z, l.y, l.x], [Vector3(0, 1, 0), l.x, l.z, l.y]]; var vp := []
+		for v: Array in vues:
+			for passe in 2:
+				var sv := SubViewport.new(); var t := Vector2i(ceili(v[1] * s) + 8, ceili(v[2] * s) + 8); sv.size = t * 3; sv.own_world_3d = true; sv.transparent_bg = true; sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+				var e := Environment.new(); e.background_mode = Environment.BG_COLOR; e.background_color = Color(0.50, 0.62, 0.78); e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; e.ambient_light_color = Color.WHITE; e.ambient_light_energy = 0.34; e.tonemap_mode = Environment.TONE_MAPPER_LINEAR; var we := WorldEnvironment.new(); we.environment = e; sv.add_child(we)
+				var mm: MultiMesh = jeu.quartier._paquet(Matieres.maille(k)); mm.instance_count = 1; mm.set_instance_transform(0, Transform3D(Basis(), -o)); mm.set_instance_color(0, Color.WHITE); mm.set_instance_custom_data(0, Color(1, 1, 1, 0)); var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; sv.add_child(mi)
+				if passe:
+					var me: Mesh = mm.mesh.duplicate(); mm.mesh = me
+					for i in me.get_surface_count():
+						var m: Material = me.surface_get_material(i); var n: ShaderMaterial = noir
+						if m is ShaderMaterial and m.shader.resource_path.ends_with("bati.gdshader"): n = m.duplicate(); n.shader = masque
+						me.surface_set_material(i, n)
+				var c := Camera3D.new(); c.projection = Camera3D.PROJECTION_ORTHOGONAL; c.keep_aspect = Camera3D.KEEP_HEIGHT; c.size = t.y / s; sv.add_child(c); var mil := Vector3(0, l.y / 2, 0); var haut := Vector3(0, 0, -1) if v[0].y > 0 else Vector3.UP
+				# le coin haut gauche de l'image, à 4 points du bord, tombe exactement sur le coin du bâtiment
+				var droite: Vector3 = haut.cross(v[0]); mil += droite * (t.x - 8 - v[1] * s) / 2 / s - haut * (t.y - 8 - v[2] * s) / 2 / s
+				c.look_at_from_position(mil + v[0] * (v[3] / 2 + 20.0), mil, haut); c.near = 1.0; c.far = 20.0 + (v[3] * 0.25 if v[0].y > 0 and not pente else v[3] + 5.0); c.current = true
+				var so := DirectionalLight3D.new(); so.shadow_enabled = true; so.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL; so.directional_shadow_max_distance = v[3] + 60.0; so.light_energy = 0.46; sv.add_child(so); so.look_at_from_position(Vector3.ZERO, -(v[0] + haut * 0.9 - droite * 0.55), haut); add_child(sv); vp.append(sv)
+		for i in 4: await get_tree().process_frame
+		await RenderingServer.frame_post_draw; var larg := 0; var ht := 0; var im := []; var debut := []; var vide := 0.0; var total := 0.0
+		for i in 5:
+			var x: Image = vp[i * 2].get_texture().get_image(); var y: Image = vp[i * 2 + 1].get_texture().get_image(); var t := x.get_size() / 3
+			for q: Image in [x, y]: q.convert(Image.FORMAT_RGBA8); q.fix_alpha_edges(); q.resize(t.x, t.y, Image.INTERPOLATE_TRILINEAR if false else Image.INTERPOLATE_LANCZOS)
+			for a in t.x: for b in t.y:
+				var w := Vector2i(clampi(a, 4, t.x - 5), clampi(b, 4, t.y - 5)); var c := x.get_pixelv(w); var plein := c.a; if i < 4 and a >= 4 and b >= 4 and a < t.x - 4 and b < t.y - 4: total += 1.0; vide += 1.0 - plein
+				c.a = plein * (0.5 + 0.5 * y.get_pixelv(w).r); y.set_pixel(a, b, c) if a >= 4 and b >= 4 and a < t.x - 4 and b < t.y - 4 else x.set_pixel(a, b, c)
+			var fini := Image.create(t.x, t.y, false, Image.FORMAT_RGBA8)
+			for a in t.x: for b in t.y: fini.set_pixel(a, b, y.get_pixel(clampi(a, 4, t.x - 5), clampi(b, 4, t.y - 5)))
+			debut.append(larg); larg += t.x; ht = maxi(ht, t.y); im.append(fini)
+		for sv: Node in vp: sv.queue_free()
+		bandes.append([ht, larg, k, im, debut]); fiches[k] = [0, 0, snappedf(s, 0.0001), l.y, debut[1], debut[2], debut[3], debut[4], snappedf(vide / total, 0.01)]; print(k, " ", fiches[k])
+	bandes.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0]); var L := 2048; var rangs := [] # rangées : [y, x suivant, hauteur]
+	var bas := 0
+	for b: Array in bandes:
+		var mis := false
+		for r: Array in rangs:
+			if r[1] + b[1] <= L: fiches[b[2]][0] = r[1]; fiches[b[2]][1] = r[0]; r[1] += b[1]; mis = true; break
+		if not mis: fiches[b[2]][1] = bas; rangs.append([bas, b[1], b[0]]); bas += b[0]
+	var H := ceili(bas / 64.0) * 64; var pl := Image.create(L, H, false, Image.FORMAT_RGBA8)
+	for b: Array in bandes: for i in 5: pl.blit_rect(b[3][i], Rect2i(Vector2i.ZERO, b[3][i].get_size()), Vector2i(fiches[b[2]][0] + b[4][i], fiches[b[2]][1]))
+	pl.save_png(dossier + "/facades.png"); var w := FileAccess.open(dossier + "/facades.json", FileAccess.WRITE); w.store_string(JSON.stringify({"taille": [L, H], "liste": d.facades.map(func(k: String) -> Array: return fiches[k])})); w.close(); print("planche ", L, " x ", H); get_tree().quit()

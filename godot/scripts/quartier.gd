@@ -112,6 +112,9 @@ func _decor(d: Dictionary) -> void:
 		var tr := Transform3D(Basis(Vector3.UP, b[3]), Vector3(b[1], 0, b[2])); var mi := MeshInstance3D.new(); mi.mesh = Matieres.maille(b[0]); mi.transform = tr; mi.visibility_range_end = 1700 if fiches[b[0]][4] > 25 else 900 if fiches[b[0]][4] > 6.5 else 420; add_child(mi); coques[Vector2i(roundi(b[1]), roundi(b[2]))] = mi; var f: Variant = _forme(b[0]) if not b[0] in entrables else null
 		if f: var c := StaticBody3D.new(); c.collision_layer = 2; c.collision_mask = 0; c.transform = tr; add_child(c); for q2: Array in f: var cs := CollisionShape3D.new(); cs.shape = q2[0]; cs.position = q2[1]; c.add_child(cs)
 	_mat_loin = ShaderMaterial.new(); _mat_loin.shader = load("res://shaders/loin.gdshader"); _mat_loin.set_shader_parameter("origine", origine); _mat_loin.set_shader_parameter("carre", CASE); _mat_loin.set_shader_parameter("bas", BAS_MILIEU); _mat_loin.set_shader_parameter("arbres", ARBRES_MILIEU); _mat_loin.set_shader_parameter("centre", Vector2(1e6, 1e6)); _mat_loin.set_shader_parameter("rayon", 1.0)
+	var fa: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://donnees/facades.json")); var plans := PackedVector4Array(); var debuts := PackedVector4Array() # vraies façades pour les bâtiments lointains
+	for q: Array in fa.liste: plans.append(Vector4(q[0], q[1], q[2], -q[3] if q[8] > 0.06 else q[3])); debuts.append(Vector4(q[4], q[5], q[6], q[7]))
+	plans.resize(96); debuts.resize(96); _mat_loin.set_shader_parameter("facades", load("res://textures/facades.png")); _mat_loin.set_shader_parameter("plan", plans); _mat_loin.set_shader_parameter("debuts", debuts)
 	_mm_ombre = _paquet(_maison_loin()); var mo := ShaderMaterial.new(); mo.shader = load("res://shaders/ombre_boite.gdshader"); _mm_ombre.mesh.surface_set_material(0, mo); _mm_ombre.custom_aabb = AABB(Vector3(origine.x, -5, origine.y), Vector3(etendue.x, 230, etendue.y)); var io := MultiMeshInstance3D.new(); io.multimesh = _mm_ombre; io.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; io.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(io)
 	var formes := [_maison_loin(), _arbre_loin(), _palmier_loin()]; for m: Mesh in formes: m.surface_set_material(0, _mat_loin)
 	for q: Array in d.loin:
@@ -128,19 +131,18 @@ func _carre_loin(forme: Mesh, q: Array, part: Array) -> void:
 	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; mi.visibility_range_end = part[2]; add_child(mi)
 
 ## Le même modèle avec beaucoup moins de faces (celles que Godot a préparées à l'import), sans les points devenus inutiles.
+const MINCE := 0.13
 func _alleger(m: Mesh) -> Mesh:
 	var x := ArrayMesh.new()
 	for s in m.get_surface_count():
-		var d := RenderingServer.mesh_get_surface(m.get_rid(), s); if not d.get("vertex_count", 0): return m
-		var idx := PackedInt32Array(); var large: bool = d.vertex_count > 65536; var choix := PackedByteArray()
-		for l: Dictionary in d.get("lods", []): if l.edge_length < 2.4 or choix.is_empty() and d.index_count > 3600: choix = l.index_data
-		if choix.is_empty(): return m
-		if large: idx = choix.to_int32_array()
-		else:
-			for i in range(0, choix.size(), 2): idx.append(choix.decode_u16(i))
-		var a := m.surface_get_arrays(s); var b := []; b.resize(Mesh.ARRAY_MAX); var neuf := {}; var garde := PackedInt32Array(); var ni := PackedInt32Array()
-		for i in idx: if not neuf.has(i): neuf[i] = garde.size(); garde.append(i)
-		for i in idx: ni.append(neuf[i])
+		var a := m.surface_get_arrays(s); var pts: PackedVector3Array = a[Mesh.ARRAY_VERTEX]; var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]; var b := []; b.resize(Mesh.ARRAY_MAX); var neuf := PackedInt32Array(); neuf.resize(pts.size()); neuf.fill(-1); var garde := PackedInt32Array(); var ni := PackedInt32Array()
+		for i in range(0, idx.size(), 3): # on n'enlève que les faces trop minces pour se voir de loin (barreaux, cadres, tranches) : murs, fenêtres et balcons restent tous là
+			var p := pts[idx[i]]; var u := pts[idx[i + 1]] - p; var v := pts[idx[i + 2]] - p; var w := v - u; var l := maxf(u.length_squared(), maxf(v.length_squared(), w.length_squared())); if u.cross(v).length_squared() < MINCE * MINCE * l: continue
+			for q in 3:
+				var o := idx[i + q]; if neuf[o] < 0: neuf[o] = garde.size(); garde.append(o)
+				ni.append(neuf[o])
+		if ni.is_empty(): continue
+		var d := {vertex_count = pts.size()}
 		for k in Mesh.ARRAY_CUSTOM0:
 			if a[k] == null or a[k].is_empty(): continue
 			var par: int = a[k].size() / d.vertex_count; var t: Variant = a[k].duplicate(); t.resize(garde.size() * par)
@@ -408,5 +410,5 @@ func retour(p: Vector3, cap: Vector3) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, atan2(-dir.x, -dir.y)), Vector3(ou.x, 0.05, ou.y))
 
 ## Rayon des vrais modèles autour du joueur, selon la qualité.
-func portee(r: float) -> void: if r != rayon: rayon = r; milieu = 130.0 if r <= 65.0 else maxf(260.0, r * 1.3); _lims.clear(); _centre = Vector2.INF; _fondu = 0.0; _file.clear()
+func portee(r: float) -> void: if r != rayon: rayon = r; milieu = 100.0 if r <= 65.0 else maxf(150.0, r * 1.15); _lims.clear(); _centre = Vector2.INF; _fondu = 0.0; _file.clear()
 func nuit(v: float) -> void: _mat_loin.set_shader_parameter("nuit", v)

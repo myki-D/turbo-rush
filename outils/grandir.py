@@ -102,10 +102,23 @@ def grandir(k, but, part):
         if t[0] < .09 and t[1] > .3 and len(J) > 6: return J[np.abs(c[:, np.argmin(np.ptp(P[np.unique(J)], axis=0))]) / q > .5]
         return J[q > .009] if len(J) >= 12 else J
     fins = [leger(J) for J in tranche]
-    for e in range(n):
-        y0 = y1 + e * h; L = g([F if y0 > 13 else J for J, F in zip(tranche, fins) if y0 < 34 or not petit(J)]); mettre(A, L, e * h, n - e)
-        if len(Il): mettre(*ml, e * h, n - e)
-    B, J = joindre(out); j["asset"].setdefault("extras", {})["etages"] = r = dict(n=n, h=round(h, 2), y=y1, part=part, avant=round(haut, 2), haut=round(float(B["POSITION"][:, 1].max()), 2)); ecrire(f, j, B, J); print("%-18s %5.1f -> %5.1f m, %2d étages de %.2f, %d -> %d faces" % (k, haut, r["haut"], n, h, len(I), len(J))); return r
+    for e in range(n + 1): # n étages ajoutés, et celui d'origine sous le toit
+        y0 = y1 + e * h; L = g([F if y0 > 13 else J for J, F in zip(tranche, fins) if y0 < 34 or not petit(J)]); mettre(A, L, e * h, n - e if e < n else 99)
+        if len(Il) and e < n: mettre(*ml, e * h, n - e)
+    B, J = joindre(out); j["asset"].setdefault("extras", {})["etages"] = r = dict(comble=1, n=n, h=round(h, 2), y=y1, part=part, avant=round(haut, 2), haut=round(float(B["POSITION"][:, 1].max()), 2)); ecrire(f, j, B, J); print("%-18s %5.1f -> %5.1f m, %2d étages de %.2f, %d -> %d faces" % (k, haut, r["haut"], n, h, len(I), len(J))); return r
+def combler(k): # modèles agrandis avant cette correction : l'étage juste sous le toit n'avait ni fenêtres ni balcons
+    f = os.path.join(KIT, k + ".glb"); j, A, I = lire(f); e = j["asset"]["extras"]["etages"]
+    if e.get("comble"): return
+    n, y1 = e["n"], e["y"]; h = round(e["h"] / .05) * .05; P = A["POSITION"]; u = A["TEXCOORD_1"]; lot = pieces(P, I); a, b = y1 + (n - 1) * h, y1 + n * h; L = []
+    for l in np.unique(lot):
+        J = I[lot == l]; y = P[np.unique(J), 1]; m = (y.min() + y.max()) / 2
+        if a <= m < b and np.ptp(y) < h + .05: L.append(J)
+    e["comble"] = 1
+    if L:
+        B, J = tasser(A, np.concatenate(L)); B = {q: v.copy() for q, v in B.items()}; B["POSITION"][:, 1] += h
+        if e["part"]: B["TEXCOORD_1"][:, 1] = 99 + round(h / .05) / 160
+        A, I = joindre([(A, I), (B, J)])
+    ecrire(f, j, A, I); print("%-18s étage sous le toit : %d faces" % (k, sum(map(len, L))))
 def monument(k, l, h):
     f = os.path.join(KIT, k + ".glb"); j, A, I = lire(f)
     if "taille" in j["asset"].get("extras", {}): return
@@ -148,14 +161,14 @@ def donnees(E): # gabarits, enseignes, boîtes lointaines
             if m.any(): a = V[t].get(c); V[t][c] = np.concatenate([a, q[m]]) if a is not None else q[m]; cs[c] = q[~m]
             if not len(cs[c]): del cs[c]
     S, idx, n_, cen = [], {}, 0, {}
-    FL = json.load(open(ch("loin.json")))
+    FL = json.load(open(ch("loin.json"))); NOMS = sorted(k for k in V if FL.get(k) and FL[k]["boite"] and not F[k][4] < 1 and k.split("_")[0] not in ("cloture", "cocotier", "palmier", "manguier", "flamboyant", "lampe", "poteau", "cable", "feu", "kiosque", "v", "herbe", "haie", "moto", "panneau", "parasol", "etal", "pirogue", "conteneurs", "o", "p")) # façades peintes des boîtes lointaines (essai « facades »)
     for k, cs in V.items():
         d0 = []
         for c in sorted(cs, key=lambda c: (c[1], c[0])):
             q = cs[c]; d0 += [*c, len(q)]; S.append(q); n_ += len(q); l = FL.get(k)
             if l and l["boite"] and not F[k][4] < 1:
                 b = av[k]; u, v = (b[0] + b[2]) / 2, -(b[1] + b[3]) / 2; ca, sa = q[:, 0], q[:, 2]
-                for x, y, c_, s_, g in zip(q[:, 3], q[:, 11], ca, sa, q[:, 19]): cen.setdefault((round((x + c_ * u + s_ * v) * 2), round((y - s_ * u + c_ * v) * 2)), []).append((x, y, k, g, c_, s_))
+                for x, y, c_, s_, g, *te in zip(q[:, 3], q[:, 11], ca, sa, q[:, 19], q[:, 16], q[:, 17], q[:, 18]): cen.setdefault((round((x + c_ * u + s_ * v) * 2), round((y - s_ * u + c_ * v) * 2)), []).append((x, y, k, g, c_, s_, te))
         idx[k] = [n_ - sum(len(cs[c]) for c in cs), *d0]
     loin, perdu = [], 0
     for g in D["loin"]:
@@ -164,16 +177,18 @@ def donnees(E): # gabarits, enseignes, boîtes lointaines
             for r in q:
                 a, b = round(r[3] * 2), round(r[11] * 2); t = [z for i in range(-5, 6) for j in range(-5, 6) for z in cen.get((a + i, b + j), ()) if abs(z[3] - r[19]) < .003]
                 if not t: perdu += 1; continue
-                x, y, k, gr, c_, s_ = t[0]; f = F[k]; h = f[4]; e = E.get(k)
+                x, y, k, gr, c_, s_, te = t[0]; f = F[k]; h = f[4]; e = E.get(k)
                 if e and e["part"]: h -= retrait(round(e["part"] * e["n"]), gr) * e["h"]
                 u, v, lx, ly = (f[0] + f[2]) / 2, -(f[1] + f[3]) / 2, f[2] - f[0], f[3] - f[1]; r[[0, 2, 3, 5, 8, 10, 11]] = [c_ * lx, s_ * ly, x + c_ * u + s_ * v, h, -s_ * lx, c_ * ly, y - s_ * u + c_ * v]
                 r[15] = 0 if F[k][5] else 1 # petits bâtiments : vrais modèles seulement de près
+                if k in NOMS: r[15] += 2 * (1 + NOMS.index(k)); r[12:15] = te # numéro de façade, et la teinte propre à ce bâtiment
                 if k.startswith("villa_") and int(r[18]) == 1: r[18] -= 1
             q = q[np.argsort(q[:, 5] < 11, kind="stable")]
         loin.append([*g[:3], n_, len(q), int((q[:, 5] >= 11).sum()) if g[0] == 0 else len(q)]); S.append(q); n_ += len(q)
-    X = np.round(np.concatenate(S) * 512) / 512; open(ch("decor.bin"), "wb").write(zlib.compress(X.astype("<f4").tobytes(), 9)); D.update(decor=idx, loin=loin, lignes=n_, grandi=1)
+    X = np.round(np.concatenate(S) * 512) / 512; open(ch("decor.bin"), "wb").write(zlib.compress(X.astype("<f4").tobytes(), 9)); D.update(facades=NOMS, decor=idx, loin=loin, lignes=n_, grandi=1)
     json.dump(D, open(ch("lome.json"), "w"), separators=(",", ":"), ensure_ascii=False); json.dump(F, open(ch("lieux.json"), "w"), separators=(",", ":"), ensure_ascii=False); print("lignes", n_, "enseignes déplacées", nb, "boîtes sans bâtiment", perdu)
 if __name__ == "__main__":
     E = {k: grandir(k, b, p) for k, (b, p) in BUT.items() if k not in ENTRER}
+    for k in E: combler(k)
     for k, v in MONUMENT.items(): k in ENTRER or monument(k, *v)
     donnees(E)
