@@ -62,7 +62,7 @@ if __name__ == "__main__":
     F = json.load(open(os.path.join(G, "donnees", "lieux.json"))); INT = json.load(open(os.path.join(G, "donnees", "interieurs.json"))); D = {}; seuls = sys.argv[1:]; ch = os.path.join(G, "donnees", "solides.json")
     if seuls and os.path.exists(ch): D = json.load(open(ch))
     for k in F:
-        if k.startswith("ens:") or k in INT or k.split("_")[0] in LIBRES or seuls and k not in seuls: continue
+        if ":" in k or k in INT or k.split("_")[0] in LIBRES or seuls and k not in seuls: continue
         D[k] = solides(k)
     json.dump(D, open(ch, "w"), separators=(",", ":"))
     for k, v in D.items():

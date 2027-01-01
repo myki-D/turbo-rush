@@ -5,6 +5,7 @@ var actif := false
 var corps := Vie.Passant.new()
 var pv := 100.0
 var ko := false
+var bilan := 100.0 # santé de fond : le repos ne soigne pas tout, il faut manger, dormir ou voir un médecin
 var anim := "repos"
 var cadence := 1.0
 var course := false
@@ -47,7 +48,7 @@ func quitter_pose() -> void:
 func _tenir_pose(dt: float, l: float) -> void:
 	pose.t += dt; var o: Vector3 = pose.ou; global_position = global_position.lerp(Vector3(o.x, o.y + 0.02, o.z), 1.0 - exp(-dt * 9.0)); corps.pos = Vector2(global_position.x, global_position.z); corps.cap = lerp_angle(corps.cap, pose.cap, 1.0 - exp(-dt * 9.0)); anim = pose.anim; cadence = 1.0
 	if anim == "leve": corps.etat = 2; corps.t = 0.0
-	if l > 0.45 and pose.t > 0.7 and pose.genre != "lit": jeu.vivants.lever()
+	if l > 0.45 and pose.t > 0.7 and pose.genre not in ["lit", "ascenseur", "soin"]: jeu.vivants.lever()
 ## Il court deux pas et saute dans la piscine.
 func plonger(d: Vector3) -> void: velocity = d * 4.5; _saut = 0.9; _dir_saut = d; _vy = 3.4; corps.cap = atan2(-d.x, -d.z); _bruit("elan", 0.9)
 var _saut := 0.0
@@ -76,14 +77,14 @@ func _recevoir(g: Vie.Passant, force: float, effet: String) -> void:
 	if ko or _esquive > 0.05 or g.etat != 7 or g.acte in Vie.TOUCHES or g.pos.distance_to(corps.pos) > 1.95: return
 	var d := (corps.pos - g.pos).normalized(); _calme = 0.0; g.gel = 0.05; corps.gel = 0.05; ranger_telephone()
 	if parade: pv -= force * 0.15; jeu.vie.acte(corps, "pare", 0.3); velocity += Vector3(d.x, 0, d.y) * 1.4; _bruit("coup", 1.35); jeu.camera.secouer(4.0)
-	else: pv -= force; jeu.vie.acte(corps, effet, 0.42); _coup_t = 0.0; _demande = 0; velocity += Vector3(d.x, 0, d.y) * 2.8; _bruit("coup"); jeu.camera.secouer(9.0); if jeu.hud.tactile: Input.vibrate_handheld(50)
+	else: pv -= force; bilan = maxf(40.0, bilan - force * 0.5); jeu.vie.acte(corps, effet, 0.42); _coup_t = 0.0; _demande = 0; velocity += Vector3(d.x, 0, d.y) * 2.8; _bruit("coup"); jeu.camera.secouer(9.0); if jeu.hud.tactile: Input.vibrate_handheld(50)
 	if pv <= 0: pv = 0.0; ko = true; _ko_t = 0.0; jeu.vie.assommer(corps, d); jeu.vie.apaiser(); jeu.hud.annoncer("Tu es K.-O.")
 
 func _physics_process(dt: float) -> void:
 	_esquive = maxf(0.0, _esquive - dt); _calme += dt; if corps.acte == "": _depuis += dt
 	parade = not ko and _esquive <= 0 and not Vie.COUPS.has(corps.acte) and (Input.is_physical_key_pressed(KEY_SPACE) or jeu.hud.commandes().parade)
 	if _demande and not (Vie.COUPS.has(corps.acte) and corps.acte_t < corps.acte_d * 0.66): frapper(_demande == 2)
-	if _calme > 6.0 and not ko: pv = minf(100.0, pv + dt * 7.0)
+	if _calme > 6.0 and not ko: pv = minf(maxf(bilan, pv), pv + dt * 7.0)
 	for m: Array in _menaces.duplicate(): m[1] -= dt; if m[1] <= 0: _menaces.erase(m); _recevoir(m[0], m[2], m[3])
 	if ko:
 		_ko_t += dt; if corps.etat == 1 or corps.etat == 2: _tomber(dt)
@@ -98,7 +99,7 @@ func _physics_process(dt: float) -> void:
 		if _menaces.is_empty() and jeu.vie.proche_agresseur(3.0) == null: _tenir_pose(dt, l); return
 		jeu.vivants.lever()
 	_voulu = d; var q: Vie.Passant = jeu.vie.proche_agresseur(4.5); if q and q.etat != 7: q = null
-	var frappe := Vie.COUPS.has(corps.acte); var va := (6.0 if course else 1.9) * (0.55 if parade else 0.8 if q and not course else 1.0); var but := Vector3(d.x, 0, d.y) * va; var rep := 7.0 if l > 0.1 else 9.0
+	var frappe := Vie.COUPS.has(corps.acte); var va: float = (6.0 + 0.12 * jeu.forme if course else 1.9) * (0.55 if parade else 0.8 if q and not course else 1.0); var but := Vector3(d.x, 0, d.y) * va; var rep := 7.0 if l > 0.1 else 9.0
 	if frappe: var de := _devant(); but = Vector3(de.x, 0, de.y) * (_elan if _coup_t > 0 else 0.0); rep = 16.0 # il se jette dans son coup, puis reste en appui
 	elif _esquive > 0.12: var de := _devant(); var lat := Vector2(-de.y, de.x) * _cote if _cote else -de; but = Vector3(lat.x, 0, lat.y) * 3.0; rep = 14.0
 	elif corps.acte in Vie.TOUCHES: but = Vector3.ZERO; rep = 6.0

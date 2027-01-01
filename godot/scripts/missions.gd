@@ -5,6 +5,8 @@ const COLIS := ["des pagnes", "des médicaments", "un repas chaud", "des ananas"
 const PORTEE := 9.0
 var jeu: Node3D
 var argent := 0
+var compte := 50000 # à la banque
+var dette := 0
 var faites := 0
 var offres: Array = []
 var en_cours := {} # vide : aucune mission

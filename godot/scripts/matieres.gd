@@ -1,7 +1,7 @@
 class_name Matieres
 ## Matières partagées par toute la ville.
 static var m := {}
-const TEXTURES := {"bati": ["murs", "affiches"], "sol": ["terre", "relief", "bitume", "ombre"], "gens": [], "feuillage": [], "brins": ["ombre"], "rochers": ["ombre", "terre"], "habitacle": [], "vitre": [], "vitrage": [], "piscine": []}
+const TEXTURES := {"bati": ["murs", "affiches"], "facade": ["murs", "affiches"], "sol": ["terre", "relief", "bitume", "ombre"], "gens": [], "feuillage": [], "brins": ["ombre"], "rochers": ["ombre", "terre"], "habitacle": [], "vitre": [], "vitrage": [], "piscine": []}
 
 static func shader(nom: String) -> ShaderMaterial:
 	if not m.has(nom):
@@ -25,13 +25,13 @@ static func coque() -> ShaderMaterial:
 	var s: ShaderMaterial = shader("bati").duplicate(); s.shader = load("res://shaders/choc.gdshader"); _coques.append(s); return s
 static func ciel(haut: Color, bas: Color) -> void:
 	for c in _coques: c.set_shader_parameter("ciel_haut", haut); c.set_shader_parameter("ciel_bas", bas)
-	for x in ["bati", "vitrage", "piscine"]: shader(x).set_shader_parameter("ciel_haut", haut); shader(x).set_shader_parameter("ciel_bas", bas)
+	for x in ["bati", "facade", "vitrage", "piscine"]: shader(x).set_shader_parameter("ciel_haut", haut); shader(x).set_shader_parameter("ciel_bas", bas)
 
 ## Le sol existe en deux versions : complète, ou allégée pour les machines modestes.
 static func richesse(oui: bool) -> void: shader("sol").shader = load("res://shaders/sol.gdshader" if oui else "res://shaders/sol_leger.gdshader")
 
 static func nuit(v: float) -> void:
-	for x in ["habitacle", "vitre", "vitrage", "piscine"]: shader(x).set_shader_parameter("nuit", v)
+	for x in ["habitacle", "vitre", "vitrage", "piscine", "facade"]: shader(x).set_shader_parameter("nuit", v)
 	for c in _coques: c.set_shader_parameter("nuit", v)
 	shader("bati").set_shader_parameter("nuit", v); if m.has("enseigne"): m["enseigne"].set_shader_parameter("nuit", v)
 	for w: WeakRef in _pieces: var s: ShaderMaterial = w.get_ref(); if s and not s.has_meta("voiture"): s.set_shader_parameter("nuit", v * 0.6)

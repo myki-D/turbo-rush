@@ -3,9 +3,9 @@ class_name Vivants extends Node3D
 ## les clients arrivent, mangent, dansent et repartent même quand personne ne regarde ; on retrouve la soirée là où elle en est.
 class Hote:
 	var g := Vie.Passant.new(); var i := 0; var rang := 0; var nb := 1; var role := ""; var groupe := 0; var p := Vector3.ZERO; var cap := 0.0; var assise := 0.0
-	var la := false; var ou := Vector3.ZERO; var vers := 0.0; var anim := "repos"; var objet := ""; var bouge := false; var tour := -1; var pris := false
+	var la := false; var ou := Vector3.ZERO; var vers := 0.0; var anim := "repos"; var objet := ""; var bouge := false; var tour := -1; var pris := false; var piece: RefCounted; var vu_k := -1
 class Lieu:
-	var modele := ""; var nom := ""; var genre := ""; var fiche := {}; var tr := Transform3D(); var inv := Transform3D(); var a := 0.0; var graine := 0; var cadre := Rect2(); var corps: StaticBody3D; var dedans: MeshInstance3D; var mat: ShaderMaterial; var mur: ShaderMaterial; var coque: MeshInstance3D; var hotes: Array[Hote] = []; var autos: Array = []; var ecart := INF; var son: AudioStreamPlayer3D; var tables := {}
+	var modele := ""; var nom := ""; var genre := ""; var fiche := {}; var tr := Transform3D(); var inv := Transform3D(); var a := 0.0; var graine := 0; var cadre := Rect2(); var corps: StaticBody3D; var dedans: MeshInstance3D; var mat: ShaderMaterial; var mur: ShaderMaterial; var coque: MeshInstance3D; var hotes: Array[Hote] = []; var autos: Array = []; var ecart := INF; var son: AudioStreamPlayer3D; var tables := {}; var etages: Etages
 const PRIX := {"restaurant": [["Fufu, sauce arachide", 1500, "plat", 45], ["Poulet braisé, attiéké", 2500, "plat", 60], ["Ablo et poisson frit", 2000, "plat", 50], ["Jus de bissap", 500, "verre", 12]], "paillote": [["Poisson braisé, akoumé", 2500, "plat", 60], ["Brochettes", 1000, "plat", 30], ["Eau de coco", 500, "verre", 15], ["Cocktail de fruits", 1500, "verre", 20]], "maquis": [["Brochettes et piment", 800, "plat", 30], ["Bière fraîche", 700, "verre", 8], ["Jus de gingembre", 400, "verre", 12]], "lounge": [["Cocktail maison", 3000, "verre", 15], ["Jus de fruits", 1500, "verre", 15], ["Assiette de grillades", 3500, "plat", 45]]}
 const DITS := {"debout": ["On se connaît, non ?", "Il fait chaud aujourd'hui !"], "serveur": ["J'arrive tout de suite !", "Ça marche, chef !", "Une table pour combien ?"], "barman": ["Qu'est-ce que je te sers ?", "Bien frais, hein !", "Ça vient !"], "table": ["C'est bon ici !", "On reprend la même chose ?", "Santé !", "Tu as vu le match ?", "Le piment là, c'est du feu !"], "comptoir": ["Santé !", "Encore un, s'il te plaît.", "Belle soirée, non ?"], "salon": ["Cette musique, oh !", "On est bien ici.", "Santé !"], "danse": ["Allez, viens danser !", "C'est ma chanson !", "Lomé est doux !"], "fete": ["Patron, ta villa est belle !", "Mets le son !"], "fete_assis": ["Merci pour l'invitation !"], "ami": ["Passe la balle !", "Bien joué !", "À toi !"], "gardien": ["Bonjour patron.", "Tout est calme, patron."], "jardinier": ["Les fleurs ont soif, patron.", "Bonjour patron !"], "cuisine": ["C'est bientôt prêt.", "Ça sent bon, non ?"], "prof": ["Silence, s'il vous plaît.", "Qui connaît la réponse ?", "Très bien, assieds-toi.", "Ouvrez vos cahiers."], "eleve": ["Monsieur ! Monsieur !", "Tu as compris, toi ?"], "couloir": ["On a quoi après ?"], "cour": ["C'est la récré !", "Tu joues avec nous ?"], "employe": ["Un instant, je termine.", "Le dossier est presque prêt."], "guichet": ["Au suivant !", "Votre numéro de client ?", "Voilà votre reçu."], "client": ["Je viens pour ma facture.", "Ça fait longtemps que j'attends."], "attente": ["C'est quel numéro, là ?"], "accueil": ["Bonjour, je peux vous aider ?"], "curieux": ["Il coûte combien, celui-là ?"], "reunion": ["Je partage cet avis.", "Passons au point suivant."], "controle": ["Le réseau est stable."], "videur": ["Bonsoir. Bonne soirée.", "On reste calme à l'intérieur."], "dj": ["Lomé, faites du bruit !"], "caisse": ["Merci, à bientôt !"]}
 const HABITS := ["homme", "chemise", "costaud", "rond", "femme", "tresses", "boubou", "femme", "gaillard", "tresses"]
@@ -65,8 +65,12 @@ func affluence(genre: String, t: float) -> float:
 		"ecole": return 1.0 if s in [1, 2, 3, 4, 5] and Telephone.fete(j) == "" and (h >= 7.0 and h < 12.0 or h >= 15.0 and h < 17.0) else 0.0
 		"ceet": return 0.85 if s in [1, 2, 3, 4, 5] and Telephone.fete(j) == "" and (h >= 7.5 and h < 12.2 or h >= 14.5 and h < 17.6) else 0.0
 		"yas": return 0.85 if s != 0 and Telephone.fete(j) == "" and h >= 8.0 and h < 18.2 else 0.0
+		"banque": return 0.85 if s != 0 and Telephone.fete(j) == "" and h >= 7.75 and h < (17.0 if s != 6 else 12.5) else 0.0
+		"bureaux": return 0.85 if s in [1, 2, 3, 4, 5] and Telephone.fete(j) == "" and h >= 7.5 and h < 18.0 else 0.0
+		"hopital": return 1.0 if h >= 6.5 and h < 21.0 else 0.5
+		"sport": return 0.0 if h < 5.5 or h > 22.5 else 1.0 if h > 16.5 or h < 9.0 else 0.6
 	return 1.0
-const HORAIRES := {"restaurant": "ouvre à 10 h 30", "maquis": "ouvre à 10 h", "paillote": "ouvre à 9 h", "lounge": "ouvre à 18 h", "ecole": "cours de 7 h à 12 h et de 15 h à 17 h, du lundi au vendredi", "ceet": "ouvre de 7 h 30 à 12 h et de 14 h 30 à 17 h 30, en semaine", "yas": "ouvre à 8 h, du lundi au samedi"}
+const HORAIRES := {"restaurant": "ouvre à 10 h 30", "maquis": "ouvre à 10 h", "paillote": "ouvre à 9 h", "lounge": "ouvre à 18 h", "ecole": "cours de 7 h à 12 h et de 15 h à 17 h, du lundi au vendredi", "ceet": "ouvre de 7 h 30 à 12 h et de 14 h 30 à 17 h 30, en semaine", "yas": "ouvre à 8 h, du lundi au samedi", "banque": "ouvre de 7 h 45 à 17 h, samedi matin aussi", "bureaux": "ouvre de 7 h 30 à 18 h, en semaine", "sport": "ouvre de 5 h 30 à 22 h 30"}
 
 # ------------------------------------------------------------------ chargement autour du joueur
 func _process(dt: float) -> void:
@@ -105,15 +109,17 @@ func _charger(p: Vector3) -> void:
 
 func _corps(l: Lieu) -> void: # les vrais obstacles : murs, tables, comptoirs ; les plafonds n'arrêtent que la vue
 	l.corps = StaticBody3D.new(); l.corps.collision_layer = 2; l.corps.collision_mask = 0; l.corps.transform = l.tr; var haut := StaticBody3D.new(); haut.collision_layer = 32; haut.collision_mask = 0
-	for m: Array in l.fiche.murs:
-		var s := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = Vector3(maxf(0.04, m[3] - m[0]), maxf(0.04, m[4] - m[1]), maxf(0.04, m[5] - m[2])); s.shape = b; s.position = Vector3(m[0] + m[3], m[1] + m[4], m[2] + m[5]) / 2; (haut if int(m[6]) == 1 else l.corps).add_child(s)
-	l.corps.add_child(haut); add_child(l.corps)
+	boites(l.corps, haut, l.fiche.murs, Transform3D()); l.corps.add_child(haut); add_child(l.corps)
+static func boites(bas: Node3D, haut: Node3D, murs: Array, t: Transform3D) -> void:
+	for m: Array in murs:
+		var s := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = Vector3(maxf(0.04, m[3] - m[0]), maxf(0.04, m[4] - m[1]), maxf(0.04, m[5] - m[2])); s.shape = b; s.transform = t * Transform3D(Basis(Vector3.UP, m[7]) if m.size() > 7 else Basis(), Vector3(m[0] + m[3], m[1] + m[4], m[2] + m[5]) / 2); (haut if int(m[6]) == 1 else bas).add_child(s)
 
 func _ouvrir(l: Lieu) -> void:
 	l.dedans = MeshInstance3D.new(); l.dedans.transform = l.tr; l.dedans.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; l.dedans.layers = 2
 	if ResourceLoader.exists("res://modeles/kit/i_%s.glb" % l.modele):
 		l.dedans.mesh = Matieres.maille("i_" + l.modele); l.mat = _mats.pop_back() if _mats else Matieres.piece(); for i in l.dedans.mesh.get_surface_count(): l.dedans.set_surface_override_material(i, l.mat)
 		l.dedans.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	elif l.fiche.has("niveaux") and Etages.pret(): l.mat = _mats.pop_back() if _mats else Matieres.piece()
 	if l.coque: # les lampes éclairent aussi la terrasse et la façade
 		l.mur = _murs.pop_back() if _murs else Matieres.piece(); l.mur.set_shader_parameter("occlusion", 1.0); l.mur.render_priority = -2
 		for i in l.coque.mesh.get_surface_count(): if l.coque.mesh.surface_get_material(i) == Matieres.shader("bati"): l.coque.set_surface_override_material(i, l.mur)
@@ -124,9 +130,11 @@ func _ouvrir(l: Lieu) -> void:
 	var mus: String = {"lounge": "radio_afro", "maquis": "radio_highlife", "paillote": "radio_zouk", "restaurant": "radio_highlife", "villa": "radio_afro"}.get(l.genre, "")
 	if mus: l.son = AudioStreamPlayer3D.new(); l.son.set_meta("air", mus); l.son.stream = Meteo.boucle(mus); l.son.unit_size = 5.0 if l.genre == "restaurant" else 9.0; l.son.max_distance = 75; l.son.volume_db = -16.0 if l.genre == "restaurant" else -5.0; l.son.position = l.tr * Vector3(0, 2, -7 if l.genre != "villa" else -52); add_child(l.son)
 	if not l.fiche.parc.is_empty(): _garer(l)
+	if l.mat and l.fiche.has("niveaux"): l.etages = Etages.new(); l.etages.viv = self; l.etages.l = l; l.etages.jeu = jeu; add_child(l.etages)
 	_lampes(jeu.foyer())
 
 func _vider(l: Lieu, tout: bool) -> void:
+	if l.etages: l.etages.queue_free(); l.etages = null
 	if l.dedans:
 		if l.coque: for i in l.coque.mesh.get_surface_count(): l.coque.set_surface_override_material(i, null)
 		if l.mat: _mats.append(l.mat)
@@ -139,6 +147,7 @@ func _vider(l: Lieu, tout: bool) -> void:
 
 func reserver() -> void:
 	_reserve.clear(); for l in lieux: if not "i_" + l.modele in _reserve: _reserve.append("i_" + l.modele)
+	for n: String in Etages.fiches(): _reserve.push_front("q_" + n)
 ## Les pièces viennent d'arriver : elles se préparent une à une, et les lieux déjà ouverts sont refaits avec leurs meubles.
 func meubler() -> void:
 	reserver()
@@ -179,7 +188,9 @@ func _matieres_gens() -> Array:
 	if _gm.is_empty(): var c := Corps.tous(); for n: String in c: _gm.append(c[n][0].surface_get_material(0))
 	return _gm
 func _eclairer(l: Lieu, p: Vector3, m: int, t: float, mats: Array) -> void:
-	var o: Vector3 = l.inv * p; var q: Array = l.fiche.lampes.duplicate(); q.sort_custom(func(a: Array, b: Array) -> bool: return o.distance_squared_to(Vector3(a[0], a[1], a[2])) < o.distance_squared_to(Vector3(b[0], b[1], b[2]))); q = q.slice(0, m); var a := PackedVector4Array(); var b := PackedVector4Array(); var ouv := affluence(l.genre, temps()) > 0 or l.genre == "villa"; var k := (1.5 + 2.1 * float(jeu.nuit)) * (1.0 if ouv else 0.30)
+	var o: Vector3 = l.inv * p; var q: Array = l.etages.eclairage(o, m) if l.etages else l.fiche.lampes.duplicate(); 
+	if l.etages == null: q.sort_custom(func(a: Array, b: Array) -> bool: return o.distance_squared_to(Vector3(a[0], a[1], a[2])) < o.distance_squared_to(Vector3(b[0], b[1], b[2]))); 
+	q = q.slice(0, m); var a := PackedVector4Array(); var b := PackedVector4Array(); var ouv := affluence(l.genre, temps()) > 0 or l.genre == "villa"; var k := (1.5 + 2.1 * float(jeu.nuit)) * (1.0 if ouv else 0.30)
 	for x: Array in q: var w: Vector3 = l.tr * Vector3(x[0], x[1], x[2]); a.append(Vector4(w.x, w.y, w.z, x[3] * k * (1.9 if l.genre == "lounge" else 1.0) * (1.0 if int(x[8]) == 0 else 0.65 + 0.35 * sin(t * 2.6 + x[8] * 2.1)))); var c := Color(x[4], x[5], x[6]); c = c.lerp(Color.WHITE, 0.42 if c.r > 0.9 and c.b > 0.1 else 0.12); b.append(Vector4(c.r, c.g, c.b, maxf(x[7], 0.1) * (7.0 if l.genre == "lounge" else 2.2)))
 	while a.size() < 18: a.append(Vector4.ZERO); b.append(Vector4.ZERO)
 	for s: ShaderMaterial in mats: s.set_shader_parameter("lampes", a); s.set_shader_parameter("teintes", b); s.set_shader_parameter("nb_lampes", q.size())
@@ -187,13 +198,17 @@ func _eclairer(l: Lieu, p: Vector3, m: int, t: float, mats: Array) -> void:
 ## Hauteur du sol sous les pieds : étages, escaliers, fond de la piscine.
 func hauteur(p: Vector3) -> float:
 	if ici == null and not _pres(p): return 0.02
-	var l := ici if ici else _pres_l; var q: Vector3 = l.inv * p; var h := -9.0; var pas := 1.7 if p.y < -0.3 else 0.55
-	for s: Array in l.fiche.sols:
+	var l := ici if ici else _pres_l; var q: Vector3 = l.inv * p; var pas := 1.7 if p.y < -0.3 else 0.55
+	if l.etages: var e := l.etages.hauteur(q); if e < INF: return e
+	var h := sol_de(l.fiche.sols, q, pas); return h if h > -5.0 else 0.02
+static func sol_de(sols: Array, q: Vector3, pas: float) -> float: # pas négatif : sans limite de marche
+	var h := -9.0
+	for s: Array in sols:
 		if q.x < s[0] or q.x > s[2] or q.z < s[1] or q.z > s[3]: continue
 		var y: float = s[4]; if int(s[6]) == 1: y = lerpf(s[4], s[5], (q.x - s[0]) / (s[2] - s[0]))
 		elif int(s[6]) == 2: y = lerpf(s[5], s[4], (q.z - s[1]) / (s[3] - s[1]))
-		if y <= p.y + pas and y > h: h = y
-	return h if h > -5.0 else 0.02
+		if (pas < 0.0 or y <= q.y + pas) and y > h: h = y
+	return h
 var _pres_l: Lieu
 func _pres(p: Vector3) -> bool:
 	_pres_l = null
@@ -249,6 +264,7 @@ func _habiller(l: Lieu, h: Hote, k: int) -> void:
 	g.dpos = Vector2.INF; g.derniere = ""; g.fondu = 0.0
 
 func _jouer(l: Lieu, h: Hote, t: float, heure: float, af: float) -> void:
+	if l.etages: l.etages.jouer(h, t, heure, af); return
 	h.la = false; h.objet = ""; if h.pris: return
 	match h.role:
 		"table", "comptoir", "salon", "danse", "attente", "client", "curieux", "visiteur", "bain", "debout":
@@ -322,8 +338,8 @@ func dessiner(dt: float) -> void:
 		if l.son and l.son.stream: var joue := af > 0 and (l.genre != "villa" or l.hotes.any(func(h: Hote) -> bool: return h.role == "fete" and h.la)); if joue != l.son.playing: l.son.playing = joue
 		for h in l.hotes:
 			if h.bouge or not h.la and _im % 8 == h.i % 8 or _im % 24 == h.i % 24: _jouer(l, h, t, heure, af)
-			if not h.la: continue
-			h.g.pos = Vector2(h.ou.x, h.ou.z); var d := h.g.pos.distance_to(f); if d > loin: continue
+			if not h.la or l.etages and not l.etages.vu(h): continue
+			h.g.pos = Vector2(h.ou.x, h.ou.z); var d := h.g.pos.distance_to(f); if d > (loin if h.piece or h.role == "passage" or not l.etages else 60.0): continue
 			if h.role == "bain": h.g.etat = 2; h.g.t = 0.0
 			h.g.cap = h.vers; v._dessiner(h.g, h.g.pos, h.vers, h.anim, 1.0, dt, h.ou.y)
 			if d < 11.0: _vus.append(h)
@@ -365,14 +381,14 @@ func _proposer() -> void:
 		elif q.genre == "table": offre = {texte = "Trinquer", genre = "trinquer", lieu = l}
 		return
 	var m := 1.35
-	for a: Array in l.fiche.actions:
+	for a: Array in (l.etages.actions if l.etages else l.fiche.actions):
 		if absf(a[2] - p.y) > 0.8: continue
-		var d := Vector2(a[1] - p.x, a[3] - p.z).length(); if d < m: m = d; offre = {texte = a[5], genre = a[0], lieu = l, ou = Vector3(a[1], a[2], a[3]), cap = a[4], extra = a[6]}
+		var d := Vector2(a[1] - p.x, a[3] - p.z).length(); if d < m: m = d; offre = {texte = a[5], genre = a[0], lieu = l, ou = Vector3(a[1], a[2], a[3]), cap = a[4], extra = a[6], salle = a[7] if a.size() > 7 else null}
 	for a: Array in l.autos:
 		if a[2].visible and Vector2(a[3][0] - p.x, a[3][1] - p.z).length() < 2.6 and not offre.has("genre"): offre = {texte = "Prendre : " + a[0].nom, genre = "auto", lieu = l, auto = a}
 	var ouv := affluence(l.genre, temps()) > 0
 	for h in l.hotes:
-		if h.la or h.assise <= 0.0 or not h.role in ["table", "comptoir", "salon", "attente", "bain"]: continue
+		if h.la or h.assise <= 0.0 or not h.role in ["table", "comptoir", "salon", "attente", "bain", "film", "visiteur", "repas"]: continue
 		var d := Vector2(h.p.x - p.x, h.p.z - p.z).length(); if d < m and absf(h.p.y - p.y) < 0.8: m = d; offre = {texte = "S'asseoir et commander" if PRIX.has(l.genre) and ouv and h.role != "bain" else "S'allonger" if h.role == "bain" else "S'asseoir", genre = "bronzer" if h.role == "bain" else "place", lieu = l, hote = h, ou = h.p, cap = h.cap, extra = h.assise}
 	if offre.is_empty():
 		for h: Hote in _vus: if not h.bouge and h.g.pos.distance_to(pi.corps.pos) < 1.5 and DITS.has(h.role): offre = {texte = "Parler", genre = "parler", lieu = l, hote = h}; break
@@ -384,6 +400,7 @@ func _pose(genre: String, anim: String, o: Dictionary, assise := 0.0) -> void:
 func agir() -> void: # touche F ou bouton
 	if offre.is_empty(): return
 	var o := offre; var pi: Pieton = jeu.pieton; var l: Lieu = o.lieu; var hud: Hud = jeu.hud; var m: Missions = jeu.missions; offre = {}
+	if l.etages and l.etages.agir(o): return
 	var payer := func(prix: int, quoi: String) -> bool:
 		if m.argent < prix: hud.annoncer("Il te faut " + Missions.prix(prix)); return false
 		m.argent -= prix; hud.annoncer(quoi + " · " + Missions.prix(prix)); jeu.sauver(); return true
@@ -402,7 +419,7 @@ func agir() -> void: # touche F ou bouton
 		"bronzer": _pose("couche", "leve", o); pi.pose.ou = l.tr * (o.ou + Vector3.UP * float(o.extra))
 		"regarder": _pose("vue", "repos_hanche", o)
 		"bureau": _pose("bureau", "assis_tape", o, o.extra); _suite.append([6.0, func() -> void: if pi.pose.get("genre", "") == "bureau": m.argent += 1000; jeu.avancer(fposmod(jeu.horloge + 1.0, 24.0)); hud.annoncer("Une heure de travail · +" + Missions.prix(1000))])
-		"manger": _pose("repas", "assis_mange", o, o.extra); pi.pose.objet = "plat"; _suite.append([8.0, func() -> void: if pi.pose.get("genre", "") == "repas": pi.pv = 100.0; pi.pose.anim = "assis"; pi.pose.objet = ""; hud.annoncer("Bien mangé !")])
+		"manger": _pose("repas", "assis_mange", o, o.extra); pi.pose.objet = "plat"; _suite.append([8.0, func() -> void: if pi.pose.get("genre", "") == "repas": pi.pv = 100.0; pi.bilan = 100.0; pi.pose.anim = "assis"; pi.pose.objet = ""; hud.annoncer("Bien mangé !")])
 		"dormir": _dormir(o)
 		"classe": if affluence("ecole", temps()) > 0: _pose("classe", "assis_ecrit", o, o.extra)
 		else: hud.annoncer("Pas de cours maintenant"); _pose("assis", "assis", o, o.extra)
@@ -428,25 +445,38 @@ func _prendre(a: Array) -> void: # la voiture choisie remplace celle qu'on avait
 	a[2].visible = false; jeu.choisir(a[0].cle, "#" + c.to_html(false)); jeu.voiture.placer(a[2].global_transform); jeu.monter()
 func _dormir(o: Dictionary) -> void:
 	_pose("lit", "leve", o); var pi: Pieton = jeu.pieton; pi.pose.ou = (o.lieu as Lieu).tr * (o.ou + Vector3(0, 0.55, 0)); if _noir.get_parent() == null: jeu.hud.add_child(_noir)
-	var w := create_tween(); w.tween_property(_noir, "color:a", 1.0, 1.2); w.tween_callback(func() -> void: jeu.avancer(7.0); pi.pv = 100.0; lever(); jeu.hud.annoncer("Bonjour ! Il est 7 h")); w.tween_interval(0.5); w.tween_property(_noir, "color:a", 0.0, 1.4)
+	var w := create_tween(); w.tween_property(_noir, "color:a", 1.0, 1.2); w.tween_callback(func() -> void: jeu.avancer(7.0); pi.pv = 100.0; pi.bilan = 100.0; lever(); jeu.hud.annoncer("Bonjour ! Il est 7 h")); w.tween_interval(0.5); w.tween_property(_noir, "color:a", 0.0, 1.4)
 
 func lever() -> void:
 	var pi: Pieton = jeu.pieton; if pi.pose.has("hote"): pi.pose.hote.pris = false
 	pi.quitter_pose(); fermer()
 
-## La carte du lieu : plats et boissons, au clic, au doigt ou aux touches 1 à 5.
-func _carte(l: Lieu) -> void:
+func son(n: String) -> void: var a := AudioStreamPlayer.new(); a.stream = load("res://sons/%s.wav" % n); a.volume_db = -12.0; add_child(a); a.finished.connect(a.queue_free); a.play()
+## Un fondu au noir, le temps de changer d'endroit.
+func rideau(a: Callable) -> void:
+	if _noir.get_parent() == null: jeu.hud.add_child(_noir)
+	var w := create_tween(); w.tween_property(_noir, "color:a", 1.0, 0.35); w.tween_callback(a); w.tween_interval(0.35); w.tween_property(_noir, "color:a", 0.0, 0.45)
+func _panneau(titre: String) -> void:
 	if _menu == null:
 		_menu = PanelContainer.new(); var st := StyleBoxFlat.new(); st.bg_color = Color(0.047, 0.059, 0.078, 0.86); st.set_corner_radius_all(18); st.set_content_margin_all(12); st.border_color = Color(1, 1, 1, 0.13); st.set_border_width_all(1); _menu.add_theme_stylebox_override("panel", st); _menu_v = VBoxContainer.new(); _menu_v.add_theme_constant_override("separation", 6); _menu.add_child(_menu_v); jeu.hud.add_child(_menu)
 	for c in _menu_v.get_children(): _menu_v.remove_child(c); c.queue_free()
-	_choix.clear(); var t := Label.new(); t.text = l.nom + "   ·   " + Missions.prix(jeu.missions.argent); t.add_theme_font_size_override("font_size", 18); t.add_theme_color_override("font_color", Color("#ffd28a")); _menu_v.add_child(t)
+	_choix.clear(); var t := Label.new(); t.text = titre; t.add_theme_font_size_override("font_size", 18); t.add_theme_color_override("font_color", Color("#ffd28a")); _menu_v.add_child(t); _grille_v = null
+## Un menu quelconque : [[texte, action], …]. Au-delà de sept lignes, il se range en colonnes.
+func menu(titre: String, lignes: Array) -> void:
+	_panneau(titre); if lignes.size() > 7: _grille_v = GridContainer.new(); _grille_v.columns = 2 if lignes.size() <= 14 else 3; _menu_v.add_child(_grille_v)
+	for x: Array in lignes: _ligne(x[0], func() -> void: fermer(); x[1].call())
+	_grille_v = null; _ligne("Fermer", fermer); _menu.visible = true
+var _grille_v: GridContainer
+## La carte du lieu : plats et boissons, au clic, au doigt ou aux touches 1 à 5.
+func _carte(l: Lieu) -> void:
+	_panneau(l.nom + "   ·   " + Missions.prix(jeu.missions.argent))
 	for x: Array in PRIX[l.genre]: _ligne("%s   %s" % [x[0], Missions.prix(x[1])], _servir.bind(l, x))
 	if l.genre != "restaurant": _ligne("Payer la tournée   " + Missions.prix(5000), _offrir.bind(l))
 	_ligne("Un verre d'eau   offert", _servir.bind(l, ["Un verre d'eau", 0, "verre", 5])); _menu.visible = true
 func _ligne(t: String, a: Callable) -> void:
-	var x := Button.new(); _choix.append(a); x.focus_mode = Control.FOCUS_NONE; x.text = "%d   %s" % [_choix.size(), t]; x.alignment = HORIZONTAL_ALIGNMENT_LEFT; x.custom_minimum_size = Vector2(400, 48); x.add_theme_font_size_override("font_size", 16)
+	var x := Button.new(); _choix.append(a); x.focus_mode = Control.FOCUS_NONE; x.text = "%d   %s" % [_choix.size(), t] if _grille_v == null else t; x.alignment = HORIZONTAL_ALIGNMENT_LEFT; x.custom_minimum_size = Vector2(400, 48) if _grille_v == null else Vector2(250, 38); x.add_theme_font_size_override("font_size", 16)
 	for e: String in ["normal", "hover", "pressed"]: var s := StyleBoxFlat.new(); s.bg_color = Color(1, 1, 1, 0.07 if e == "normal" else 0.16); s.set_corner_radius_all(12); s.content_margin_left = 14; s.content_margin_right = 14; x.add_theme_stylebox_override(e, s)
-	x.pressed.connect(a); _menu_v.add_child(x)
+	x.pressed.connect(a); (_grille_v if _grille_v else _menu_v).add_child(x)
 func fermer() -> void: if _menu: _menu.visible = false
 func sous(p: Vector2) -> bool: return _menu != null and _menu.visible and _menu.get_global_rect().has_point(p)
 func touche(n: int) -> bool:
@@ -457,7 +487,7 @@ func _servir(l: Lieu, x: Array) -> void:
 	if m.argent < int(x[1]): jeu.hud.annoncer("Il te manque %s · prends une course de taxi" % Missions.prix(int(x[1]) - m.argent)); return
 	m.argent -= int(x[1]); jeu.sauver(); jeu.hud.annoncer(x[0] + (" · " + Missions.prix(x[1]) if x[1] else "")); var assis: bool = pi.pose.anim.begins_with("assis"); pi.pose.servi = true
 	_suite.append([3.0, func() -> void: if pi.pose.get("genre", "") == "table": pi.pose.objet = x[2]; pi.pose.anim = ("assis_mange" if x[2] == "plat" else "assis_boit") if assis else "boit"])
-	_suite.append([14.0, func() -> void: if pi.pose.get("genre", "") == "table": pi.pv = minf(100.0, pi.pv + float(x[3])); pi.pose.objet = "verre"; pi.pose.anim = "assis_rit" if assis else "repos"; jeu.hud.annoncer("C'était bon !" if x[2] == "plat" else "Ça rafraîchit !")])
+	_suite.append([14.0, func() -> void: if pi.pose.get("genre", "") == "table": pi.pv = minf(100.0, pi.pv + float(x[3])); pi.bilan = maxf(pi.bilan, pi.pv); pi.pose.objet = "verre"; pi.pose.anim = "assis_rit" if assis else "repos"; jeu.hud.annoncer("C'était bon !" if x[2] == "plat" else "Ça rafraîchit !")])
 	_suite.append([20.0, func() -> void: if pi.pose.get("genre", "") == "table": pi.pose.servi = false; if assis: pi.pose.anim = "assis"])
 func _offrir(l: Lieu) -> void:
 	var m: Missions = jeu.missions; fermer(); if m.argent < 5000: jeu.hud.annoncer("Il te faut " + Missions.prix(5000)); return

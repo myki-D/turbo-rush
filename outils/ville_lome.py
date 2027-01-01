@@ -135,18 +135,59 @@ MODELE = lambda g, i: {"hotel": ["hotel", "hotel_petit", "hotel_grand"][(i * 7) 
 def lieu(k, g, nom, q, imp):
     x, y, a = q; LIEUX.append([nom, round(x, 1), round(y, 1), g, imp]); z = F.get("ens:" + k)
     if z: u, v = z[0], -z[1] + .06; ENS.append([x + math.cos(a) * u + math.sin(a) * v, z[2] + z[4] / 2, y - math.sin(a) * u + math.cos(a) * v, a, z[3], z[4], g, nom])
-rate = []; GRAND = {"stade": 420, "hotel_tour": 300, "siege_gta": 330, "palais": 260, "universite": 320, "stade_petit": 400, "grande_roue": 300, "cathedrale": 300, "marche": 300, "hopital": 340, "banque_tour": 300, "ceet_siege": 300, "cours_lumiere": 300, "cours_lumiere_2": 300, "yas_agence": 260, "ceet_agence": 260, "restaurant": 300, "lounge": 300}
+def anneau_(k, c, rayon=620, acces=16): # école en anneau : le cercle et son parking doivent tomber entre les rues, l'entrée près d'une rue
+    c = T(c); f = F[k]; ro = (f[3] - 0.) / 2; u, v = np.meshgrid(np.arange(f[0] - 1, f[2] + 1, 1.6), np.arange(-f[3] - 1, -f[1] + 1, 1.6)); pw = min(ro * .78, 42) + .5; m = (np.hypot(u, v + ro) < ro + .8) | ((abs(u) < pw) & (v > -2) & (v < -f[1])); u, v = u[m], v[m]; mieux = None
+    for r_ in np.arange(0, rayon, 9.):
+        for q in range(max(1, int(r_ / 9))):
+            an = q * 2 * math.pi / max(1, int(r_ / 9)); mx, my = c[0] + math.cos(an) * r_, c[1] + math.sin(an) * r_
+            if not (X0 + 90 < mx < X1 - 90 and Y0 + 90 < my < Y1 - 90) or lit(e, mx, my, RES) < min(ro + 1, 57): continue # milieu du cercle assez loin de toute rue
+            for a in np.arange(24) * math.pi / 12:
+                co, si = math.cos(a), math.sin(a); x, y = mx + si * ro, my + co * ro; px, py = x + co * u + si * v, y - si * u + co * v
+                if px.min() < X0 + 5 or px.max() > X1 - 5 or py.min() < Y0 + 5 or py.max() > Y1 - 5: continue
+                av_ = lit(e, x + si * (-f[1] + 4), y + co * (-f[1] + 4), RES)
+                if av_ > acces: continue
+                if e[((py - Y0) / RES).astype(int), ((px - X0) / RES).astype(int)].min() < 1.5 or occ[(py - Y0).astype(int), (px - X0).astype(int)].any() or eau[((py - Y0) / RZ).astype(int).clip(0, h_ - 1), ((px - X0) / RZ).astype(int).clip(0, w - 1)].min() < 5: continue
+                mieux = min(mieux or (1e9,), (av_, x, y, a))
+            if mieux: break
+        if mieux: break
+    if not mieux: return anneau_(k, (c[0] / E + OX, c[1] / E + OY), rayon, acces + 20) if acces < 60 else print("PAS DE PLACE POUR", k)
+    _, x, y, a = mieux; co, si = math.cos(a), math.sin(a); occ[(y - si * u + co * v - Y0).astype(int), (x + co * u + si * v - X0).astype(int)] = True; B.append([k, round(float(x), 2), round(float(y), 2), round(float(a), 4)]); print(k, "à", round(math.hypot(x - c[0], y - c[1])), "m de sa vraie place"); return (float(x), float(y), float(a))
+rate = []; GRAND = {"stade": 420, "hotel_tour": 300, "siege_gta": 600, "palais": 260, "universite": 320, "stade_petit": 400, "grande_roue": 300, "cathedrale": 300, "marche": 300, "hopital": 560, "banque_tour": 420, "banque": 320, "siege": 300, "salle_sport": 300, "ceet_siege": 300, "cours_lumiere": 300, "cours_lumiere_2": 300, "yas_agence": 260, "ceet_agence": 260, "restaurant": 300, "lounge": 300}
 LIEUX.append(["Ma villa", round(float(VILLA[0]), 1), round(float(VILLA[1]), 1), "villa", 3])
 for nom, x, y, a in PAIL: lieu("paillote", "paillote", nom, (x, y, a), 2)
 for k, c, a in (("aerogare", (895, 372), math.atan2(-.79, -.62)),): # l'aérogare donne sur les pistes d'un côté, sur la route de l'autre
     q = cherche(k, c, 4, 220, a); q and LIEUX.append(["Aéroport de Lomé-Tokoin", round(q[0], 1), round(q[1], 1), "aeroport", 3])
 for x, y, a in ((943, 318, .9), (962, 296, .9), (925, 341, .9)): c = T((x, y)); pose("avion", c[0], c[1], a, -30, True)
-for i, (g, nom, x, y, imp) in sorted(enumerate(LX), key=lambda q: (-(q[1][0] in ("siege_gta", "ceet_siege", "cours_lumiere", "cours_lumiere_2", "yas_agence", "ceet_agence")), -max(q[1][4], 1.5 * (q[1][0] in ("lounge", "restaurant"))), -(F[MODELE(q[1][0], q[0])][2] - F[MODELE(q[1][0], q[0])][0]))):
+for i, (g, nom, x, y, imp) in sorted(enumerate(LX), key=lambda q: (-(q[1][0] in ("siege_gta", "ceet_siege", "cours_lumiere", "cours_lumiere_2", "yas_agence", "ceet_agence")), -(q[1][0] in ("hopital", "banque_tour")), -max(q[1][4], 1.5 * (q[1][0] in ("lounge", "restaurant"))), -(F[MODELE(q[1][0], q[0])][2] - F[MODELE(q[1][0], q[0])][0]))):
     if nom.startswith("Port autonome"): x, y = 1185, 640
-    k = MODELE(g, i); q = borde(k, (x, y), GRAND.get(k, 170), 26 if imp > 1 else 12) or (borde({"hotel_grand": "hotel_petit", "hotel": "hotel_petit"}.get(k, k), (x, y), 330) if imp > 1 or k.startswith("hotel") else None)
+    k = MODELE(g, i); q = anneau_(k, (x, y)) if k.startswith("cours_") else borde(k, (x, y), GRAND.get(k, 170), 26 if imp > 1 else 12) or (borde({"hotel_grand": "hotel_petit", "hotel": "hotel_petit"}.get(k, k), (x, y), 330) if imp > 1 or k.startswith("hotel") else None)
     if not q and g in ("lounge", "restaurant"): k, g = "bar", "bar"; q = borde(k, (x, y), 200, 12)
     if q: lieu(B[-1][0], g, nom, q, imp)
     else: rate.append(nom)
+for g, nom, x, y in (("hopital", "Grand Hôpital de Togo 2000", 930, 150), ("hopital", "Hôpital d'Attiégou", 1070, 245), ("hopital", "Hôpital de Kélégougan", 690, -80), ("hopital", "Hôpital de Baguida", 1450, 400), ("hopital", "Hôpital d'Agoè Nord", 40, -380), ("salle_sport", "Titan Gym Kégué", 715, 31), ("salle_sport", "Forme Plus Hédzranawoé", 728, 209), ("salle_sport", "Olympe Fitness Bè", 760, 640), ("salle_sport", "Muscu Club Agoè", 352, -295), ("salle_sport", "Énergie Gym Adidogomé", -100, 150), ("salle_sport", "Ring & Cardio Tokoin", 445, 559), ("salle_sport", "Atlas Sport Baguida", 1480, 430), ("salle_sport", "Gym de la Plage", 620, 890), ("salle_sport", "Cardio Center GTA", 360, 130), ("yas_agence", "Agence Yas Attiégou", 1060, 230), ("yas_agence", "Agence Yas Baguida", 1470, 430), ("yas_agence", "Agence Yas Kégué", 700, 40), ("yas_agence", "Agence Yas Adidogomé", -90, 140), ("banque_tour", "Banque du Golfe · Siège", 900, 170), ("banque_tour", "Banque de la Lagune · Siège", 690, 560)):
+    q = borde(g, (x, y), GRAND.get(g, 300), 10); q and lieu(g, g, nom, q, 2 if g in ("hopital", "banque_tour") else 1); q or rate.append(nom)
+def remplir(pas=165, loin=125): # aucune partie de la ville ne reste vide : là où il y a des rues sans rien, on ouvre des bars, des banques, des salles de sport…
+    Q_ = R_ = random.Random(21); rot = "bar banque restaurant pharmacie_2 bar salle_sport lounge supermarche banque bar hotel_petit restaurant siege bar yas_agence lounge boutique banque restaurant halle".split(); n_ = Counter(); MAXI = dict(salle_sport=12, yas_agence=7, siege=12, hotel_petit=10, halle=5, supermarche=10, lounge=14, banque=26, boutique=10)
+    NOMS = dict(bar=["Maquis {q}", "Bar Le Baobab {q}", "Buvette {q}", "Chez Kossi {q}", "Bar du Soir {q}"], banque=["Banque du Golfe {q}", "Banque de la Lagune {q}", "Crédit Lomé {q}"], restaurant=["La Table de {q}", "Le Fufu d'Or {q}", "Saveurs de {q}"], pharmacie_2=["Pharmacie {q}"], salle_sport=["Gym {q}", "Forme Plus {q}"], lounge=["{q} Lounge", "Le Patio {q} Lounge"], supermarche=["Supermarché {q}"], hotel_petit=["Hôtel {q}", "Résidence {q}"], siege=["Immeuble d'affaires {q}", "Société Générale de Travaux {q}"], yas_agence=["Agence Yas {q}"], boutique=["Boutique {q}"], halle=["Marché {q}"]); i = 0
+    for cy in np.arange(Y0 + 60, Y1 - 60, pas):
+        for cx in np.arange(X0 + 60, X1 - 60, pas):
+            d = np.hypot(FACE[:, 0] - cx, FACE[:, 1] - cy); j = int(d.argmin())
+            if d[j] > pas * .6: continue
+            x, y = FACE[j, 0], FACE[j, 1]
+            if min(math.hypot(x - l[1], y - l[2]) for l in LIEUX if l[3] != "quartier") < loin: continue
+            for _ in range(5):
+                g = rot[i % len(rot)]; i += 1
+                if n_[g] >= MAXI.get(g, 99): continue
+                q = borde(g, (x / E + OX, y / E + OY), 95, 3)
+                if q: qn = min(CARREFOURS, key=lambda c: math.dist(T(c[1:]), (x, y)))[0].replace("Carrefour ", ""); t_ = NOMS[g]; nom = t_[n_[g] % len(t_)].format(q=qn); lieu(g, "hotel" if g == "hotel_petit" else g, nom, q, 1); n_[g] += 1; break
+    print("quartiers remplis :", dict(n_))
+# des parkings près des monuments, des sociétés, des marchés, des hôtels
+VOISINS = [(nom, x, y, g) for nom, x, y, g, imp in LIEUX if g in ("palais", "stade", "stade_petit", "marche", "cathedrale", "mosquee", "eglise", "universite", "hotel_tour", "halle", "gare", "grande_roue", "ceet_siege", "independance", "siege", "concession", "hotel", "supermarche", "commissariat") and (imp > 1 or g not in ("hotel", "supermarche", "siege"))]; npk = 0
+for nom, x, y, g in VOISINS:
+    gros = g in ("palais", "stade", "marche", "cathedrale", "universite", "hotel_tour", "grande_roue", "independance", "ceet_siege", "stade_petit"); q = (gros and borde("parking", (x / E + OX, y / E + OY), 210, 2)) or borde("parking_petit", (x / E + OX, y / E + OY), 130, 2)
+    if q: npk += 1; gros and LIEUX.append(["Parking · " + nom, round(float(q[0]), 1), round(float(q[1]), 1), "parking", 1])
+print("parkings :", npk, "pour", len(VOISINS), "lieux")
+remplir()
 for i, (nom, x, y) in enumerate(zip(("Maquis Chez Tantie Akou", "Maquis Le Baobab", "Buvette du Carrefour", "Maquis La Détente", "Chez Da Yawa", "Maquis Bon Coin", "Buvette Le Repos", "Maquis Ablodé", "Chez Papa Kodjo", "Maquis La Source", "Buvette Espoir", "Maquis Miawoezon", "Chez Maman Essi", "Maquis Nouvelle Étoile"), *zip(*[CARREFOURS[j % len(CARREFOURS)][1:3] for j in range(0, 14 * 5, 5)]))): # petits bars de quartier, un peu partout
     q = borde("bar", (x, y), 320, -4); q and lieu("bar", "bar", nom, q, 1)
 print("lieux placés :", len(LIEUX), "sans place :", rate)
@@ -263,6 +304,9 @@ for n, t, P in L:
                     if lit(e, *q, RES) > 2.3 and plante("_", *q, 1, 2.2, 1.2):
                         PL.pop(); objet("parasol_%d" % R.randint(1, 4), *q, math.atan2(-nx, -ny))
                         for _ in range(R.randint(1, 3)): objet(R.choice(["o_chaise", "o_chaise", "o_bidon", "o_caisse", "o_poubelle", "o_table"]), q[0] + d[0] * R.uniform(1.8, 4) * R.choice((-1, 1)), q[1] + d[1] * R.uniform(1.8, 4) * R.choice((-1, 1)))
+for b in list(B): # voitures des parkings
+    for u, v, a_ in F.get("autos:" + b[0], []):
+        if R.random() < .86: c, s_ = math.cos(b[3]), math.sin(b[3]); PL.append([R.choice(["v_berline", "v_berline", "v_break", "v_taxi", "v_berline", "v_break"]), round(b[1] + c * u - s_ * v, 2), round(b[2] - s_ * u - c * v, 2), round(b[3] + a_, 3), 1.])
 FEUX = []
 for i, q in enumerate(noeuds): # feux aux grands carrefours, panneaux d'affichage
     V = [(t["l"], np.array(t["p"][min(4, len(t["p"]) - 1)] if t["a"] == i else t["p"][-min(5, len(t["p"]))]) - q[:2]) for t in tr if i in (t["a"], t["b"]) and t["t"] <= AV]
@@ -325,7 +369,7 @@ dep = route("Boulevard du 13 Janvier"); droit = lambda i, s_: sum(np.hypot(*(dep
 d = dep[i + 1] - dep[i]; d /= np.hypot(*d); dx = dep[i] + np.array([-d[1], d[0]]) * 7
 AXES = [(n, t, np.asarray(P)) for n, t, P in L if t != PI]; CIa = np.array(CI) # rien au milieu d'une autre rue ni sur la trajectoire du circuit
 def gene(x, y): return np.hypot(*(CIa - (x, y)).T).min() < 3.4 or sum(np.hypot(*(P - (x, y)).T).min() < (LARG[t] + .6 if np.hypot(*(P - (x, y)).T).min() > 1.2 else 0) for _, t, P in AXES) > 0
-MARQUE = [(b, F["ens:" + b[0]]) for b in B if b[0] in ("siege_gta", "ceet_siege", "ceet_agence", "yas_agence", "cours_lumiere", "cours_lumiere_2", "restaurant", "lounge")]
+MARQUE = [(b, F["ens:" + b[0]]) for b in B if b[0] in ("siege_gta", "ceet_siege", "ceet_agence", "yas_agence", "cours_lumiere", "cours_lumiere_2", "restaurant", "lounge", "hopital", "banque", "banque_tour", "salle_sport", "siege")]
 def cache(x, y): # arbre planté devant l'enseigne d'un grand lieu
     for b, e_ in MARQUE:
         c, s_ = math.cos(b[3]), math.sin(b[3]); u, v = x - b[1], y - b[2]
@@ -335,7 +379,7 @@ avant = len(PL); PL = [b for b in PL if not (b[0].split("_")[0] in ("manguier", 
 avant = len(PL); PL = [b for b in PL if not (b[0] in ("lampe_double", "palmier_nain", "haie_1") and gene(b[1], b[2]))]; print("gênants retirés :", avant - len(PL))
 # ------------------------------------------------------------------ décor en binaire : un modèle = une suite de lignes de 20 nombres, rangées par case de 48 m ; puis le lointain par grands carrés
 CASE, LOIN = 48., 640.; lin = lambda h: [((int(h[i:i + 2], 16) / 255 + .055) / 1.055) ** 2.4 for i in (1, 3, 5)]; TEINTES = [lin(h) for h in ("#f3e3c3", "#e9c9a0", "#d6e0d4", "#f0cfbf", "#ece8dc", "#cfdce4", "#efe0ac", "#dda68a", "#f7f4ec", "#d8c3a5", "#e8d5c0", "#c9b795")]
-REP = "tour_bceao tour_cedeao banque_lames aerogare lions colombe grue avion cathedrale independance marche hotel_tour siege_gta stade grande_roue palais banque_tour usine cargo mosquee ceet_siege cours_lumiere cours_lumiere_2 ceet_agence yas_agence villa restaurant lounge paillote bar".split(); FL = json.load(open(os.path.join(G, "donnees", "loin.json"))); reperes, V, VL, RH = [], {}, {}, random.Random(3)
+REP = "tour_bceao tour_cedeao banque_lames aerogare lions colombe grue avion cathedrale independance marche hotel_tour siege_gta stade grande_roue palais banque_tour usine cargo mosquee ceet_siege cours_lumiere cours_lumiere_2 ceet_agence yas_agence villa restaurant lounge paillote bar hopital banque siege salle_sport".split(); FL = json.load(open(os.path.join(G, "donnees", "loin.json"))); reperes, V, VL, RH = [], {}, {}, random.Random(3)
 for groupe, plante_ in ((B, 0), (PL, 1)):
     for b in groupe:
         k, x, y, a = b[:4]; s_ = b[4] if len(b) > 4 else 1.; cx, cy = int((x - X0) // CASE), int((y - Y0) // CASE); te, gr = RH.choice(TEINTES), RH.random(); c, s = math.cos(a), math.sin(a)
@@ -369,7 +413,7 @@ def texte(nom, l, h):
     return nom, fo, b_
 for i, nom in enumerate(noms_): x, y = (i % 6) * CW, i // 6 * CH; t_, fo, b_ = texte(nom, CW - 14, CH - 8); dr.multiline_text((x + CW / 2 - (b_[0] + b_[2]) / 2, y + CH / 2 - (b_[1] + b_[3]) / 2), t_, fill=255, font=fo, spacing=0, align="center")
 im.save(os.path.join(G, "textures", "enseignes.png"))
-COUL = {"ceet_siege": ("#f7f6f1", "#c8202e"), "ceet_agence": ("#f7f6f1", "#c8202e"), "yas_agence": ("#12357f", "#ffd21f"), "cours_lumiere": ("#c8202e", "#ffffff"), "cours_lumiere_2": ("#c8202e", "#ffffff"), "station": ("#c8202e", "#ffffff"), "pharmacie_2": ("#177a42", "#ffffff"), "banque": ("#23405f", "#ffffff"), "hotel": ("#2b2f36", "#ffd98a"), "supermarche": ("#b8361f", "#fff3d8"), "bar": ("#1a1412", "#ffcf5a"), "restaurant": ("#241a14", "#ffd9a0"), "lounge": ("#0e0d12", "#d9a0ff"), "paillote": ("#5a3a22", "#fff0c8"), "ecole": ("#2f6a9a", "#ffffff"), "temple": ("#5a3a7a", "#ffffff"), "eglise": ("#ece4d2", "#5a3420"), "halle": ("#d8d2c4", "#8a2f22"), "marche": ("#e4dbc6", "#8a2f22"), "commissariat": ("#e8e4d8", "#23405f"), "clinique": ("#e8e6de", "#1f6f80"), "hopital": ("#e8e6de", "#1f6f80"), "quartier": ("#1f4f8c", "#ffffff"), "siege": ("#23303c", "#ffffff"), "siege_gta": ("#12357f", "#ffd21f"), "gare": ("#1f7a5c", "#ffffff"), "boutique": ("#22303c", "#ffb43a"), "concession": ("#2b3138", "#ffffff"), "usine": ("#2b4a6a", "#ffffff"), "stade": ("#0b6b45", "#ffe27a"), "stade_petit": ("#0b6b45", "#ffe27a"), "grande_roue": ("#e8443a", "#ffffff"), "hotel_tour": ("#2b2f36", "#ffd98a"), "mosquee": ("#eae6da", "#2f7f5c"), "universite": ("#8c4a34", "#fff3d8"), "cathedrale": ("#e9dfc6", "#7d3a2c"), "independance": ("#d8c6a2", "#4a3a22"), "palais": ("#f0ece2", "#7d3a2c"), "banque_tour": ("#e6dcc4", "#3a3226")}
+COUL = {"ceet_siege": ("#f7f6f1", "#c8202e"), "ceet_agence": ("#f7f6f1", "#c8202e"), "yas_agence": ("#12357f", "#ffd21f"), "cours_lumiere": ("#c8202e", "#ffffff"), "cours_lumiere_2": ("#c8202e", "#ffffff"), "station": ("#c8202e", "#ffffff"), "pharmacie_2": ("#177a42", "#ffffff"), "banque": ("#23405f", "#ffffff"), "hotel": ("#2b2f36", "#ffd98a"), "supermarche": ("#b8361f", "#fff3d8"), "bar": ("#1a1412", "#ffcf5a"), "restaurant": ("#241a14", "#ffd9a0"), "lounge": ("#0e0d12", "#d9a0ff"), "paillote": ("#5a3a22", "#fff0c8"), "ecole": ("#2f6a9a", "#ffffff"), "salle_sport": ("#1c1f24", "#ff8a4a"), "parking": ("#1f4fa0", "#ffffff"), "temple": ("#5a3a7a", "#ffffff"), "eglise": ("#ece4d2", "#5a3420"), "halle": ("#d8d2c4", "#8a2f22"), "marche": ("#e4dbc6", "#8a2f22"), "commissariat": ("#e8e4d8", "#23405f"), "clinique": ("#e8e6de", "#1f6f80"), "hopital": ("#e8e6de", "#1f6f80"), "quartier": ("#1f4f8c", "#ffffff"), "siege": ("#23303c", "#ffffff"), "siege_gta": ("#12357f", "#ffd21f"), "gare": ("#1f7a5c", "#ffffff"), "boutique": ("#22303c", "#ffb43a"), "concession": ("#2b3138", "#ffffff"), "usine": ("#2b4a6a", "#ffffff"), "stade": ("#0b6b45", "#ffe27a"), "stade_petit": ("#0b6b45", "#ffe27a"), "grande_roue": ("#e8443a", "#ffffff"), "hotel_tour": ("#2b2f36", "#ffd98a"), "mosquee": ("#eae6da", "#2f7f5c"), "universite": ("#8c4a34", "#fff3d8"), "cathedrale": ("#e9dfc6", "#7d3a2c"), "independance": ("#d8c6a2", "#4a3a22"), "palais": ("#f0ece2", "#7d3a2c"), "banque_tour": ("#e6dcc4", "#3a3226")}
 def ligne_ens(q): i = noms_.index(q[7]); f, t_ = (lin(c) for c in COUL.get(q[6], ("#23303c", "#ffffff"))); return [round(v, 4) for v in (q[0], q[1], q[2], q[3], q[4], q[5], i % 6, i // 6, *f, *t_)]
 # plan de poche et grande carte
 F2 = 2; im = np.zeros((H // F2, W // F2, 4), "u1"); ii, jj = np.arange(W // F2) * F2, np.arange(H // F2) * F2; e_ = np.minimum.reduce([e[jj + a][:, ii + b] for a in (0, 1) for b in (0, 1)]); ty_ = ty[jj][:, ii]; Z = lambda M_: M_[((jj + 1) * RES / RZ).astype(int).clip(0, h_ - 1)][:, ((ii + 1) * RES / RZ).astype(int).clip(0, w - 1)]

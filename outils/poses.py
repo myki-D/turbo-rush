@@ -101,6 +101,15 @@ cles("chute", 26, GARDE, (0, {}), (.16, dict(tete=-32, tronc=-18, bG=44, bD=40, 
 cles("leve", 30, DEBOUT, (0, COUCHE), (.16, {**COUCHE, "tete": 20, "tronc": 14, "gD": 76, "hD": 46, "eD": 84, "regard": 6}), (.38, dict(hG=74, hD=92, gG=52, gD=92, bG=-34, bD=-30, oG=20, oD=18, eG=10, eD=14, tronc=26, tete=6, racine=-12, av=-.34)), (.62, dict(hG=112, hD=58, gG=118, gD=104, cD=-26, bG=52, bD=10, eG=34, eD=30, tronc=38, tete=-14, racine=6, av=-.14)), (.82, dict(hG=62, hD=20, gG=58, gD=42, tronc=32, tete=-8, bG=44, eG=40, bD=12, av=-.03)), (1, {}))
 cycle("vol", 16, lambda t: dict(hG=35 + 30 * S_(t), hD=20 + 35 * S_(t, .32), gG=45 + 25 * S_(t, .16), gD=50 + 30 * S_(t, .48), bG=60 + 50 * S_(t, .1), bD=70 + 50 * S_(t, .4), eG=35, eD=45, oG=55, oD=60, rG=0, rD=0, tronc=14 + 10 * S_(t), tete=10 * S_(t, .16), vol=1))
 cycle("porte", 12, lambda t: dict(hG=24, hD=-12, gG=22 - 7 * S_(t), gD=12 + 8 * S_(t), bG=38 + 8 * S_(t), bD=44 + 9 * S_(t), eG=62 - 28 * S_(t), eD=58 - 30 * S_(t), oG=8, oD=8, rG=12, rD=12, tronc=9 - 14 * S_(t), tete=-4 + 4 * S_(t)))
+# ------------------------------------------------------------------ sport et hôpital
+cycle("tapis", 20, lambda t: {**court(t, .86, 7, 84, .9), "bt": 0})
+cycle("velo", 20, lambda t: {**SIEGE, "hG": 66 + 23 * S_(t), "gG": 76 + 30 * S_(t, .22), "hD": 66 - 23 * S_(t), "gD": 76 - 30 * S_(t, .22), "tronc": 22, "tete": -12, "bG": 62, "bD": 62, "eG": 20, "eD": 20, "rG": 40, "rD": 40, "oG": 4, "oD": 4, "pench": 1.5 * S_(t)})
+cycle("banc", 24, lambda t: (lambda u: dict(racine=-88, hG=-4, hD=-4, gG=84, gD=84, yG=16, yD=16, bG=88 - 34 * u, bD=88 - 34 * u, oG=20 + 42 * u, oD=20 + 42 * u, eG=8 + 88 * u, eD=8 + 88 * u, rG=0, rD=0, tete=4, av=-.42))(.5 - .5 * C_(t)))
+cycle("curl", 24, lambda t: (lambda u, v: souffle(t, bG=2 + 8 * u, bD=2 + 8 * v, eG=14 + 118 * u, eD=14 + 118 * v, rG=8, rD=8, oG=8, oD=8, tronc=-2 * u))(lisse(.5 - .5 * C_(t)), lisse(.5 + .5 * C_(t))))
+cycle("squat", 24, lambda t: (lambda u: dict(hG=6 + 84 * u, hD=6 + 84 * u, gG=8 + 96 * u, gD=8 + 96 * u, cG=-22 * u, cD=-22 * u, yG=20, yD=20, tronc=4 + 30 * u, tete=-14 * u, bG=-14, bD=-14, oG=48, oD=48, eG=124, eD=124, rG=-60, rD=-60))(lisse(.5 - .5 * C_(t))))
+def frappe_(t): a, b = max(0, S_(t)) ** 3, max(0, -S_(t)) ** 3; return {**GARDE, "gG": 27 + 6 * C_(t, 0, 2), "gD": 25 + 6 * C_(t, 0, 2), "tourne": -32 - 14 * a + 46 * b, "bG": 56 + 32 * a, "eG": 106 - 94 * a, "bD": 42 + 46 * b, "eD": 128 - 116 * b, "oG": 8, "oD": 8 - 4 * b}
+cycle("boxe", 24, frappe_)
+cycle("couche", 24, lambda t: dict(racine=-90, hG=3, hD=3, gG=6, gD=5, yG=9, yD=11, bG=6 + 1.2 * S_(t), bD=6 + 1.2 * S_(t), oG=12, oD=13, eG=22, eD=24, rG=10, rD=10, tete=8, regard=7 * S_(t), tronc=1.5 + .9 * S_(t), av=-.42)) # allongé sur un lit
 cycle("insulte", 20, lambda t: dict(hG=6, hD=-5, gG=5, gD=6, bG=52 + 24 * S_(t), bD=58 - 24 * S_(t), eG=62 + 24 * S_(t, 0, 2), eD=60 - 24 * S_(t, 0, 2), oG=26 + 12 * S_(t), oD=28 - 12 * S_(t), rG=0, rD=0, mG=-20 * S_(t, 0, 2), mD=20 * S_(t, 0, 2), tronc=8 + 5 * S_(t, 0, 2), tete=-5 + 6 * S_(t, .1, 2), tourne=9 * S_(t), pench=3 * S_(t)))
 
 for n_ in POSES_:

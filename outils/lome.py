@@ -346,5 +346,7 @@ if __name__ == "__main__":
         r = LIEUX[n]()
         if n in HABILLES and isinstance(r, M): print("habillé", n, habiller_murs(r, n))
         F[n] = exporter_place(n, r) if isinstance(r, Place) else exporter(n, r)
+        F[n] = F[n] + [int(F[n][4] < 11)]
         if hasattr(r, "ens"): F["ens:" + n] = [round(v, 2) for v in r.ens]
-    import fcntl; v = open("/tmp/lieux.verrou", "w"); fcntl.flock(v, fcntl.LOCK_EX); T = json.load(open(ch)) if os.path.exists(ch) else {}; T.update({k: v for k, v in F.items() if k.replace("ens:", "") in L}); json.dump(T, open(ch, "w"), indent=0); v.close()
+        if hasattr(r, "autos"): F["autos:" + n] = r.autos
+    import fcntl; v = open("/tmp/lieux.verrou", "w"); fcntl.flock(v, fcntl.LOCK_EX); T = json.load(open(ch)) if os.path.exists(ch) else {}; T.update({k: v for k, v in F.items() if k.split(":")[-1] in L}); json.dump(T, open(ch, "w"), indent=0); v.close()

@@ -68,7 +68,7 @@ func _ready() -> void:
 	if f.load(REGLAGES) == OK: definition = clampi(f.get_value("image", "definition", 0), 0, 4); compteur = f.get_value("image", "compteur", false); qualite = clampi(f.get_value("image", "mode", 0), 0, 3); niveau = clampi(f.get_value("image", "niveau10", niveau), 0, 4); horloge = clampf(f.get_value("temps", "horloge", 7.2), 0.0, 23.99); jour = f.get_value("temps", "jour", int(Time.get_unix_time_from_system() / 86400.0)); _cle = f.get_value("voiture", "cle", _cle); _couleur = f.get_value("voiture", "couleur", _couleur); _jante = f.get_value("voiture", "jante", 0); _finition = f.get_value("voiture", "finition", 0); conduite = f.get_value("jeu", "conduite", conduite); fleches = f.get_value("jeu", "fleches", fleches); gaz_auto = f.get_value("jeu", "gaz_auto", false); grands = f.get_value("jeu", "grands", false); favoris = Array(f.get_value("carte", "favoris", [])); son = f.get_value("jeu", "son", son)
 	if not f.has_section_key("image", "niveau10"): definition = 0; qualite = 0 # nouvelle échelle : on repart du réglage automatique
 	meteo.mode = f.get_value("jeu", "meteo", meteo.mode); if meteo.mode not in Meteo.MODES: meteo.mode = "Averses"
-	ambiance.station = clampi(f.get_value("jeu", "radio", 0), 0, 3); missions.argent = maxi(0, f.get_value("jeu", "argent", 0)); missions.faites = f.get_value("jeu", "courses", 0); casse = f.get_value("jeu", "casse", true); bagarre = f.get_value("jeu", "bagarre", true)
+	ambiance.station = clampi(f.get_value("jeu", "radio", 0), 0, 3); missions.argent = maxi(0, f.get_value("jeu", "argent", 0)); missions.compte = maxi(0, f.get_value("jeu", "compte", 50000)); missions.dette = maxi(0, f.get_value("jeu", "dette", 0)); forme = f.get_value("jeu", "forme", 0.0); missions.faites = f.get_value("jeu", "courses", 0); casse = f.get_value("jeu", "casse", true); bagarre = f.get_value("jeu", "bagarre", true)
 	var w := WorldEnvironment.new(); w.environment = env; add_child(w); add_child(soleil)
 	ciel = ShaderMaterial.new(); ciel.shader = load("res://shaders/ciel.gdshader"); ciel.set_shader_parameter("grain", load("res://textures/bruit.png"))
 	var sk := Sky.new(); sk.sky_material = ciel; sk.radiance_size = Sky.RADIANCE_SIZE_128; sk.process_mode = Sky.PROCESS_MODE_INCREMENTAL
@@ -151,6 +151,7 @@ func avancer(h: float) -> void:
 var meteo := Meteo.new()
 var ambiance := Ambiance.new()
 var missions := Missions.new()
+var forme := 0.0 # de 0 à 10 : la salle de sport le rend plus rapide et plus fort
 var casse := true # la carrosserie s'abîme
 var _soleil_t := 0.0
 func _moment() -> Dictionary:
@@ -243,7 +244,7 @@ var _attente := 45.0
 func _niveau(n: int) -> void: _calme = 0.0; niveau = n; _pause = 1.2; appliquer()
 
 func sauver() -> void:
-	var f := ConfigFile.new(); f.set_value("image", "mode", qualite); f.set_value("image", "niveau10", niveau); f.set_value("image", "definition", definition); f.set_value("image", "compteur", compteur); f.set_value("temps", "horloge", horloge); f.set_value("temps", "jour", jour); f.set_value("jeu", "drapeau", voiture.drapeau); f.set_value("jeu", "conduite", conduite); f.set_value("jeu", "fleches", fleches); f.set_value("jeu", "son", son); f.set_value("jeu", "gaz_auto", gaz_auto); f.set_value("jeu", "grands", grands); f.set_value("carte", "favoris", favoris); f.set_value("jeu", "meteo", meteo.mode); f.set_value("jeu", "radio", ambiance.station); f.set_value("jeu", "argent", missions.argent); f.set_value("jeu", "courses", missions.faites); f.set_value("jeu", "casse", casse); f.set_value("jeu", "bagarre", bagarre); f.set_value("voiture", "cle", _cle); f.set_value("voiture", "couleur", _couleur); f.set_value("voiture", "jante", _jante); f.set_value("voiture", "finition", _finition); f.save(REGLAGES)
+	var f := ConfigFile.new(); f.set_value("image", "mode", qualite); f.set_value("image", "niveau10", niveau); f.set_value("image", "definition", definition); f.set_value("image", "compteur", compteur); f.set_value("temps", "horloge", horloge); f.set_value("temps", "jour", jour); f.set_value("jeu", "drapeau", voiture.drapeau); f.set_value("jeu", "conduite", conduite); f.set_value("jeu", "fleches", fleches); f.set_value("jeu", "son", son); f.set_value("jeu", "gaz_auto", gaz_auto); f.set_value("jeu", "grands", grands); f.set_value("carte", "favoris", favoris); f.set_value("jeu", "meteo", meteo.mode); f.set_value("jeu", "radio", ambiance.station); f.set_value("jeu", "argent", missions.argent); f.set_value("jeu", "compte", missions.compte); f.set_value("jeu", "dette", missions.dette); f.set_value("jeu", "forme", forme); f.set_value("jeu", "courses", missions.faites); f.set_value("jeu", "casse", casse); f.set_value("jeu", "bagarre", bagarre); f.set_value("voiture", "cle", _cle); f.set_value("voiture", "couleur", _couleur); f.set_value("voiture", "jante", _jante); f.set_value("voiture", "finition", _finition); f.save(REGLAGES)
 
 func choisir(cle: String, couleur := "") -> void: _cle = cle; _couleur = couleur; voiture.changer(cle, couleur); hud.marquer(); sauver(); _telecharger(cle)
 ## Jantes et finition : gardées pour tous les véhicules (la moto a ses roues à rayons).
@@ -348,8 +349,12 @@ func changer_place() -> void:
 func _arracher(cote: float) -> void: # un passant a ouvert la portière et tire le joueur dehors
 	if pieton.actif: return
 	if descendre(cote, 1.45): camera.secouer(12.0); pieton.velocity = voiture.global_basis.x * cote * 2.0; hud.annoncer("On t'a sorti de la voiture !")
-func reveiller() -> void: # après un K.-O. : retour au volant, soins à payer
-	var p := mini(500, missions.argent); missions.argent -= p; pieton.pv = 100.0; pieton.corps.etat = 0; monter(); vie.degager(Vector2(voiture.global_position.x, voiture.global_position.z)); sauver(); hud.annoncer("Tu reprends tes esprits" + (" · soins " + Missions.prix(p) if p else ""))
+func reveiller() -> void: # après un K.-O. : il se réveille devant l'hôpital le plus proche, soins à payer
+	var p := mini(2000, missions.argent); missions.argent -= p; pieton.pv = 100.0; pieton.bilan = 100.0; pieton.corps.etat = 0; var h: Vivants.Lieu = null
+	for l in vivants.lieux: if l.genre == "hopital" and (h == null or l.tr.origin.distance_to(pieton.global_position) < h.tr.origin.distance_to(pieton.global_position)): h = l
+	if h == null: monter(); vie.degager(Vector2(voiture.global_position.x, voiture.global_position.z))
+	else: pieton.ko = true; vivants.rideau(func() -> void: var o := h.tr * Vector3(h.fiche.entrees[0][0], 0.05, 2.6); pieton.sortir(o, h.a + PI); pieton.corps.dpos = Vector2.INF; camera._pret = false; camera.recentrer(); vie.apaiser(); quartier.suivre(o, true))
+	sauver(); hud.annoncer(("Soigné à l'hôpital" if h else "Tu reprends tes esprits") + (" · soins " + Missions.prix(p) if p else ""))
 
 func _touches(k: Key) -> float: return 1.0 if Input.is_physical_key_pressed(k) else 0.0
 func _axe(a: JoyAxis) -> float: var v := Input.get_joy_axis(0, a); return v if absf(v) > 0.12 else 0.0
