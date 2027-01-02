@@ -91,6 +91,18 @@ func _ready() -> void:
 	appliquer(); quartier.suivre(voiture.global_position, true); _echauffer()
 	if "essai" in OS.get_cmdline_user_args() and ResourceLoader.exists("res://essais/essai.gd"): var e: Node = load("res://essais/essai.gd").new(); e.jeu = self; add_child(e)
 
+## Attend que les images se suivent régulièrement (30 de suite sans à-coup, six secondes au plus).
+func _images_regulieres() -> void:
+	var t0 := Time.get_ticks_msec(); var av := Time.get_ticks_usec(); var l: Array[float] = []
+	while Time.get_ticks_msec() - t0 < 6000:
+		await get_tree().process_frame
+		var t := Time.get_ticks_usec(); l.append((t - av) / 1000.0); av = t
+		if l.size() >= 30: var d := l.slice(-30); d.sort(); if d[29] < d[15] * 2.0 + 4.0: return
+var _reste := 0 # paquets encore attendus avant de jouer
+var _gardes: Array[Resource] = [] # sons gardés en mémoire : aucun n'est lu pour la première fois en pleine rue
+func _sons() -> void:
+	for n in ResourceLoader.list_directory("res://sons"):
+		if n.ends_with(".wav") and not n.begins_with("radio_"): _gardes.append(load("res://sons/" + n)); if _gardes.size() % 12 == 0: await get_tree().process_frame
 ## Version web : attend que le navigateur ait fini les programmes graphiques en cours (window.enCours, dans web/page.html).
 func _programmes() -> void:
 	for i in 1200:
@@ -101,6 +113,7 @@ var pret := false
 func _echauffer() -> void:
 	if OS.get_environment("LD_VITE"): pret = true; return # photos d'essai : inutile de tout préparer
 	var im := func(n: int) -> void: for i in n: await get_tree().process_frame
+	if web: _telecharger_lieux()
 	var vp := get_viewport(); var ech := vp.scaling_3d_scale; await im.call(1); vp.scaling_3d_scale = 0.25 # très petite image : seule la fabrication des programmes compte
 	var lueur := env.glow_enabled; var riche: bool = NIVEAUX[niveau].riche; var vu: Array = _lampes.map(func(l: OmniLight3D) -> bool: return l.visible)
 	for tour in 2 if web else 1: # dans le navigateur : un tour pour tout commander d'un coup, un tour pour tout dessiner une fois prêt
@@ -116,11 +129,17 @@ func _echauffer() -> void:
 			for r: Array in [[false, false], [true, false]] + ([] if doigts() else [[true, true]]): env.glow_enabled = r[0]; Matieres.richesse(r[1]); voiture.echauffer(true); meteo.echauffer(true); vie.echauffer(true); await im.call(1) # halo et sol fin : les trois familles de niveaux
 	effets._chauffe = 1; reglage()
 	for l in _lampes: l.omni_range = 19.0; l.light_energy = 16.0; l.visible = vu[0]
-	voiture.echauffer(false); meteo.echauffer(false); vie.echauffer(false); voiture.phares(nuit > 0.2 or meteo.ciel > 0.6); lumiere.preparer(false, niveau, RenderingServer.get_current_rendering_method() == "gl_compatibility"); vp.scaling_3d_scale = ech
+	voiture.echauffer(false); meteo.echauffer(false); vie.echauffer(false); voiture.phares(nuit > 0.2 or meteo.ciel > 0.6); lumiere.preparer(false, niveau, RenderingServer.get_current_rendering_method() == "gl_compatibility")
 	if not "essai" in OS.get_cmdline_user_args(): chez_soi() # la route est prête : la partie commence au salon
-	await im.call(4); if web: await _programmes(); await im.call(2)
+	await im.call(4)
+	if web: # rien ne doit plus arriver pendant la partie : pièces, grandes images, modèles et sons sont tous prêts avant « Jouer »
+		while _reste > 0 and not JavaScriptBridge.eval("!!window.abandon"): await im.call(1)
+		await vivants.tout_preparer(); await _sons()
+		await im.call(4); await _programmes()
+	vp.scaling_3d_scale = ech; await im.call(2)
+	if web: await _programmes(); await _images_regulieres()
 	pret = true; _temps.clear(); _pause = 2.0
-	if web: JavaScriptBridge.eval("window.pret&&window.pret()"); _telecharger_lieux()
+	if web: JavaScriptBridge.eval("window.pret&&window.pret()")
 
 func appliquer() -> void:
 	if qualite: niveau = [0, 1, 4, 6][qualite]
@@ -266,22 +285,27 @@ func _telecharger(cle: String) -> void:
 		var d := JavaScriptBridge.js_buffer_to_packed_byte_array(a[0]); var ch := "user://%s.pck" % cle; var f := FileAccess.open(ch, FileAccess.WRITE); if f == null: return
 		f.store_buffer(d); f.close(); if ProjectSettings.load_resource_pack(ch) and voiture.fiche.cle == cle: voiture.changer(cle, _couleur))
 	_retours.append(ok); JavaScriptBridge.get_interface("window").chargerVoiture(cle, ok)
-## Le garage et les pièces des autres lieux arrivent dès que la partie commence.
+## Le garage, les pièces des autres lieux et les grandes images arrivent pendant la préparation, avant « Jouer ».
 func _telecharger_lieux() -> void:
 	if ResourceLoader.exists("res://modeles/kit/g_t2.glb"): vivants.reserver(); return
+	_reste = 2
 	var hd := JavaScriptBridge.create_callback(func(a: Array) -> void:
-		var f := FileAccess.open("user://hd.pck", FileAccess.WRITE); if f == null: return
-		f.store_buffer(JavaScriptBridge.js_buffer_to_packed_byte_array(a[0])); f.close(); if ProjectSettings.load_resource_pack("user://hd.pck"): _images())
+		var f := FileAccess.open("user://hd.pck", FileAccess.WRITE)
+		if f == null: _reste -= 1; return
+		f.store_buffer(JavaScriptBridge.js_buffer_to_packed_byte_array(a[0])); f.close(); if ProjectSettings.load_resource_pack("user://hd.pck"): await _images()
+		_reste -= 1)
 	_retours.append(hd); JavaScriptBridge.get_interface("window").chargerVoiture("hd", hd)
 	var ok := JavaScriptBridge.create_callback(func(a: Array) -> void:
-		var f := FileAccess.open("user://lieux.pck", FileAccess.WRITE); if f == null: return
-		f.store_buffer(JavaScriptBridge.js_buffer_to_packed_byte_array(a[0])); f.close(); if ProjectSettings.load_resource_pack("user://lieux.pck"): vivants.meubler(); hud.revoir_vignettes(); if ambiance.station: ambiance.regler(ambiance.station))
+		var f := FileAccess.open("user://lieux.pck", FileAccess.WRITE)
+		if f == null: _reste -= 1; return
+		f.store_buffer(JavaScriptBridge.js_buffer_to_packed_byte_array(a[0])); f.close(); if ProjectSettings.load_resource_pack("user://lieux.pck"): vivants.meubler(); hud.revoir_vignettes(); if ambiance.station: ambiance.regler(ambiance.station)
+		_reste -= 1)
 	_retours.append(ok); JavaScriptBridge.get_interface("window").chargerVoiture("lieux", ok)
 
-## Les grandes images du décor : légères au départ pour jouer plus tôt, puis les vraies, une par une (web/paquet.py).
+## Les grandes images du décor : légères pour démarrer le moteur, puis les vraies, une par une (web/paquet.py).
 func _images() -> void:
 	for n: String in ["bitume", "murs", "feuillage", "terre", "affiches", "ombre", "facades"]:
-		if FileAccess.file_exists("res://hd/%s.ctex" % n): (load("res://textures/%s.png" % n) as CompressedTexture2D).load("res://hd/%s.ctex" % n); await get_tree().create_timer(0.7).timeout
+		if FileAccess.file_exists("res://hd/%s.ctex" % n): (load("res://textures/%s.png" % n) as CompressedTexture2D).load("res://hd/%s.ctex" % n); await get_tree().process_frame
 	print("images complètes")
 
 var _rue: AudioStreamPlayer3D

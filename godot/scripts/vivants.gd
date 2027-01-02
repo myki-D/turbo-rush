@@ -157,6 +157,13 @@ func _vider(l: Lieu, tout: bool) -> void:
 func reserver() -> void:
 	_reserve.clear(); for l in lieux: if not "i_" + l.modele in _reserve: _reserve.append("i_" + l.modele)
 	for n: String in Etages.fiches(): _reserve.push_front("q_" + n)
+## Tous les modèles d'intérieur d'un coup, avant la partie (ensuite, « _process » n'a plus rien à préparer).
+func tout_preparer() -> void:
+	while not _reserve.is_empty():
+		var t := Time.get_ticks_msec()
+		while not _reserve.is_empty() and Time.get_ticks_msec() - t < 60:
+			var nom: String = _reserve.pop_back(); if ResourceLoader.exists("res://modeles/kit/%s.glb" % nom): Matieres.maille(nom)
+		await get_tree().process_frame
 ## Les pièces viennent d'arriver : elles se préparent une à une, et les lieux déjà ouverts sont refaits avec leurs meubles.
 func meubler() -> void:
 	reserver()

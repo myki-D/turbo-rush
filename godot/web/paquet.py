@@ -5,7 +5,7 @@
 - les grandes images arrivent en deux temps : légères au départ, complètes quelques secondes après (Jeu._images) ;
 - radios et vignettes passent dans le paquet « lieux », téléchargé une fois la partie commencée.
 Écrit export/page/*.bin et les empreintes des fichiers dans export/page/index.html."""
-import glob, hashlib, io, json, lzma, os, re, struct, sys, zlib
+import base64, glob, gzip, hashlib, io, json, lzma, os, re, struct, sys, zlib
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np, zstandard
 from PIL import Image
@@ -88,6 +88,7 @@ if __name__ == "__main__":
     for n, (t, _), b in R: print("%-28s %6d Ko  (%d Ko à plat)" % (n, t // 1024, b // 1024))
     h = open("export/page/index.html").read(); assert h.count("/*PAQUETS*/{}") == 1
     h = h.replace("/*PAQUETS*/{}", json.dumps({n: e for n, e, _ in R}, separators=(",", ":"))); x = open("web/xz.js").read(); assert h.count("/*XZ*/") == 1 and "</script" not in x
+    assert h.count("/*LOGO*/") == 1; h = h.replace("/*LOGO*/", base64.b64encode(gzip.compress(open("web/logo.bin", "rb").read(), 9, mtime=0)).decode()) # le logo 3D (outils/logo.py)
     open("export/page/index.html", "w").write(h.replace("/*XZ*/", x))
     # Le moteur demande l'adresse de chaque réglage d'un programme : tant que celui-ci n'est pas fabriqué (voir « programmes » dans la page), on lui donne un numéro, résolu plus tard.
     j = open("export/page/index.js").read()

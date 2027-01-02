@@ -8,16 +8,22 @@
 <style>
 html,body{margin:0;height:100%;background:#0d1420;color:#f6f1e8;overflow:hidden;touch-action:none;font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none}
 canvas{display:block;position:fixed;inset:0;width:100%;height:100%;outline:none;touch-action:none}
-#titre{position:fixed;inset:0;display:grid;align-content:center;justify-items:center;gap:18px;padding:20px;text-align:center;background:linear-gradient(#12315c 0,#d9794a 62%,#c4602f 63%,#7a3518 100%);transition:opacity .5s}
+#logo{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;background:linear-gradient(#12315c 0,#d9794a 62%,#c4602f 63%,#7a3518 100%)}
+#titre{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:10px;padding:16px 20px max(14px,env(safe-area-inset-bottom));text-align:center;cursor:progress;transition:opacity .15s;text-shadow:0 1px 3px #0006}
+#titre.pret{cursor:pointer}
 #titre.fini{opacity:0;pointer-events:none}
-h1{margin:0;font-size:clamp(38px,9vw,76px);line-height:1;font-weight:800;letter-spacing:-.02em}
-p{margin:0;max-width:34em;color:#ffe9d6}
-#barre{width:min(340px,78vw);height:8px;border-radius:9px;background:#0003;overflow:hidden}
+h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.plat h1{position:static;width:auto;height:auto;clip-path:none;margin:0 0 8vh;font-size:clamp(38px,9vw,76px);line-height:1;font-weight:800}
+p{margin:0;max-width:34em;color:#fff3e6;font-weight:600;font-size:17px}
+.pret p{font-size:21px;animation:bat 1.3s ease-in-out infinite alternate}
+@keyframes bat{to{opacity:.55}}
+#barre{width:min(340px,78vw);height:8px;border-radius:9px;background:#0004;overflow:hidden}
 #barre i{display:block;height:100%;width:0;background:#f7c948;transition:width .2s}
-button{font-family:inherit;font-weight:700;font-size:20px;line-height:1;padding:17px 46px;border:0;border-radius:99px;background:#f7c948;color:#2a1608;cursor:pointer}
-button:focus-visible{outline:3px solid #fff;outline-offset:3px}
-button[hidden]{display:none}
-small{color:#ffe2cc;font-size:14px}
+.pret #barre{visibility:hidden}
+small{color:#ffe9d9;font-size:12.5px;line-height:1.4;max-width:78em}
+.doigt{display:none}
+@media(pointer:coarse){.pc{display:none}.doigt{display:block}}
+@media(max-height:480px){small.aide{display:none}}
 #tourne{display:none;position:fixed;left:50%;bottom:26px;transform:translateX(-50%);white-space:nowrap;background:#0d1420d9;padding:9px 18px;border-radius:99px;font-size:15px;pointer-events:none}
 @media(orientation:portrait) and (pointer:coarse){#tourne{display:block}}
 </style>
@@ -25,15 +31,74 @@ $GODOT_HEAD_INCLUDE
 </head>
 <body>
 <canvas id="canvas" tabindex="0">Ce navigateur ne peut pas afficher le jeu.</canvas>
-<div id="titre">
+<canvas id="logo" aria-hidden="true"></canvas>
+<div id="titre" role="button" tabindex="0" aria-label="Jouer">
 <h1>Lomé Driving</h1>
-<p id="mot">Chargement de la ville…</p>
+<p id="mot" role="status">Chargement…</p>
 <div id="barre"><i></i></div>
-<button id="go" hidden>Jouer</button>
-<small>Clavier : flèches, Maj nitro, Espace dérapage, K klaxon, C vue, V voitures, M carte, F images par seconde, B son, Échap menu.<br>Souris : clic droit maintenu (ou double clic) pour tourner autour de la voiture, molette pour s'approcher.<br>Téléphone : commandes à l'écran, glisse un doigt pour tourner la vue, touche le petit plan pour ouvrir la carte.</small>
-<small style="opacity:.7;font-size:11px">Rues © les contributeurs d'OpenStreetMap (ODbL) · Lieux : Overture Maps Foundation · Matières : Poly Haven (CC0) · Corps : MakeHuman (CC0)</small>
+<small class="aide pc">Flèches : conduire · Maj : nitro · Espace : dérapage · K : klaxon · C : vue · V : voitures · M : carte · B : son · F : images par seconde · Échap : menu<br>Clic droit maintenu : tourner autour de la voiture · Molette : s'approcher</small>
+<small class="aide doigt">Glisse un doigt pour tourner la vue. Touche le petit plan pour ouvrir la carte.</small>
+<small style="opacity:.75;font-size:10.5px">Rues © les contributeurs d'OpenStreetMap (ODbL) · Lieux : Overture Maps Foundation · Matières : Poly Haven (CC0) · Corps : MakeHuman (CC0) · Police : Boldonse (OFL)</small>
 </div>
 <div id="tourne">Tourne ton téléphone</div>
+<script id="dessin">
+// Le logo 3D (outils/logo.py), dessiné à part (un « worker ») : il reste fluide même quand la page prépare la ville.
+// Au clic : un tour complet autour du D, puis la caméra passe dedans. Le jeu, déjà en marche derrière, est visible tout de suite.
+const TOUR=1000;
+function logo3d(toile,octets,dire){
+  const g=toile.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:true,powerPreference:'high-performance'});if(!g)throw Error('webgl');
+  const[nv,nt]=new Uint32Array(octets,0,2),[dx,dy]=new Float32Array(octets,8,2),fin=16+nv*14,prog=(v,f)=>{const p=g.createProgram();for(const[t,x]of[[g.VERTEX_SHADER,v],[g.FRAGMENT_SHADER,f]]){const s=g.createShader(t);g.shaderSource(s,x);g.compileShader(s);g.attachShader(p,s)}g.linkProgram(p);if(!g.getProgramParameter(p,g.LINK_STATUS))throw Error(g.getProgramInfoLog(p)||'logo');return p};
+  const P=prog(`attribute vec3 a;attribute vec2 m;attribute vec3 n;attribute vec3 c;uniform mat3 R;uniform vec3 o,cam;uniform vec2 f;uniform float haut;varying vec3 vn,vc,vp,vl;varying vec2 vm;
+void main(){vec3 p=a*4.-o;vl=a*4.;p=R*p+o;vn=R*n;vc=c;vm=m*255.;vec3 q=p-cam;vp=q;gl_Position=vec4(q.x*f.x,q.y*f.y-q.z*haut,(-q.z-.1)*1.0008-.1,-q.z);}`,
+`precision highp float;varying vec3 vn,vc,vp,vl;varying vec2 vm;uniform float charge,pret,temps;
+void main(){vec3 n=normalize(vn),v=normalize(vp),r=reflect(v,n),L=normalize(vec3(-.35,.75,.75));vec3 c=pow(vc,vec3(2.2));
+float lu=vm.y<.5?1.:smoothstep(0.,1.,charge*11.-vm.y+1.);c=mix(vec3(.045,.085,.15),c,lu);
+vec3 s=c*(vec3(.30,.36,.50)*(.55+.45*n.y)+vec3(.50,.22,.10)*max(-n.y*.6+.25,0.)+vec3(1.25,1.08,.88)*max(dot(n,L),0.));
+float cl=vm.x*(.25+.75*lu);s+=cl*(.12+.5*pow(1.-max(dot(n,-v),0.),4.))*mix(vec3(.95,.42,.16),vec3(.45,.62,.95),smoothstep(-.1,.35,r.y));s+=cl*lu*vec3(1.,.93,.8)*(pow(max(dot(r,L),0.),60.)*1.1);
+float b=vl.x+vl.y*.5-(mod(temps*3.4,15.)-5.);s+=step(.5,vm.y)*lu*vec3(1.,.9,.7)*.55*exp(-b*b*18.);
+if(vm.y>4.5&&vm.y<5.5)s+=pret*vec3(1.,.62,.12)*(.20+.20*sin(temps*5.));
+s=s/(1.+.18*s);gl_FragColor=vec4(pow(s,vec3(.4545)),1.);}`);
+  const Q=prog('attribute vec2 a;varying vec2 u;void main(){u=a;gl_Position=vec4(a,0.,1.);}',`precision highp float;varying vec2 u;uniform float voile,aspect,temps;
+void main(){float y=u.y*.5+.5,h=.30;vec3 c=mix(vec3(.86,.45,.24),vec3(.05,.15,.33),smoothstep(h,1.,y));vec2 p=vec2(u.x*aspect*.5,y-h-.13);p/=clamp(aspect,.5,1.);float d=length(p);c+=vec3(1.,.62,.25)*.55*exp(-d*3.2);c=mix(c,vec3(1.,.83,.48),smoothstep(.232,.228,d)*step(h,y)*.8);
+if(y<h){float k=(h-y)/h;c=mix(vec3(.72,.33,.17),vec3(.10,.10,.17),pow(k,.55));float l=sin(y*420./(1.+k*3.)+sin(u.x*9.+temps)*1.5+temps*1.6);c+=vec3(1.,.6,.25)*.30*smoothstep(.35,1.,l)*exp(-abs(p.x)*(5.-3.*k))*(1.-k*.5);}
+gl_FragColor=vec4(c,1.)*voile;}`);
+  const vb=g.createBuffer(),ib=g.createBuffer(),qb=g.createBuffer();g.bindBuffer(g.ARRAY_BUFFER,vb);g.bufferData(g.ARRAY_BUFFER,new Uint8Array(octets,16,nv*14),g.STATIC_DRAW);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,ib);g.bufferData(g.ELEMENT_ARRAY_BUFFER,new Uint16Array(octets,fin+(-nv*14&3),nt*3),g.STATIC_DRAW);g.bindBuffer(g.ARRAY_BUFFER,qb);g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),g.STATIC_DRAW);
+  const U=(p,...l)=>Object.fromEntries(l.map(n=>[n,g.getUniformLocation(p,n)])),u=U(P,'R','o','cam','f','haut','charge','pret','temps'),w=U(Q,'voile','aspect','temps');
+  const att=(p,l)=>{for(let i=0;i<5;i++)g.disableVertexAttribArray(i);for(const[n,k,t,nz,pas,ou]of l){const i=g.getAttribLocation(p,n);g.enableVertexAttribArray(i);g.vertexAttribPointer(i,k,t,nz,pas,ou)}};
+  const e={l:1,h:1,but:0,charge:0,pret:0,doux:false,depart:0,mort:false},T0=performance.now(),ease=x=>{x=Math.min(1,Math.max(0,x));return x<.5?4*x*x*x:1-(2-2*x)**3/2},CX=.07,CY=.47,ty=Math.tan(.31);let premiere=true,libre=0;const px=new Uint8Array(4);
+  const image=()=>{
+    if(e.mort)return;const t=performance.now();if(t<libre)return requestAnimationFrame(image);const s=(t-T0)/1000,k=e.depart?(t-e.depart)/(e.doux?300:TOUR):0;
+    if(k>=1){e.mort=true;g.clearColor(0,0,0,0);g.clear(g.COLOR_BUFFER_BIT);g.getExtension('WEBGL_lose_context')?.loseContext();return dire('fini')}
+    if(toile.width!==e.l||toile.height!==e.h){toile.width=e.l;toile.height=e.h}
+    e.charge+=(e.but-e.charge)*.12;if(e.pret)e.charge=Math.max(e.charge,Math.min(1,e.charge+.03));
+    const as=e.l/e.h,v=e.depart?Math.max(0,1-(t-e.depart)/180):1;g.viewport(0,0,e.l,e.h);g.clearColor(0,0,0,0);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);
+    if(v>0){g.disable(g.DEPTH_TEST);g.useProgram(Q);g.bindBuffer(g.ARRAY_BUFFER,qb);att(Q,[['a',2,g.FLOAT,false,0,0]]);g.uniform1f(w.voile,v);g.uniform1f(w.aspect,as);g.uniform1f(w.temps,s);g.drawArrays(g.TRIANGLES,0,3)}
+    if(e.doux&&k>.3){requestAnimationFrame(image);return}
+    const ici=Math.max(4.1/(2*ty*.62),5.75/(2*ty*as*.9)),z=e.doux?0:k,cote=ease(z/.5),a=2*Math.PI*ease(z/.82)+.24*Math.sin(s*.8)*(1-cote),b=.07*Math.sin(s*.57)*(1-cote),d=ici+(-.6-ici)*z**3;
+    const ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b),ox=CX+(dx-CX)*cote,oy=CY+(dy-CY)*cote;
+    g.enable(g.DEPTH_TEST);g.useProgram(P);g.bindBuffer(g.ARRAY_BUFFER,vb);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,ib);att(P,[['a',3,g.SHORT,true,14,0],['m',2,g.UNSIGNED_BYTE,true,14,6],['n',3,g.BYTE,true,14,8],['c',3,g.UNSIGNED_BYTE,true,14,11]]);
+    g.uniformMatrix3fv(u.R,false,[ca,sa*sb,-sa*cb,0,cb,sb,sa,-ca*sb,ca*cb]);g.uniform3f(u.o,ox,oy,0);g.uniform3f(u.cam,ox,oy,d);g.uniform2f(u.f,1/(ty*as),1/ty);g.uniform1f(u.haut,.24*(1-cote));g.uniform1f(u.charge,e.charge);g.uniform1f(u.pret,e.pret&&!e.depart?1:0);g.uniform1f(u.temps,s);
+    g.drawElements(g.TRIANGLES,nt*3,g.UNSIGNED_SHORT,0);if(premiere){premiere=false;dire('vu')}
+    if(!e.depart){g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,px);const c=performance.now()-t;libre=t+(e.pret?c*1.5:Math.max(30,c*8))} // avant le clic, le logo laisse l'essentiel de la machine à la préparation du jeu
+    requestAnimationFrame(image)};
+  requestAnimationFrame(image);
+  return m=>{if(m.go){e.depart=performance.now();delete m.go}Object.assign(e,m)};
+}
+if(!self.document){let f=null,file=[];onmessage=({data:d})=>{if(d.toile)try{f=logo3d(d.toile,d.octets,x=>postMessage(x));file.forEach(f)}catch(x){postMessage('rate')}else f?f(d):file.push(d)}}
+</script>
+<script>
+// Met le logo en route, dans un « worker » si le navigateur sait faire, sinon dans la page ; sans WebGL, le titre reste en texte.
+{const B='/*LOGO*/';let envoyer=null,file=[],c=document.getElementById('logo'),T=null;const titre=document.getElementById('titre'),etat={};
+  const taille=()=>{const k=Math.min(2,devicePixelRatio||1,2200/Math.max(innerWidth,innerHeight,1));return{l:Math.max(1,Math.round(innerWidth*k)),h:Math.max(1,Math.round(innerHeight*k))}};
+  const fini=()=>{if(!c)return;T?.terminate();T=null;c.remove();c=null;removeEventListener('resize',ajuste)},dire=x=>{if(x==='vu'&&c)c.style.background='none';if(x==='fini')fini();if(x==='rate')ici()};
+  self.logo=m=>{Object.assign(etat,m);if(m.go)setTimeout(fini,TOUR+500);envoyer?envoyer({...m}):file.push({...m})};
+  const ajuste=()=>self.logo(taille());addEventListener('resize',ajuste);
+  let octets=null;const pret=f=>{envoyer=f;f({...taille(),...etat});file=[]};
+  const ici=()=>{T?.terminate();T=null;if(!c)return;const n=c.cloneNode();c.replaceWith(n);c=n;try{pret(logo3d(c,octets,dire))}catch{document.body.classList.add('plat');envoyer=m=>{if(m.go)fini()}}};
+  (async()=>{try{octets=await new Response(new Blob([Uint8Array.from(atob(B),x=>x.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();if(!c)return}catch{document.body.classList.add('plat');envoyer=m=>{if(m.go)fini()};return}
+    try{T=new Worker(URL.createObjectURL(new Blob([document.getElementById('dessin').textContent],{type:'text/javascript'})));T.onerror=e=>{e.preventDefault?.();ici()};T.onmessage=({data})=>dire(data);const o=c.transferControlToOffscreen();T.postMessage({toile:o,octets},[o]);pret(m=>T?.postMessage(m))}catch{ici()}})();
+}
+</script>
 <script>
 // Programmes graphiques : le moteur les fabrique un par un et attend chacun, même ceux qui ne servent jamais.
 // Ici, on répond tout de suite « c'est prêt », on ne fabrique que ceux qui dessinent, plusieurs à la fois,
@@ -102,13 +167,14 @@ const programmes=c=>{
 <script id="xz">/*XZ*/</script>
 <script id="lecteur">
 // Un fichier du jeu : repris dans la réserve du navigateur s'il y est déjà, sinon téléchargé (et repris où il en était si le réseau coupe), puis décompressé.
-async function lirePaquet(p,recu,sortie){
+async function lirePaquet(p,recu,sortie){ // p.garder : seulement mis en réserve, pour plus tard
+  let range=null;
   const ici=!!self.document,attendre=ms=>new Promise(r=>setTimeout(r,ms));
   const base=await new Promise(r=>{try{const o=indexedDB.open('lome-driving',1);o.onupgradeneeded=()=>o.result.createObjectStore('fichiers');o.onsuccess=()=>r(o.result);o.onerror=o.onblocked=()=>r(null);setTimeout(r,3000,null)}catch{r(null)}});
   const faire=(mode,f)=>new Promise(r=>{if(!base)return r(null);try{const t=base.transaction('fichiers',mode),q=f(t.objectStore('fichiers'));t.oncomplete=()=>r(q.result);t.onerror=t.onabort=()=>r(null)}catch{r(null)}});
   const garde=await faire('readonly',s=>s.get(p.nom)),deja=garde&&garde.empreinte===p.empreinte&&garde.donnees.byteLength===p.taille?new Uint8Array(garde.donnees):null;
   const entree=new ReadableStream({async start(c){
-    if(deja){recu(p.taille);for(let i=0;i<deja.length;i+=262144)c.enqueue(deja.subarray(i,i+262144));return c.close()}
+    if(deja){recu(p.taille);if(p.garder)return c.close();for(let i=0;i<deja.length;i+=262144)c.enqueue(deja.subarray(i,i+262144));return c.close()}
     const tout=new Uint8Array(p.taille);let n=0,rates=0;
     while(n<p.taille){
       const stop=new AbortController();let garde_=setTimeout(()=>stop.abort(),25000);
@@ -119,8 +185,9 @@ async function lirePaquet(p,recu,sortie){
         if(n<p.taille)throw Error(p.nom+' : coupé');
       }catch(e){if(++rates>7)return c.error(e);await attendre(Math.min(5000,500*2**rates))}finally{clearTimeout(garde_)}
     }
-    c.close();faire('readwrite',s=>s.put({empreinte:p.empreinte,donnees:tout.buffer},p.nom));
+    range=faire('readwrite',s=>s.put({empreinte:p.empreinte,donnees:tout.buffer},p.nom));c.close();
   }});
+  if(p.garder){if(!base)return recu(p.taille);const l=entree.getReader();while(!(await l.read()).done);await range;return}
   try{
     const l=new self['xz-decompress'].XzReadableStream(entree).getReader();let tas=[],n=0;const pas=p.routes?1/0:1<<20;
     const coller=()=>{const u=new Uint8Array(n);let o=0;for(const v of tas){u.set(v,o);o+=v.length}tas=[];n=0;return u};
@@ -137,8 +204,8 @@ if(!self.document)onmessage=async m=>{try{await lirePaquet(m.data,n=>postMessage
 <script>
 // Chaque fichier est lu à part (un « worker »), pour ne jamais bloquer la page. À défaut, la page s'en charge.
 const PAQUETS=/*PAQUETS*/{},vrai=self.fetch.bind(self),ESSENTIEL=['moteur.bin','ville.bin','routes.bin'],RECU={};
-const paquet=nom=>{
-  const p={nom,url:new URL(nom,document.baseURI).href,taille:PAQUETS[nom][0],empreinte:PAQUETS[nom][1],routes:nom==='routes.bin'};RECU[nom]=0;
+const paquet=(nom,garder=false)=>{
+  const p={nom,garder,url:new URL(nom,document.baseURI).href,taille:PAQUETS[nom][0],empreinte:PAQUETS[nom][1],routes:nom==='routes.bin'};RECU[nom]=0;
   return new ReadableStream({start(c){
     const recu=n=>{RECU[nom]+=n;self.avancer?.()},sortie=u=>c.enqueue(u),ici=()=>lirePaquet(p,recu,sortie).then(()=>c.close(),e=>c.error(e));
     let w,vu=false;const secours=()=>{if(vu)return;vu=true;w?.terminate();ici()};
@@ -154,13 +221,25 @@ self.fetch=(u,o)=>{
   if(!f)return vrai(u,o);
   const s=avance[f[0]]||paquet(f[0]);delete avance[f[0]];return Promise.resolve(new Response(s,{headers:{'Content-Type':f[1]}}));
 };
-// Le reste (pièces, garage, radios, autres voitures) arrive pendant la partie.
-self.chargerVoiture=(cle,rappel,n=0)=>new Response(paquet('voiture-'+cle+'.bin')).arrayBuffer().then(rappel,e=>n<3?setTimeout(()=>self.chargerVoiture(cle,rappel,n+1),3000):console.warn('voiture',cle,e));
+// Tout est téléchargé avant « Jouer » : d'abord la ville, puis les pièces et les grandes images, puis les autres voitures (mises en réserve, ouvertes quand on les choisit).
+const SUITE=['voiture-hd.bin','voiture-lieux.bin'],AUTRES=Object.keys(PAQUETS).filter(n=>!ESSENTIEL.includes(n)&&!SUITE.includes(n)),reserve={},attendre=ms=>new Promise(r=>setTimeout(r,ms));
+self.toutLa=(async()=>{
+  while(ESSENTIEL.some(n=>RECU[n]<PAQUETS[n][0]))await attendre(60);
+  for(const n of SUITE)avance[n]??=paquet(n);
+  while(SUITE.some(n=>RECU[n]<PAQUETS[n][0])&&!self.abandon)await attendre(60);
+  const l=[...AUTRES],faire=async()=>{for(let n;n=l.shift();){await(reserve[n]??=new Response(paquet(n,true)).arrayBuffer().catch(e=>console.warn('réserve',n,e)));RECU[n]=PAQUETS[n][0];self.avancer?.()}};
+  await Promise.all([faire(),faire(),faire()]);
+})();
+self.chargerVoiture=async(cle,rappel)=>{
+  const nom='voiture-'+cle+'.bin';await reserve[nom];
+  for(let n=0;n<4;n++)try{const f=avance[nom]||paquet(nom);delete avance[nom];return rappel(await new Response(f).arrayBuffer())}catch(e){console.warn('voiture',cle,e);await attendre(3000)}
+  if(SUITE.includes(nom))self.abandon=true; // réseau coupé : on joue quand même, avec les images légères
+};
 </script>
 <script src="$GODOT_URL"></script>
 <script>
 {
-const $=i=>document.getElementById(i),titre=$('titre'),mot=$('mot'),barre=$('barre').firstElementChild,go=$('go'),toile=$('canvas');
+const $=i=>document.getElementById(i),titre=$('titre'),mot=$('mot'),barre=$('barre').firstElementChild,toile=$('canvas');let pret=false;
 // Écrans très denses : la surface de dessin est limitée selon le niveau d'image choisi par le jeu (window.lignes).
 const dprVrai=Object.getOwnPropertyDescriptor(window,'devicePixelRatio')?.get;window.lignes=1080;
 if(dprVrai)Object.defineProperty(window,'devicePixelRatio',{configurable:true,get:()=>Math.min(dprVrai.call(window),Math.max(1,window.lignes/innerHeight))});
@@ -168,12 +247,16 @@ const moteur=new Engine($GODOT_CONFIG),rate=e=>{console.error(e);mot.textContent
 const manque=Engine.getMissingFeatures({threads:false});
 if(manque.length)rate(manque.join(', '));
 else{
-self.avancer=()=>{let a=0,t=0;for(const n of ESSENTIEL){a+=RECU[n]||0;t+=PAQUETS[n][0]}barre.style.width=Math.min(100,a/t*100)+'%';mot.textContent=a<t?'Téléchargement : '+Math.round(a/1e6)+' Mo sur '+Math.round(t/1e6):'Construction de la ville…'};avancer();
-new Response(avance['routes.bin']).arrayBuffer().then(r=>{self.routes=r;return moteur.startGame({})})
-  .then(()=>{mot.textContent='Préparation de l’image…';return new Promise(r=>{window.pret=r;setTimeout(r,45000)})}).then(()=>{mot.textContent='Balade libre, vingt et un véhicules, une ville.';$('barre').remove();go.hidden=false;go.focus()},rate);
+// La ville compte pour 85 % de la barre et des lettres, la préparation de l'image pour le reste.
+const NOMS=Object.keys(PAQUETS);self.avancer=()=>{let a=0,t=0;for(const n of NOMS){a+=Math.min(RECU[n]||0,PAQUETS[n][0]);t+=PAQUETS[n][0]}const k=a/t;if(pret)return;barre.style.width=k*85+'%';logo({but:k*.85});mot.textContent=k<1?'Téléchargement : '+Math.round(a/1e6)+' Mo sur '+Math.round(t/1e6):'Préparation de la ville…'};avancer();
+new Response(avance['routes.bin']).arrayBuffer().then(r=>{self.routes=r;delete avance['routes.bin'];return moteur.startGame({})})
+  .then(()=>Promise.all([toutLa,new Promise(r=>{window.pret=r;toutLa.then(()=>setTimeout(r,90000))})]))
+  .then(()=>{pret=true;barre.style.width='100%';logo({but:1,pret:1});mot.textContent='Clique sur le D';titre.classList.add('pret');titre.focus({preventScroll:true})},rate);
 }
-go.onclick=()=>{titre.classList.add('fini');toile.focus();
+// Un clic (ou une touche) : le jeu a la main tout de suite, le logo tourne par-dessus pendant une seconde.
+const jouer=e=>{if(!pret||titre.classList.contains('fini'))return;e.preventDefault?.();titre.classList.add('fini');logo({go:1,doux:matchMedia('(prefers-reduced-motion:reduce)').matches});toile.focus();
   if(matchMedia('(pointer:coarse)').matches){const p=document.documentElement.requestFullscreen?.();p?.then(()=>screen.orientation?.lock?.('landscape').catch(()=>{})).catch(()=>{})}};
+titre.onclick=jouer;titre.onkeydown=e=>{if(!['Tab','Shift','Control','Alt','Meta'].includes(e.key))jouer(e)};
 addEventListener('pointerdown',()=>titre.classList.contains('fini')&&toile.focus());
 }
 </script>
