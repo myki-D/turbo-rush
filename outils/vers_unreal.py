@@ -13,7 +13,7 @@ def lire(f): # -> [(matière, {attribut: tableau})] : tous les morceaux du modè
     for me in j["meshes"]:
         for p in me["primitives"]: out.append((j["materials"][p["material"]]["name"] if "material" in p else "bati", {k: acc(i).astype("f4") for k, i in p["attributes"].items()}, acc(p["indices"])[:, 0].astype("u4")))
     return out
-def ecrire(f, morceaux, nom): # morceaux : [(matière, attributs, indices)]
+def ecrire(f, morceaux, nom, mats=None): # morceaux : [(matière, attributs, indices)]
     j = dict(asset=dict(version="2.0", generator="lome"), scene=0, scenes=[dict(nodes=[0])], nodes=[dict(mesh=0, name=nom)], meshes=[dict(name=nom, primitives=[])], materials=[], accessors=[], bufferViews=[], buffers=[]); B = bytearray()
     def met(x, t, comp, norme=False, bornes=False):
         while len(B) % 4: B.append(0)
@@ -27,8 +27,9 @@ def ecrire(f, morceaux, nom): # morceaux : [(matière, attributs, indices)]
             v = v[u]
             at[k] = met(np.round(np.clip(v, 0, 1) * 65535).astype("<u2"), "VEC4", 5123, True) if k == "COLOR_0" else met(v.astype("<f4"), {1: "SCALAR", 2: "VEC2", 3: "VEC3"}[v.shape[1]], 5126, bornes=k == "POSITION")
         noms = [m["name"] for m in j["materials"]]
-        if mat not in noms: j["materials"].append(dict(name=mat, doubleSided=True, pbrMetallicRoughness=dict(metallicFactor=0, roughnessFactor=.8))); noms.append(mat)
+        if mat not in noms: j["materials"].append((mats or {}).get(mat.removesuffix("_2")) or dict(name=mat, doubleSided=True, pbrMetallicRoughness=dict(metallicFactor=0, roughnessFactor=.8))); noms.append(mat)
         j["meshes"][0]["primitives"].append(dict(attributes=at, indices=met(inv.astype("<u4"), "SCALAR", 5125), material=noms.index(mat)))
+    ext = sorted({e for m in j["materials"] for e in m.get("extensions", {})}); ext and j.update(extensionsUsed=ext)
     while len(B) % 4: B.append(0)
     j["buffers"] = [dict(byteLength=len(B))]; t = json.dumps(j, separators=(",", ":")).encode(); t += b" " * (-len(t) % 4); os.makedirs(os.path.dirname(f), exist_ok=True)
     open(f, "wb").write(struct.pack("<III", 0x46546C67, 2, 28 + len(t) + len(B)) + struct.pack("<II", len(t), 0x4E4F534A) + t + struct.pack("<II", len(B), 0x004E4942) + bytes(B))
@@ -128,8 +129,24 @@ def placements(d, bornes): # modèle -> [x, y, z, lacet (radians, sens du jeu), 
     manque = [m for m in out if not os.path.exists(os.path.join(S, "modeles", m + ".glb"))]; sol_ = {}
     for (i, j), l in sorted(DALLES.items()): n = f"sol_{i + 20}_{j + 20}"; ecrire(os.path.join(S, "sol", n + ".glb"), l, n); sol_[n] = [(i + .5) * 256, (j + .5) * 256]
     print("dalles :", len(sol_)); json.dump(dict(bornes=bornes, sol=sol_, modeles=out, depart=d["depart"], lieux=d["lieux"]), open(os.path.join(S, "placements.json"), "w"), ensure_ascii=False, separators=(",", ":")); print("placements :", len(out), "modèles,", sum(map(len, out.values())), "exemplaires ; sans modèle :", manque)
-def voitures(): # telles quelles : caisse et roues séparées, prêtes pour un véhicule Chaos
-    import shutil; o = os.path.join(S, "voitures"); os.makedirs(o, exist_ok=True); [shutil.copy(f, o) for f in glob.glob(os.path.join(G, "modeles", "voitures", "*.glb"))]
+def voitures(): # caisse et roues à part, avant vers +X dans Unreal ; les roues se posent sur les os d'un véhicule Chaos (voiture.py)
+    o = os.path.join(S, "voitures"); os.makedirs(o, exist_ok=True); fiche = {}; T = lambda v: np.c_[-v[:, 2], v[:, 1], v[:, 0]].astype("f4")
+    for f in sorted(glob.glob(os.path.join(G, "modeles", "voitures", "*.glb"))):
+        b = open(f, "rb").read(); j = json.loads(b[20:20 + struct.unpack("<I", b[12:16])[0]]); nom = os.path.basename(f)[:-4]; l = lire(f); k = 0; M = []; mats = {m["name"]: m for m in j["materials"]}
+        for me in j["meshes"]: M.append(l[k:k + len(me["primitives"])]); k += len(me["primitives"])
+        N = {n["name"]: n for n in j["nodes"] if "mesh" in n}; roues = [n for a, n in N.items() if a.startswith("Roue")]
+        if len(roues) != 4 or any(n.get("rotation") or n.get("scale") for n in N.values()): print("voiture laissée :", nom); continue
+        def morceaux(ns, place): r = []; [r.append((m, {a: (T(x + (np.array(n.get("translation", [0, 0, 0])) if place else 0)) if a == "POSITION" else T(x) if a == "NORMAL" else x) for a, x in A.items() if a in ("POSITION", "NORMAL", "TEXCOORD_0")}, i)) for n in ns for m, A, i in M[n["mesh"]]]; return r
+        def joindre(l): # une seule partie par matière
+            o_ = {}
+            for m, A, i in l:
+                if m in o_ and set(o_[m][0]) == set(A): B, k_ = o_[m]; o_[m] = ({a: np.concatenate([B[a], A[a]]) for a in A}, np.concatenate([k_, i + len(B["POSITION"])]))
+                else: o_[m if m not in o_ else m + "_2"] = (A, i)
+            return [(m, *x) for m, x in o_.items()]
+        ecrire(os.path.join(o, nom + "_caisse.glb"), joindre(morceaux([n for a, n in N.items() if not a.startswith(("Roue", "Ombre"))], True)), nom + "_caisse", mats); av = sorted((n for n in roues if n["translation"][2] < 0), key=lambda n: n["translation"][0]); ray = max(float(A["POSITION"][:, 1].max()) for _, A, _ in M[av[0]["mesh"]])
+        for c, n in zip("gd", av): ecrire(os.path.join(o, f"{nom}_roue_{c}.glb"), joindre(morceaux([n], False)), f"{nom}_roue_{c}", mats)
+        fiche[nom] = dict(rayon=round(ray, 3), roues=[[round(-n["translation"][2], 3), round(n["translation"][0], 3), round(n["translation"][1], 3)] for n in roues])
+    json.dump(fiche, open(os.path.join(o, "voitures.json"), "w"), indent=0); print("voitures :", len(fiche), fiche.get("t2"))
 def textures(N=1024): # matières qui se répètent sans couture : couleur et relief, calculées ici
     o = os.path.join(S, "textures"); os.makedirs(o, exist_ok=True); R = np.random.default_rng(7); fy, fx = np.meshgrid(np.fft.fftfreq(N) * N, np.fft.rfftfreq(N) * N, indexing="ij"); F = np.hypot(fx, fy); F[0, 0] = 1
     def bruit(a, b=1e9, p=1.0, ex=1., ey=1.): # bruit périodique entre a et b ondes par carreau, étiré
