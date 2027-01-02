@@ -96,6 +96,7 @@ func piloter(dt: float, x: float, y: float, pied: float, g: float, frein: bool) 
 		pente = lerpf(pente, (y * (0.46 if y > 0 else 0.40)) * (1.0 - s) - 0.30 * s, 1 - exp(-dt * 1.35)); if assise > 0.0 and y <= 0.0: pente = maxf(pente, lerpf(-0.40, 0.035, assise * (1.0 - s)))
 		cap -= (tan(roulis) * 9.81 / maxf(v, 34.0) * 1.75 + pied * 0.16) * dt
 		var but := v * sin(pente) - s * 17.0 - 2.2 * float(y <= 0.0 and h < 40.0 and gaz < 0.35); if assise > 0.0: but = maxf(but, -lerpf(18.0, 1.6 if s < 0.5 else 6.0, assise))
+		if y <= 0.0 and gaz < 0.5 and h < 26.0: but = minf(but, -1.5)
 		vz = lerpf(vz, but, 1 - exp(-dt * 2.6)); position.y += vz * dt
 		if position.y <= 0.0:
 			position.y = 0.0; sol = true; var dur := -vz; vz = 0.0

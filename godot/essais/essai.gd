@@ -297,6 +297,13 @@ func _go() -> void:
 			for i in 100: v.gaz = 1.0; v.nitro_on = true; v.volant = 0.35 * sin(i * 0.05); RenderingServer.render_loop_enabled = i > 60 and i % 3 == 0 or i > 95; await get_tree().process_frame
 			await photo(a[5])
 		"vie": await _vie()
+		"pilotage": await _pilotage()
+		"trafic": await _trafic()
+		"vol": # vol <nom> <type> <s> <w> <hauteur> <mode> <lacet> <pente> [roulis] : une photo aux commandes
+			var av: Avions = jeu.avions; var pl: Avion = av.flotte.filter(func(x: Avion) -> bool: return x.type == a[6])[0]; var o := av.m(float(a[7]), float(a[8]), float(a[9])); jeu.vie.set_process(false)
+			if not jeu.pieton.actif: v.velocity = Vector3.ZERO; jeu.pieton.sortir(o, 0.0)
+			av.piloter(pl); pl.poser(Transform3D(Basis(Vector3.UP, Avions.vers(av.U)), o)); pl.sol = float(a[9]) < 0.1; pl.marche = true; pl.regime = 0.8; pl.gaz = 0.7; pl.sorti = 1.0 if pl.sol or a.size() > 14 else 0.0; pl._montrer_train(); pl.v = 0.0 if pl.sol else 70.0; pl.roulis = float(a[13]) if a.size() > 13 else 0.0; pl.pente = 0.08 if not pl.sol else 0.0; pl._orienter(); av._fini = true
+			jeu.camera.mode = int(a[10]); av.vue(); jeu.quartier.suivre(o, true); jeu.camera.tenu = true; jeu.camera.tourner(Vector2(deg_to_rad(float(a[11])), deg_to_rad(float(a[12])))); await attendre(14); await photo(a[5])
 		"neuf":
 			var ok := []; await _neuf(ok, jeu.hud, v)
 			for x in ok: print("ok  " if x[1] else "RATÉ ", x[0])
@@ -895,3 +902,42 @@ func _eaux() -> Array: # [nom, point au bord, cap vers l'eau]
 	return l
 func _au_bord(e: Array) -> void:
 	var p: Vector3 = e[1]; jeu.voiture.placer(jeu.quartier.retour(p, Vector3.FORWARD)); jeu.pieton.sortir(p, e[2]); jeu.hud.a_pied(true); jeu.camera._pret = false; jeu.camera.recentrer(); await attendre(3); jeu.camera._cap = e[2]; for i in 50: jeu.camera._cap = e[2]; await get_tree().physics_frame
+
+## Un vol complet : sortir de la porte, rouler, décoller, tourner, se poser, sortir.
+func _pilotage() -> void:
+	var av: Avions = jeu.avions; jeu.vie.set_process(false); var dt := 1.0 / 60.0; var voiture_: Voiture = jeu.voiture
+	for ty: String in ["ligne", "jet", "helice"]:
+		var pl: Avion = av.flotte.filter(func(x: Avion) -> bool: return x.type == ty)[0]
+		if not jeu.pieton.actif: voiture_.velocity = Vector3.ZERO; jeu.pieton.sortir(pl.porte(), 0.0)
+		jeu.pieton.sortir(pl.porte(), 0.0); await attendre(20); var of := av.proposer(jeu.pieton); print(ty, " proposé : ", of.get("texte", "RIEN"), " ", (jeu.pieton.global_position - pl.porte()).snapped(Vector3.ONE * 0.1), " sol ", pl.sol); av.piloter(pl); av.set_physics_process(false)
+		var p0 := pl.position; for i in 60 * 14: av.commander(dt, 0, 0, 0, -1, false); await_(i)
+		print("  recul : ", "%.1f m" % pl.position.distance_to(p0), " vitesse %.1f" % pl.v, " avis ", av._avis)
+		av.en_piste(); var t := 0.0; while pl.sol and t < 60: av.commander(dt, 0, 1.0 if pl.v > pl.f.vr * 0.95 else 0.0, 0, 1, false); pl.vivre(dt, 50); t += dt; await_(int(t * 60))
+		var s: Vector2 = av.sw(pl.position); print("  décollage en %.1f s à s=%.0f, %.0f km/h" % [t, s.x, pl.v * 3.6])
+		t = 0.0; while pl.position.y < 160 and t < 60: av.commander(dt, 0, 0.7, 0, 1, false); pl.vivre(dt, 50); t += dt
+		print("  160 m en %.1f s, %.0f km/h, train %.1f" % [t, pl.v * 3.6, pl.sorti]); var c0 := pl.cap; for i in 60 * 6: av.commander(dt, 1, 0, 0, 0, false)
+		print("  virage de %.0f° en 6 s, hauteur %.0f" % [rad_to_deg(absf(angle_difference(c0, pl.cap))), pl.position.y])
+		# finale : approche à la main
+		pl.poser(Transform3D(Basis(Vector3.UP, Avions.vers(av.U)), av.m(-1500, 6, 120))); pl.marche = true; pl.sol = false; pl.v = pl.f.vr * 1.3; pl.vol_t = 40.0; pl.gaz = 0.25; var arg: int = jeu.missions.argent; t = 0.0
+		while not pl.sol and t < 90 and not av._fini: var q: Vector2 = av.sw(pl.position); var h := maxf(0.0, (150.0 - q.x) * 0.075); av.commander(dt, clampf(-angle_difference(pl.cap, Avions.vers(av.U)) * 2.0 + clampf(q.y * 0.012, -0.25, 0.25), -0.6, 0.6), clampf((h - pl.position.y) * 0.06 - 0.16, -1, 1), 0, (0.6 if pl.v < pl.f.vr * 1.05 else -0.6), false); pl.vivre(dt, 50); t += dt
+		s = av.sw(pl.position); print("  posé : ", pl.sol, " accident : ", av._fini, " s=%.0f w=%.0f v=%.0f gain %d" % [s.x, s.y, pl.v * 3.6, jeu.missions.argent - arg])
+		t = 0.0; while pl.v > 0.1 and t < 60: av.commander(dt, 0, 0, 0, -1, true); t += dt
+		print("  arrêt en %.1f s à s=%.0f" % [t, av.sw(pl.position).x]); av.set_physics_process(true); av.sortir(); await attendre(5); print("  à pied : ", jeu.pieton.actif, " pilote ", av.pilote)
+	# accident contre l'aérogare
+	var pj: Avion = av.flotte[0]; av.embarquer(0); await attendre(60); print("embarqué porte 21 : ", av.pilote != null); av.sortir(); await attendre(5); print("  sortie sur la passerelle, hauteur %.1f" % jeu.pieton.global_position.y); await attendre(60); print("  après une seconde %.1f" % jeu.pieton.global_position.y)
+	av.piloter(pj); pj.poser(Transform3D(Basis(Vector3.UP, Avions.vers(av.N)), av.m(870, 150, 8))); pj.sol = false; pj.v = 70; pj.marche = true; for i in 200: await get_tree().physics_frame; if av._fini: break
+	print("accident : ", av._fini, av.sw(pj.position), pj.position.y, " v ", pj.v, " pilote ", av.pilote == pj); await attendre(80); print("  à pied ", jeu.pieton.actif, " avion réparé ", pj.position.distance_to(pj.place.origin) < 1)
+	print("FIN")
+func await_(_i: int) -> void: pass
+func _trafic() -> void:
+	var av: Avions = jeu.avions; jeu.vie.set_process(false); av.set_physics_process(false); var dt := 1.0 / 30.0; var avant := {}; var t := 0.0; jeu.voiture.placer(Transform3D(Basis(), av.m(870, 420, 0.1))); await attendre(10); var haut := 0.0; var mini := INF
+	for i in 30 * 1500:
+		t += dt
+		for vo: Avions.Vol in av.vols:
+			vo.avancer(dt); vo.a.vivre(dt, 3000.0)
+			if avant.get(vo, "") != vo.phase: avant[vo] = vo.phase; if t < 800: print("%4.0f s %s -> %s  s=%.0f w=%.0f h=%.0f v=%.0f" % [t, vo.a.type, vo.phase, av.sw(vo.a.position).x, av.sw(vo.a.position).y, vo.a.position.y, vo.a.v * 3.6])
+			if vo.phase == "finale" and vo.s > -600: haut = vo.a.position.y
+		for x in av._tous(): for y in av._tous(): if x != y and x.visible and y.visible and x.position.y < 3 and y.position.y < 3: mini = minf(mini, x.position.distance_to(y.position) - x.f.env - y.f.env)
+		if i % 60 == 0:
+			for vo: Avions.Vol in av.vols: if vo.phase in ["arrivee", "repousse", "depart"]: await get_tree().physics_frame; if vo.a.touche([]): print("   TOUCHE %s %s s=%.0f w=%.0f" % [vo.a.type, vo.phase, av.sw(vo.a.position).x, av.sw(vo.a.position).y])
+	print("écart le plus petit entre ailes : %.1f" % mini); print("FIN")

@@ -150,7 +150,7 @@ func commander(dt: float, x: float, y: float, pied: float, g: float, frein: bool
 		"crash": _accident()
 		"envol": _dire("Décollage ! Rentrée du train", 3.5)
 		"pose":
-			var s := sw(a.position); _pneus.position = a.position; _pneus.play(); jeu.camera.secouer(7.0); var bon := absf(s.y) < 32.0 and s.x > plan.piste[0] - 20.0 and s.x < plan.piste[1]
+			var s := sw(a.position); _pneus.position = a.position; _pneus.play(); jeu.camera.secouer(7.0); var bon: bool = absf(s.y) < 32.0 and s.x > plan.piste[0] - 20.0 and s.x < plan.piste[1]
 			if bon and a.vol_t > 25.0: jeu.missions.argent += 20000; jeu.hud.annoncer("Bel atterrissage ! +" + Missions.prix(20000)); jeu.sauver()
 			else: _dire("Posé · freine", 3.0)
 func _bords() -> Array[RID]: # le bout de la carte n'arrête pas un avion
@@ -160,7 +160,7 @@ func _bords() -> Array[RID]: # le bout de la carte n'arrête pas un avion
 # ------------------------------------------------------------------ instruments
 func conseil() -> String:
 	var a := pilote; if _avis_t > 0.0: return _avis
-	var s := sw(a.position); var sur := absf(s.y) < 32.0 and s.x > plan.piste[0] - 30.0 and s.x < plan.piste[1]
+	var s := sw(a.position); var sur: bool = absf(s.y) < 32.0 and s.x > plan.piste[0] - 30.0 and s.x < plan.piste[1]
 	if a.sol: return ("" if not sur else "Monte le nez !" if a.v > float(a.f.vr) * 0.9 else "Pleins gaz · décollage à %d km/h" % int(float(a.f.vr) * 3.6)) if sur else "Roule vers la piste · %d m" % int(maxf(0.0, absf(s.y) - 30.0) + maxf(0.0, plan.piste[0] - s.x))
 	if a.decroche: return "TROP LENT · pique et remets les gaz"
 	var d04 := a.position.distance_to(m(plan.piste[0], 0)); var d22 := a.position.distance_to(m(plan.piste[1], 0)); var d := minf(d04, d22); return "Piste %s à %s km" % ["04" if d04 < d22 else "22", ("%.1f" % (d / 1000.0)).replace(".", ",")]
@@ -169,7 +169,7 @@ func dessiner(h: Hud, f: Font, k: float) -> void:
 	var a := pilote; var blanc := Color(0.96, 0.95, 0.94); var c := Vector2(h.size.x / 2, h.size.y - 64 * k); var r := 46 * k
 	h._pilule(Rect2(c.x - 178 * k, c.y - 27 * k, 356 * k, 54 * k), 0.58)
 	for q: Array in [[-116.0, "%d" % int(a.v * 3.6), "km/h"], [116.0, "%d" % int(a.position.y), "m"]]:
-		var z := int(25 * k); var t: String = q[1]; var l := f.get_string_size(t, 0, -1, z).x; var z2 := int(13 * k); var l2 := f.get_string_size(q[2], 0, -1, z2).x; var x0 := c.x + q[0] * k - (l + l2 + 5 * k) / 2; h.draw_string(f, Vector2(x0, c.y + 9 * k), t, 0, -1, z, blanc); h.draw_string(f, Vector2(x0 + l + 5 * k, c.y + 9 * k), q[2], 0, -1, z2, Color(blanc, 0.7))
+		var z := int(25 * k); var t: String = q[1]; var l := f.get_string_size(t, 0, -1, z).x; var z2 := int(13 * k); var l2 := f.get_string_size(q[2], 0, -1, z2).x; var x0: float = c.x + q[0] * k - (l + l2 + 5 * k) / 2; h.draw_string(f, Vector2(x0, c.y + 9 * k), t, 0, -1, z, blanc); h.draw_string(f, Vector2(x0 + l + 5 * k, c.y + 9 * k), q[2], 0, -1, z2, Color(blanc, 0.7))
 	h.draw_circle(c, r, Color("#3f86c8"), true, -1, true); var e := clampf(a.pente * 1.5, -0.95, 0.95); var terre := PackedVector2Array(); var a0 := asin(e) # horizon artificiel : la terre monte quand on pique
 	for i in 25: terre.append(c + Vector2(cos(lerpf(a0, PI - a0, i / 24.0)), sin(lerpf(a0, PI - a0, i / 24.0))).rotated(-a.roulis) * r)
 	h.draw_colored_polygon(terre, Color("#8a5a34")); h.draw_line(terre[0], terre[24], blanc, 2 * k, true)
@@ -198,7 +198,7 @@ class Vol:
 	func monde(q: Vector2) -> Vector2: return chef.U * q.x + chef.N * q.y
 	func mettre(q: Vector2, h: float, dir: Vector2, pente: float) -> void: a.position = chef.m(q.x, q.y, h); a.cap = Avions.vers(monde(dir)); a.pente = pente; a.roulis = 0.0; a._orienter()
 	func choisir() -> bool: # une place libre pour ce type d'avion
-		for q: Array in ([chef.plan.postes[3], chef.plan.postes[6]] if a.type == "ligne" else [chef.plan.aularge[1], chef.plan.aularge[3]]): if chef.libre(chef.m(q[0], q[1]), a): place = Vector2(q[0], q[1]); return true
+		for q: Array in ([chef.plan.postes[3], chef.plan.postes[6]] if a.type == "ligne" else [chef.plan.aularge[1], chef.plan.aularge[3]]): if chef.libre(chef.m(q[0], q[1]), a) and not chef.vols.any(func(v: Vol) -> bool: return v != self and v.place.distance_to(Vector2(q[0], q[1])) < 5.0): place = Vector2(q[0], q[1]); return true
 		return false
 	func gene() -> bool: # quelqu'un devant ?
 		var av := a.avant(); var n: float = a.f.nez; var p: Vector3 = chef.jeu.foyer(); var t: Array = [[p, 9.0]]; if chef.jeu.pieton.actif: t.append([chef.jeu.voiture.global_position, 5.0])
@@ -207,7 +207,9 @@ class Vol:
 		return false
 	func rouler(dt: float, max_: float, arret := INF) -> bool: # avance sur le chemin ; vrai au bout
 		var fin := pts.size() - 1.0; var but := max_; var tour := absf(sens_(d).angle_to(sens_(minf(d + 14.0, fin)))); but = lerpf(but, 5.0, clampf(tour * 2.5, 0.0, 1.0)) if but > 5.0 else but
-		but = minf(but, sqrt(maxf(0.0, 1.5 * (minf(fin, arret) - d)))); if gene(): but = 0.0
+		but = minf(but, sqrt(maxf(0.0, 1.5 * (minf(fin, arret) - d)))); if gene(): but = 0.0; bloque += dt
+		else: bloque = 0.0
+		if bloque > 90.0 and chef.jeu.camera.global_position.distance_to(a.position) > 350.0: bloque = 0.0; _partir(); return false # coincé loin des regards : il laisse la place
 		a.v = move_toward(a.v, but, dt * (1.1 if but > a.v else 2.8)); a.gaz = 0.12 if but > a.v else 0.0; d = minf(d + a.v * dt, fin); mettre(point(d), 0.0, sens_(d), 0.0); return d > fin - 0.6
 	func avancer(dt: float) -> void:
 		var vr: float = a.f.vr; a.sol = y <= 0.01
@@ -215,7 +217,7 @@ class Vol:
 			"loin":
 				attente -= dt
 				if attente <= 0.0:
-					if chef._piste != null or not choisir(): attente = 6.0
+					if chef._piste != null or chef.vols.any(func(v: Vol) -> bool: return v != self and (v.phase == "repousse" or v.phase == "depart" and v.point(v.d).x > 1000.0)) or not choisir(): attente = 6.0
 					else: chef._piste = self; phase = "finale"; s = -2700.0; a.v = vr * 1.3; a.visible = true; a.marche = true; a.regime = 0.5; a.corps.collision_layer = 2; y = 200.0; _mettre_finale(dt); a.reset_physics_interpolation(); a.sorti = 0.0
 			"finale":
 				a.v = move_toward(a.v, vr * 1.08, dt * 0.9); a.gaz = 0.3; s += a.v * dt; _mettre_finale(dt)
@@ -227,20 +229,23 @@ class Vol:
 				if chef._piste == self and point(d).y > 45.0: chef._piste = null
 			"poste":
 				attente -= dt
-				if attente <= 0.0 and chef.libre(chef.m(place.x + 20.0, 120), a, 75.0 if a.type == "ligne" else 50.0): a.marche = true; phase = "repousse"; chemin([place, Vector2(place.x, 120), Vector2(place.x + 44.0, 120)])
+				if attente <= 0.0 and not chef.vols.any(func(v: Vol) -> bool: return v != self and v.phase in ["finale", "arrivee", "repousse"]) and chef.libre(chef.m(place.x + 20.0, 120), a, 75.0 if a.type == "ligne" else 50.0): a.marche = true; phase = "repousse"; chemin([place, Vector2(place.x, 120), Vector2(place.x + 44.0, 120)])
 			"repousse":
 				var fin := pts.size() - 1.0; var but := minf(2.6, sqrt(maxf(0.0, 0.9 * (fin - d)))); a.v = move_toward(a.v, but, dt * 0.8); d = minf(d + a.v * dt, fin); mettre(point(d), 0.0, -sens_(d), 0.0)
 				if d > fin - 0.3: phase = "depart"; a.v = 0.0; chemin([pts[-1], Vector2(322, 120), Vector2(322, 0), Vector2(385, 0)]); garde = pts.size() - 1.0; for i in range(pts.size() - 1, 0, -1): if pts[i].y > 62.0: garde = i; break
 			"depart":
 				var mien := chef._piste == self; if not mien and d > garde - 6.0 and chef._piste == null and chef.piste_libre(): chef._piste = self; mien = true
-				if rouler(dt, 11.0, INF if mien else garde) and mien: phase = "envol"; s = point(d).x; y = 0.0; a.vz = 0.0
+				if rouler(dt, 11.0, INF if mien else garde) and mien: phase = "envol"; place = Vector2.ZERO; s = point(d).x; y = 0.0; a.vz = 0.0
 			"envol":
 				a.gaz = 1.0
 				if y <= 0.0: a.v += float(a.f.acc) * dt * float(a.regime > 0.8)
 				else: a.v = minf(a.v + dt * 1.6, vr * 1.7)
 				var p := clampf((a.v - vr) / 9.0, 0.0, 1.0) if y <= 0.0 else 1.0; var pente := lerpf(a.pente, 0.20 * p, 1 - exp(-dt * 1.4)); if y > 0.0 or pente > 0.09: a.vz = lerpf(a.vz, a.v * sin(pente) * 0.9, 1 - exp(-dt * 1.5)); y += a.vz * dt
 				s += a.v * dt; mettre(Vector2(s, 0), y, Vector2(1, 0), pente); a.sol = y <= 0.01; if s > 1600.0 and chef._piste == self: chef._piste = null
-				if s > 5200.0: phase = "loin"; attente = randf_range(25.0, 60.0); a.visible = false; a.marche = false; a.regime = 0.0; a.son.playing = false; a.corps.collision_layer = 0; a.vz = 0.0; y = 0.0
+				if s > 5200.0: _partir()
+	func _partir() -> void:
+		if chef._piste == self: chef._piste = null
+		phase = "loin"; attente = randf_range(25.0, 60.0); a.visible = false; a.marche = false; a.regime = 0.0; a.son.playing = false; a.corps.collision_layer = 0; a.vz = 0.0; y = 0.0
 	func _mettre_finale(dt: float) -> void: # pente de 4 degrés, puis l'arrondi
 		var h := maxf(0.0, (TOUCHER - 60.0 - s) * 0.07); var av := y; y = h if h > 9.0 else move_toward(y, 0.0, dt * lerpf(0.9, 4.2, clampf(y / 9.0, 0.0, 1.0))); a.vz = (y - av) / maxf(dt, 0.001); mettre(Vector2(s, 0), y, Vector2(1, 0), lerpf(0.085, 0.015, clampf(y / 12.0, 0.0, 1.0)))
 func _annonce(t: String) -> void: if _pres < 1500.0: jeu.hud.annoncer(t)
