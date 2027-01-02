@@ -81,7 +81,7 @@ func montrer(i: int) -> void: # centre la carte sur un lieu et ouvre sa fiche
 	_zoom = 3.0 * _k; _pos = Vector2(l[1], l[2]) - jeu.quartier.origine; _choisi = i; _fiche()
 func _fiche() -> void:
 	var l: Array = jeu.quartier.lieux; _bas.visible = _choisi >= 0
-	if _choisi >= 0: var v: Vector3 = jeu.voiture.global_position; _nom.text = l[_choisi][0]; _detail.text = "%s · à %d m" % [MOTS.get(l[_choisi][3], "Lieu"), roundi(Vector2(v.x, v.z).distance_to(Vector2(l[_choisi][1], l[_choisi][2])) / 10.0) * 10]; _etoile.text = "Retirer des favoris" if jeu.favoris.has(l[_choisi][0]) else "Ajouter aux favoris"
+	if _choisi >= 0: var v: Vector3 = jeu.foyer(); _nom.text = l[_choisi][0]; _detail.text = "%s · à %d m" % [MOTS.get(l[_choisi][3], "Lieu"), roundi(Vector2(v.x, v.z).distance_to(Vector2(l[_choisi][1], l[_choisi][2])) / 10.0) * 10]; _etoile.text = "Retirer des favoris" if jeu.favoris.has(l[_choisi][0]) else "Ajouter aux favoris"
 	_cadrer(); queue_redraw()
 func _favori() -> void:
 	var n: String = jeu.quartier.lieux[_choisi][0]
@@ -100,7 +100,7 @@ func choisir_genre(g: String) -> void:
 
 func ouvrir() -> void:
 	get_viewport().disable_3d = true; jeu.hud.relacher(); choisir_genre(_genre)
-	var q: Quartier = jeu.quartier; var p: Vector3 = jeu.voiture.global_position; _pos = Vector2(p.x, p.z) - q.origine; visible = true; _choisi = -1; _bas.visible = false; _liste.visible = false; _cherche.text = ""; _doigts.clear(); get_tree().paused = true; _k = clampf(minf(size.x, size.y) / 720.0, 0.7, 1.6); _zoom = maxf(size.x / q.etendue.x, 0.62 * _k); _cadrer(); queue_redraw()
+	var q: Quartier = jeu.quartier; var p: Vector3 = jeu.foyer(); _pos = Vector2(p.x, p.z) - q.origine; visible = true; _choisi = -1; _bas.visible = false; _liste.visible = false; _cherche.text = ""; _doigts.clear(); get_tree().paused = true; _k = clampf(minf(size.x, size.y) / 720.0, 0.7, 1.6); _zoom = maxf(size.x / q.etendue.x, 0.62 * _k); _cadrer(); queue_redraw()
 func fermer() -> void: visible = false; get_viewport().disable_3d = false; get_tree().paused = false
 
 func _cadrer() -> void:
@@ -214,7 +214,7 @@ func _draw() -> void:
 		var d := Vector2(absf(cos(an)) * w + z, absf(sin(an)) * w + z); var r := Rect2(c2 - d / 2, d); if pris.any(func(y: Rect2) -> bool: return y.intersects(r)): continue
 		pris.append(r); if not noms.has(t.n): noms[t.n] = []
 		noms[t.n].append(c2); draw_set_transform(c2, an); _texte(Vector2(-w / 2, z * 0.35), t.n, z, gris, bord); draw_set_transform(Vector2.ZERO)
-	var v: Voiture = jeu.voiture; var pv := _ecran(Vector2(v.global_position.x, v.global_position.z)); var a := -v.global_rotation.y
+	var v: Voiture = jeu.voiture; var pv := _ecran(jeu.vie.foyer()); var a: float = -(jeu.avions.pilote.cap if jeu.avions.pilote else jeu.pieton.corps.cap if jeu.pieton.actif else v.global_rotation.y)
 	draw_circle(pv, 21 * _k, Color(1.0, 0.45, 0.25, 0.25), true, -1, true)
 	for e: Array in [[1.35, Color.WHITE], [1.0, Color("#f2602a")]]:
 		var fl := PackedVector2Array(); for x: Vector2 in [Vector2(0, -15), Vector2(10, 11), Vector2(0, 5), Vector2(-10, 11)]: fl.append(pv + (x * e[0]).rotated(a) * _k)

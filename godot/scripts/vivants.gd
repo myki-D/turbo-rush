@@ -3,11 +3,11 @@ class_name Vivants extends Node3D
 ## les clients arrivent, mangent, dansent et repartent même quand personne ne regarde ; on retrouve la soirée là où elle en est.
 class Hote:
 	var g := Vie.Passant.new(); var i := 0; var rang := 0; var nb := 1; var role := ""; var groupe := 0; var p := Vector3.ZERO; var cap := 0.0; var assise := 0.0
-	var la := false; var ou := Vector3.ZERO; var vers := 0.0; var anim := "repos"; var objet := ""; var bouge := false; var tour := -1; var pris := false; var piece: RefCounted; var vu_k := -1
+	var la := false; var ou := Vector3.ZERO; var vers := 0.0; var anim := "repos"; var objet := ""; var bouge := false; var tour := -1; var groupe2 := 0.0; var pris := false; var piece: RefCounted; var vu_k := -1
 class Lieu:
 	var modele := ""; var nom := ""; var genre := ""; var fiche := {}; var tr := Transform3D(); var inv := Transform3D(); var a := 0.0; var graine := 0; var cadre := Rect2(); var corps: StaticBody3D; var dedans: MeshInstance3D; var mat: ShaderMaterial; var mur: ShaderMaterial; var coque: MeshInstance3D; var hotes: Array[Hote] = []; var autos: Array = []; var ecart := INF; var son: AudioStreamPlayer3D; var tables := {}; var etages: Etages
-const PRIX := {"hotel": [["Buffet du chef", 6000, "plat", 60], ["Café et viennoiserie", 1500, "verre", 15], ["Jus d'ananas", 1200, "verre", 15], ["Cocktail du Golfe", 3500, "verre", 15]], "palais": [["Café du Palais", 1000, "verre", 10], ["Jus de baobab", 1000, "verre", 15], ["Gâteau coco", 1500, "plat", 25]], "sport": [["Boisson énergie", 1000, "verre", 20], ["Jus détox", 1500, "verre", 20], ["Salade fraîcheur", 2500, "plat", 45]], "restaurant": [["Fufu, sauce arachide", 1500, "plat", 45], ["Poulet braisé, attiéké", 2500, "plat", 60], ["Ablo et poisson frit", 2000, "plat", 50], ["Jus de bissap", 500, "verre", 12]], "paillote": [["Poisson braisé, akoumé", 2500, "plat", 60], ["Brochettes", 1000, "plat", 30], ["Eau de coco", 500, "verre", 15], ["Cocktail de fruits", 1500, "verre", 20]], "maquis": [["Brochettes et piment", 800, "plat", 30], ["Bière fraîche", 700, "verre", 8], ["Jus de gingembre", 400, "verre", 12]], "lounge": [["Cocktail maison", 3000, "verre", 15], ["Jus de fruits", 1500, "verre", 15], ["Assiette de grillades", 3500, "plat", 45]]}
-const DITS := {"debout": ["On se connaît, non ?", "Il fait chaud aujourd'hui !"], "serveur": ["J'arrive tout de suite !", "Ça marche, chef !", "Une table pour combien ?"], "barman": ["Qu'est-ce que je te sers ?", "Bien frais, hein !", "Ça vient !"], "table": ["C'est bon ici !", "On reprend la même chose ?", "Santé !", "Tu as vu le match ?", "Le piment là, c'est du feu !"], "comptoir": ["Santé !", "Encore un, s'il te plaît.", "Belle soirée, non ?"], "salon": ["Cette musique, oh !", "On est bien ici.", "Santé !"], "danse": ["Allez, viens danser !", "C'est ma chanson !", "Lomé est doux !"], "fete": ["Patron, ta villa est belle !", "Mets le son !"], "fete_assis": ["Merci pour l'invitation !"], "ami": ["Passe la balle !", "Bien joué !", "À toi !"], "gardien": ["Bonjour patron.", "Tout est calme, patron."], "jardinier": ["Les fleurs ont soif, patron.", "Bonjour patron !"], "cuisine": ["C'est bientôt prêt.", "Ça sent bon, non ?"], "prof": ["Silence, s'il vous plaît.", "Qui connaît la réponse ?", "Très bien, assieds-toi.", "Ouvrez vos cahiers."], "eleve": ["Monsieur ! Monsieur !", "Tu as compris, toi ?"], "couloir": ["On a quoi après ?"], "cour": ["C'est la récré !", "Tu joues avec nous ?"], "employe": ["Un instant, je termine.", "Le dossier est presque prêt."], "guichet": ["Au suivant !", "Votre numéro de client ?", "Voilà votre reçu."], "client": ["Je viens pour ma facture.", "Ça fait longtemps que j'attends."], "attente": ["C'est quel numéro, là ?"], "accueil": ["Bonjour, je peux vous aider ?"], "curieux": ["Il coûte combien, celui-là ?"], "reunion": ["Je partage cet avis.", "Passons au point suivant."], "controle": ["Le réseau est stable."], "videur": ["Bonsoir. Bonne soirée.", "On reste calme à l'intérieur."], "dj": ["Lomé, faites du bruit !"], "caisse": ["Merci, à bientôt !"]}
+const PRIX := {"hotel": [["Buffet du chef", 6000, "plat", 60], ["Café et viennoiserie", 1500, "verre", 15], ["Jus d'ananas", 1200, "verre", 15], ["Cocktail du Golfe", 3500, "verre", 15]], "palais": [["Café du Palais", 1000, "verre", 10], ["Jus de baobab", 1000, "verre", 15], ["Gâteau coco", 1500, "plat", 25]], "sport": [["Boisson énergie", 1000, "verre", 20], ["Jus détox", 1500, "verre", 20], ["Salade fraîcheur", 2500, "plat", 45]], "aeroport": [["Café et croissant", 1500, "verre", 15], ["Sandwich poulet", 2500, "plat", 40], ["Jus de bissap", 800, "verre", 12], ["Bouteille d'eau", 500, "verre", 8]], "restaurant": [["Fufu, sauce arachide", 1500, "plat", 45], ["Poulet braisé, attiéké", 2500, "plat", 60], ["Ablo et poisson frit", 2000, "plat", 50], ["Jus de bissap", 500, "verre", 12]], "paillote": [["Poisson braisé, akoumé", 2500, "plat", 60], ["Brochettes", 1000, "plat", 30], ["Eau de coco", 500, "verre", 15], ["Cocktail de fruits", 1500, "verre", 20]], "maquis": [["Brochettes et piment", 800, "plat", 30], ["Bière fraîche", 700, "verre", 8], ["Jus de gingembre", 400, "verre", 12]], "lounge": [["Cocktail maison", 3000, "verre", 15], ["Jus de fruits", 1500, "verre", 15], ["Assiette de grillades", 3500, "plat", 45]]}
+const DITS := {"voyageur": ["Mon vol est à l'heure, enfin !", "C'est quelle porte pour Accra ?", "J'ai oublié mon chargeur…", "Il est grand, cet aéroport !"], "technicien": ["Moteur vérifié, rien à signaler.", "On change le pneu et elle repart."], "debout": ["On se connaît, non ?", "Il fait chaud aujourd'hui !"], "serveur": ["J'arrive tout de suite !", "Ça marche, chef !", "Une table pour combien ?"], "barman": ["Qu'est-ce que je te sers ?", "Bien frais, hein !", "Ça vient !"], "table": ["C'est bon ici !", "On reprend la même chose ?", "Santé !", "Tu as vu le match ?", "Le piment là, c'est du feu !"], "comptoir": ["Santé !", "Encore un, s'il te plaît.", "Belle soirée, non ?"], "salon": ["Cette musique, oh !", "On est bien ici.", "Santé !"], "danse": ["Allez, viens danser !", "C'est ma chanson !", "Lomé est doux !"], "fete": ["Patron, ta villa est belle !", "Mets le son !"], "fete_assis": ["Merci pour l'invitation !"], "ami": ["Passe la balle !", "Bien joué !", "À toi !"], "gardien": ["Bonjour patron.", "Tout est calme, patron."], "jardinier": ["Les fleurs ont soif, patron.", "Bonjour patron !"], "cuisine": ["C'est bientôt prêt.", "Ça sent bon, non ?"], "prof": ["Silence, s'il vous plaît.", "Qui connaît la réponse ?", "Très bien, assieds-toi.", "Ouvrez vos cahiers."], "eleve": ["Monsieur ! Monsieur !", "Tu as compris, toi ?"], "couloir": ["On a quoi après ?"], "cour": ["C'est la récré !", "Tu joues avec nous ?"], "employe": ["Un instant, je termine.", "Le dossier est presque prêt."], "guichet": ["Au suivant !", "Votre numéro de client ?", "Voilà votre reçu."], "client": ["Je viens pour ma facture.", "Ça fait longtemps que j'attends."], "attente": ["C'est quel numéro, là ?"], "accueil": ["Bonjour, je peux vous aider ?"], "curieux": ["Il coûte combien, celui-là ?"], "reunion": ["Je partage cet avis.", "Passons au point suivant."], "controle": ["Le réseau est stable."], "videur": ["Bonsoir. Bonne soirée.", "On reste calme à l'intérieur."], "dj": ["Lomé, faites du bruit !"], "caisse": ["Merci, à bientôt !"]}
 const HABITS := ["homme", "chemise", "costaud", "rond", "femme", "tresses", "boubou", "femme", "gaillard", "tresses"]
 var jeu: Node3D
 var lieux: Array[Lieu] = []
@@ -69,6 +69,8 @@ func affluence(genre: String, t: float) -> float:
 		"banque": return 0.85 if s != 0 and Telephone.fete(j) == "" and h >= 7.75 and h < (17.0 if s != 6 else 12.5) else 0.0
 		"bureaux": return 0.85 if s in [1, 2, 3, 4, 5] and Telephone.fete(j) == "" and h >= 7.5 and h < 18.0 else 0.0
 		"hopital": return 1.0 if h >= 6.5 and h < 21.0 else 0.5
+		"aeroport", "tour": return 1.0 if h >= 5.0 and h < 23.0 else 0.35
+		"hangar": return 1.0 if h >= 6.0 and h < 21.0 else 0.2
 		"palais", "marche": return 0.9 if h >= 8.0 and h < 18.5 else 0.0
 		"hotel": return 1.0 if h >= 6.0 and h < 23.0 else 0.4
 		"sport": return 0.0 if h < 5.5 or h > 22.5 else 1.0 if h > 16.5 or h < 9.0 else 0.6
@@ -102,7 +104,7 @@ func _charger(p: Vector3) -> void:
 			continue
 		var q: Vector3 = l.inv * p; var c := Vector2(q.x, q.z); l.ecart = c.distance_to(c.clamp(l.cadre.position, l.cadre.end))
 		if l.ecart < 130.0 and l.corps == null: _corps(l); n += 1
-		if l.ecart < (34.0 if jeu.pieton.actif else 24.0):
+		if l.ecart < (34.0 if jeu.pieton.actif else 24.0) and p.y < 60.0:
 			if l.dedans == null and n < 2: _ouvrir(l); n += 2
 		elif l.ecart > 46.0 and l.dedans: _vider(l, false)
 		if l.ecart <= 0.3: ici = l
@@ -132,7 +134,7 @@ func _ouvrir(l: Lieu) -> void:
 		for i in l.coque.mesh.get_surface_count(): if l.coque.mesh.surface_get_material(i) == Matieres.shader("bati"): l.coque.set_surface_override_material(i, l.mur)
 	add_child(l.dedans); var groupes := {}
 	for i in l.fiche.postes.size():
-		var q: Array = l.fiche.postes[i]; var h := Hote.new(); h.i = i; h.p = Vector3(q[0], q[1], q[2]); h.cap = q[3]; h.role = q[4]; h.groupe = int(q[5]) if h.role in ["table", "salon", "reunion", "eleve"] else 1000 + i; h.assise = q[6]; var k: String = h.role + str(h.groupe); h.rang = groupes.get(k, 0); groupes[k] = h.rang + 1; h.g.troncon = 0; h.g.dedans = true; h.g.allure = 1.0; h.g.phase = hasard(l.graine, i, 5); l.hotes.append(h)
+		var q: Array = l.fiche.postes[i]; var h := Hote.new(); h.i = i; h.p = Vector3(q[0], q[1], q[2]); h.cap = q[3]; h.role = q[4]; h.groupe = int(q[5]) if h.role in ["table", "salon", "reunion", "eleve"] else 1000 + i; h.assise = q[6]; h.groupe2 = float(q[5]); var k: String = h.role + str(h.groupe); h.rang = groupes.get(k, 0); groupes[k] = h.rang + 1; h.g.troncon = 0; h.g.dedans = true; h.g.allure = 1.0; h.g.phase = hasard(l.graine, i, 5); l.hotes.append(h)
 	for h in l.hotes: h.nb = groupes[h.role + str(h.groupe)]
 	var mus: String = {"lounge": "radio_afro", "maquis": "radio_highlife", "paillote": "radio_zouk", "restaurant": "radio_highlife", "villa": "radio_afro"}.get(l.genre, "")
 	if mus: l.son = AudioStreamPlayer3D.new(); l.son.set_meta("air", mus); l.son.stream = Meteo.boucle(mus); l.son.unit_size = 5.0 if l.genre == "restaurant" else 9.0; l.son.max_distance = 75; l.son.volume_db = -16.0 if l.genre == "restaurant" else -5.0; l.son.position = l.tr * Vector3(0, 2, -7 if l.genre != "villa" else -52); add_child(l.son)
@@ -268,6 +270,7 @@ func _habiller(l: Lieu, h: Hote, k: int) -> void:
 		"serveur", "barman", "caisse", "videur", "accueil", "guichet": g.modele = "gaillard" if h.role == "videur" else "chemise" if a < 0.5 else "tresses"; g.graine = {"videur": 0.845, "guichet": 0.305 if l.genre == "yas" else 0.008}.get(h.role, 0.008)
 		"prof", "employe", "controle", "reunion": g.modele = "chemise" if a < 0.6 else "femme"; g.graine = fmod(g.graine, 0.1) if a < 0.6 and g.graine < 0.6 else g.graine
 		"gardien": g.modele = "gaillard"; g.graine = 0.845
+		"technicien": g.modele = "gaillard" if a < 0.5 else "homme"; g.graine = 0.55
 		"jardinier", "cuisine": g.modele = "homme" if h.role == "jardinier" else "femme"
 		_: g.modele = HABITS[int(a * 9.99)]
 	g.dpos = Vector2.INF; g.derniere = ""; g.fondu = 0.0
@@ -323,6 +326,15 @@ func _jouer(l: Lieu, h: Hote, t: float, heure: float, af: float) -> void:
 		"reunion":
 			if af <= 0 or hasard(l.graine, floori(heure), floori(t / 1440.0)) > 0.65: return
 			_habiller(l, h, floori(t / 60.0)); _place(l, h, _tirage(l, h, t, 8.0, ["assis", "assis_parle", "assis_ecrit", "assis"]))
+		"voyageur":
+			var k := floori(t / 90.0 + hasard(h.i, 3, l.graine)); if hasard(l.graine + h.i, k, 6) > 0.72 * af: return
+			_habiller(l, h, k); _place(l, h, _tirage(l, h, t, 9.0, ["assis", "assis_parle", "assis", "assis_tape"] if h.assise > 0 else ["repos", "ecran", "repos_hanche", "parle", "repos_bras"]))
+		"marcheur": # il va et vient le long du hall
+			if af <= 0: return
+			_habiller(l, h, floori(t / 240.0)); var lg := maxf(6.0, float(h.groupe2)); var u := fposmod(t * 1.25 + h.i * 17.0, lg * 2.0); var x := u if u < lg else lg * 2.0 - u; _place(l, h, "marche", 0.0, 0.0 if u < lg else PI); h.ou += l.tr.basis * Basis(Vector3.UP, h.cap) * Vector3(0, 0, -x); h.bouge = true
+		"technicien":
+			if heure < 6.0 or heure > 21.0: return
+			_habiller(l, h, h.i); _place(l, h, _tirage(l, h, t, 9.0, ["caisse", "explique", "ecran", "repos_hanche", "caisse"]))
 		"couloir", "cour":
 			if af <= 0 or heure < 9.75 or heure >= 10.25: return
 			_habiller(l, h, 0); _place(l, h, _tirage(l, h, t, 7.0, ["parle", "repos", "explique", "repos_hanche", "applaudit"]))
@@ -383,6 +395,7 @@ func _proposer() -> void:
 	offre = {}; var pi: Pieton = jeu.pieton; if pi.ko or pi.nage or _menu and _menu.visible: return
 	if ici: _proposer_ici(pi)
 	if offre.is_empty() and pi.pose.is_empty() and pi._vers_eau == Vector3.ZERO and pi.eau_proche()[0] != Vector3.ZERO: offre = {texte = "Nager", genre = "nager", lieu = ici}
+	if offre.is_empty() and pi.pose.is_empty(): offre = jeu.avions.proposer(pi)
 func _proposer_ici(pi: Pieton) -> void:
 	var l := ici; var p: Vector3 = l.inv * pi.global_position
 	if not pi.pose.is_empty():
@@ -413,6 +426,7 @@ func agir() -> void: # touche F ou bouton
 	if offre.is_empty(): return
 	var o := offre; var pi: Pieton = jeu.pieton; var l: Lieu = o.lieu; var hud: Hud = jeu.hud; var m: Missions = jeu.missions; offre = {}
 	if o.genre == "nager": pi.se_baigner(); return
+	if o.genre == "piloter": rideau(jeu.avions.piloter.bind(o.avion)); return
 	if l.etages and l.etages.agir(o): return
 	var payer := func(prix: int, quoi: String) -> bool:
 		if m.argent < prix: hud.annoncer("Il te faut " + Missions.prix(prix)); return false
@@ -448,6 +462,14 @@ func agir() -> void: # touche F ou bouton
 		"but":
 			var s := float(o.extra[2]); var c: Vector3 = l.tr * Vector3(float(o.extra[0]) + randf_range(-2.1, 2.1), randf_range(0.3, 1.7), float(o.extra[1]) + s * 0.8); var r := Vector2(c.x, c.z) - pi.corps.pos; pi.corps.cap = atan2(-r.x, -r.y); jeu.vie.acte(pi.corps, "pied", 0.64); var de := pi.global_position + Vector3(r.x, 0, r.y).normalized() * 0.7 + Vector3.UP * 0.12
 			_suite.append([0.27, func() -> void: pi._bruit("coup", 1.3); lancer("ballon_f", de, c, 0.25, clampf(r.length() / 17.0, 0.3, 1.2), func() -> void: _buts += 1; hud.annoncer("But ! %d au total" % _buts))])
+		"renseigner":
+			var h: Hote = null
+			for x: Hote in _vus: if x.role == "accueil" and (h == null or x.g.pos.distance_to(pi.corps.pos) < h.g.pos.distance_to(pi.corps.pos)): h = x
+			var dit: String = jeu.avions.renseigner()
+			if h: jeu.vie.acte(pi.corps, "salue", 1.3); hud.dire(h.g, dit)
+			else: hud.annoncer(dit)
+		"embarquer": jeu.avions.embarquer(int(o.extra))
+		"monter": var w: Array = o.extra; rideau(func() -> void: pi.sortir(l.tr * Vector3(w[0], w[1] + 0.05, w[3] if w.size() > 3 else w[2]), l.a + PI); jeu.camera._pret = false)
 		"plonger": pi.plonger(Basis(Vector3.UP, l.a + float(o.cap)) * Vector3(0, 0, -1))
 		"auto": _prendre(o.auto)
 var _points := 0

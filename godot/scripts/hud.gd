@@ -77,13 +77,13 @@ func _dessiner_chiffres() -> void:
 	for o in [Vector2(1.5, 1.5) * k, Vector2.ZERO]: var cl := Color(0, 0, 0, 0.45) if o != Vector2.ZERO else Color(0.96, 0.95, 0.94); _chiffres.draw_string(f, c + Vector2(-wk / 2, 12 * k) + o, kmh, 0, -1, zg, cl); _chiffres.draw_string(f, c + Vector2(-17 * k, 32 * k) + o, "km/h", 0, -1, int(14 * k), Color(cl, cl.a * 0.85))
 
 func _actualiser(dt: float) -> void:
-	var v: Voiture = jeu.voiture; var k := _k; var q: Quartier = jeu.quartier; var r := 76 * k; var pos: Vector2 = jeu.vie.foyer(); var pi_: Pieton = jeu.pieton; var ca := v.global_rotation.y if not pi_.actif else pi_.corps.cap
+	var v: Voiture = jeu.voiture; var k := _k; var q: Quartier = jeu.quartier; var r := 76 * k; var pos: Vector2 = jeu.vie.foyer(); var pi_: Pieton = jeu.pieton; var ca: float = jeu.avions.pilote.cap if jeu.avions.pilote else v.global_rotation.y if not pi_.actif else pi_.corps.cap
 	var m: ShaderMaterial = _mini.material; var t := Vector2.ONE * r * 2
 	if _mini.size != t or _mini.position.x != size.x - r * 2 - 20 * k: _mini.size = t; _mini.position = Vector2(size.x - r * 2 - 20 * k, 18 * k); m.set_shader_parameter("taille", t); m.set_shader_parameter("zoom", 0.42 * k); m.set_shader_parameter("trait", 5.0 * k); var fl: Control = _mini.get_child(0); fl.position = t / 2; fl.scale = Vector2.ONE * k; _cadran.size = Vector2.ONE * 112 * k; _cadran.position = Vector2(size.x / 2 - 56 * k, size.y - 118 * k); (_cadran.material as ShaderMaterial).set_shader_parameter("taille", 112 * k)
 	m.set_shader_parameter("centre", pos - q.origine); m.set_shader_parameter("cap", ca); Carte.tracer(m, jeu.trajet, q.origine, pos, 260.0)
 	var rg := clampf((v.regime - 0.25) / 0.8, 0.01, 1); var c: ShaderMaterial = _cadran.material; c.set_shader_parameter("regime", rg); c.set_shader_parameter("teinte", Color("#ff8a73") if rg > 0.88 else Color("#e8784e") if rg > 0.62 else Color("#6faee6"))
 	var doigts := []; for d: Array in _doigts.values(): doigts.append([d[0], (d[2] as Vector2).round()])
-	var ar := v.arriere; var s := [size, k, tactile, jeu.fleches, _lieu(), jeu.heure_dite(), telephone.page != "", int(v.nitro * 60), v.nitro_on, jeu.camera.recul, int(ar * 5) if ar < 6 else -1, jeu.but_nom, int(jeu.reste / 10), doigts, v.feux_oranges if v.allume else 0, jeu.missions.ligne(), int(v.degats * 25), pi_.actif, int(pi_.pv), jeu.proche_voiture(), v.vitesse_kmh() < 9.0]
+	var ar := v.arriere; var s := [size, k, tactile, jeu.fleches, _lieu(), jeu.heure_dite(), telephone.page != "", int(v.nitro * 60), v.nitro_on, jeu.camera.recul, int(ar * 5) if ar < 6 else -1, jeu.but_nom, int(jeu.reste / 10), doigts, v.feux_oranges if v.allume else 0, jeu.missions.ligne(), int(v.degats * 25), pi_.actif, int(pi_.pv), jeu.proche_voiture(), v.vitesse_kmh() < 9.0, jeu.avions.signe()]
 	if s != _signe: _signe = s; queue_redraw()
 	var vi := int(v.vitesse_kmh()); if vi != _vit_vue or size != _taille_vue: _vit_vue = vi; _taille_vue = size; _chiffres.queue_redraw()
 	_images += 1; _temps_im += dt
@@ -213,6 +213,10 @@ func _boutons() -> Dictionary: # nom -> [centre, rayon]
 	if not tactile: return d
 	var bas := s.y - m; var dte := s.x - m; var g := m + 32 * _k; var hg := s.y * 0.36 # colonne de gauche : ce qui sert à l'arrêt
 	d.retour = [Vector2(g, hg), 29 * _k]
+	if jeu.avions.pilote:
+		var av: Avion = jeu.avions.pilote; d.vue = [Vector2(g + 70 * _k, hg), 29 * _k]; d.gaz = [Vector2(dte - r, bas - r * 2.9), r]; d.frein = [Vector2(dte - r, bas - r * 0.95), r * 0.9]
+		if av.sol and absf(av.v) < 1.5: d.descendre = [Vector2(g + 148 * _k, hg), 34 * _k]
+		return d
 	if jeu.pieton.actif:
 		d.poing = [Vector2(dte - r, bas - r * 1.05), r]; d.pied = [Vector2(dte - r * 2.95, bas - r * 0.8), r * 0.78]; d.esquive = [Vector2(dte - r * 2.45, bas - r * 2.42), r * 0.72]; d.courir = [Vector2(dte - r * 0.78, bas - r * 2.95), r * 0.68]
 		if jeu.proche_voiture(): d.monter = [Vector2(g + 84 * _k, hg), 40 * _k]
@@ -232,7 +236,7 @@ func _input(e: InputEvent) -> void:
 			tactile = true
 			if _sur_panneau(p): return
 			var role := _touche_sous(p)
-			if role == "" and p.x < size.x * 0.40 and p.y > size.y * 0.42 and (jeu.pieton.actif or not jeu.fleches): role = "manche" if jeu.pieton.actif else "volant" # partout ailleurs, le doigt tourne autour de la voiture
+			if role == "" and p.x < size.x * 0.40 and p.y > size.y * 0.42 and (jeu.pieton.actif or jeu.avions.pilote or not jeu.fleches): role = "manche" if jeu.pieton.actif or jeu.avions.pilote else "volant" # partout ailleurs, le doigt tourne autour de la voiture
 			match role:
 				"pause": basculer_menu(); return
 				"carte": carte.ouvrir(); return
@@ -302,7 +306,7 @@ func commandes() -> Dictionary:
 			"klaxon": c.klaxon = true
 			"frein": c.frein = true
 	_parti = tactile and (_parti or c.gaz > 0) and not (c.frein and jeu.voiture.vitesse_kmh() < 4.0) # freiner jusqu'à l'arrêt : on reste arrêté
-	if _parti and jeu.gaz_auto and not c.frein and not c.main: c.gaz = maxf(c.gaz, 0.75)
+	if _parti and jeu.gaz_auto and not jeu.avions.pilote and not c.frein and not c.main: c.gaz = maxf(c.gaz, 0.75)
 	return c
 
 func _process(dt: float) -> void:
@@ -337,11 +341,11 @@ func _draw() -> void:
 	# capsule : quartier et distance, puis filet de nitro
 	var t1: String = _lieu(); var t2: String = Telephone.date_dite(jeu.jour, false) + "  " + jeu.heure_dite(); var z := int(19 * k); var w1 := f.get_string_size(t1, 0, -1, z).x; var w2 := f.get_string_size(t2, 0, -1, z).x; var x := 20 * k; var y := 18 * k; var h := 38 * k; var w := w1 + w2 + 62 * k; _large = w
 	_pilule(Rect2(x, y, w, h), 0.5); draw_string(f, Vector2(x + 18 * k, y + h * 0.68), t1, 0, -1, z, blanc); draw_rect(Rect2(x + 31 * k + w1, y + h * 0.28, 1, h * 0.44), Color(1, 1, 1, 0.25)); draw_string(f, Vector2(x + 44 * k + w1, y + h * 0.68), t2, 0, -1, z, Color(blanc, 0.8))
-	var n := Rect2(x + 18 * k, y + h + 7 * k, w - 36 * k, 4.5 * k); draw_rect(n, Color(0.05, 0.06, 0.08, 0.45)); var pi_: Pieton = jeu.pieton; var pied := pi_.actif
-	if pied: draw_rect(Rect2(n.position, Vector2(n.size.x * pi_.pv / 100.0, n.size.y)), Color("#ff5b45") if pi_.pv < 35 else Color("#6fdc84")) # à pied, le filet montre la santé
-	else: draw_rect(Rect2(n.position, Vector2(n.size.x * v.nitro, n.size.y)), Color("#cfe9ff") if v.nitro_on and v.nitro > 0 else Color("#4f9bea"))
+	var n := Rect2(x + 18 * k, y + h + 7 * k, w - 36 * k, 4.5 * k); draw_rect(n, Color(0.05, 0.06, 0.08, 0.45)); var pi_: Pieton = jeu.pieton; var vole: bool = jeu.avions.pilote != null; var pied := pi_.actif or vole; if vole: jeu.avions.dessiner(self, f, k)
+	if pi_.actif: draw_rect(Rect2(n.position, Vector2(n.size.x * pi_.pv / 100.0, n.size.y)), Color("#ff5b45") if pi_.pv < 35 else Color("#6fdc84")) # à pied, le filet montre la santé
+	elif not vole: draw_rect(Rect2(n.position, Vector2(n.size.x * v.nitro, n.size.y)), Color("#cfe9ff") if v.nitro_on and v.nitro > 0 else Color("#4f9bea"))
 	var of: Dictionary = jeu.vivants.offre
-	if pied and (not tactile and jeu.proche_voiture() or not of.is_empty()): var te: String = ("" if tactile else "F : ") + of.texte if not of.is_empty() else "Entrée : monter"; var ze := int(17 * k); var we := f.get_string_size(te, 0, -1, ze).x; _pilule(Rect2(size.x / 2 - we / 2 - 16 * k, size.y - 66 * k, we + 32 * k, 34 * k), 0.6); draw_string(f, Vector2(size.x / 2 - we / 2, size.y - 43 * k), te, 0, -1, ze, blanc)
+	if pi_.actif and (not tactile and jeu.proche_voiture() or not of.is_empty()): var te: String = ("" if tactile else "F : ") + of.texte if not of.is_empty() else "Entrée : monter"; var ze := int(17 * k); var we := f.get_string_size(te, 0, -1, ze).x; _pilule(Rect2(size.x / 2 - we / 2 - 16 * k, size.y - 66 * k, we + 32 * k, 34 * k), 0.6); draw_string(f, Vector2(size.x / 2 - we / 2, size.y - 43 * k), te, 0, -1, ze, blanc)
 	var c := Vector2(size.x / 2, size.y - 62 * k)
 	if jeu.voiture.arriere < 6.0 and not pied: # radar de recul : trois arcs et la distance
 		var dr: float = maxf(0.0, jeu.voiture.arriere); var cr := Color("#ff4d3a") if dr < 1.2 else Color("#ffb02e") if dr < 2.8 else Color("#5fe08a")

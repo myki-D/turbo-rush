@@ -24,7 +24,9 @@ var _elan := 0.0; var _v_av := 0.0; var _vise := Vector3.ZERO; var _t_av := Vect
 func _ready() -> void:
 	near = 0.12; far = 2400; fov = 62; physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 
-func suivante() -> void: mode = (mode + 1) % 4; voiture.voir_dedans(mode == 3); near = 0.05 if mode == 3 else 0.12; _pret = false; recentrer()
+func suivante() -> void:
+	mode = (mode + 1) % 4; _pret = false; if pieton and pieton.jeu.avions.pilote: recentrer(); pieton.jeu.avions.vue(); return
+	voiture.voir_dedans(mode == 3); near = 0.05 if mode == 3 else 0.12; _pret = false; recentrer()
 func secouer(f: float) -> void: _secousse = maxf(_secousse, clampf(f * 0.012, 0, 0.35))
 func recentrer() -> void: _lacet = 0.0; _pente = 0.0; _repos = 9.0
 func tourner(d: Vector2) -> void: _lacet = wrapf(_lacet - d.x, -PI, PI); _pente = clampf(_pente + d.y, -0.32, 1.15); _repos = 0.0
@@ -49,6 +51,7 @@ func _regarder(dt: float) -> void:
 	global_position = global_position.lerp(o, k); plan.regard = (plan.regard as Vector3).lerp(v, 1.0 - exp(-dt * 6.5)); look_at(plan.regard); fov = lerpf(fov, 62.0, k)
 
 func _cadrer(dt: float) -> void:
+	if pieton and pieton.jeu.avions.pilote: _en_vol(dt); return
 	if pieton and pieton.actif: _a_pied(dt); return
 	if mode == 3: _au_volant(dt); return
 	var t := voiture.get_global_transform_interpolated(); var v := voiture.velocity; var vit := Vector2(v.x, v.z).length(); var cap := t.basis.get_euler().y; var vf := (-t.basis.z).dot(v)
@@ -96,6 +99,18 @@ func _a_pied(dt: float) -> void:
 		var l := inv * c.lerp(but, 0.25 * (i + 1)); var dehors := maxf(absf(l.x) - dl, maxf(float(b[1]) - l.z, l.z - float(b[4]))); if l.y < float(b[5]) + 0.5: haut = maxf(haut, 1.0 - smoothstep(0.1, 0.5, dehors))
 	_leve = lerpf(_leve, haut, 1 - exp(-dt * 9)); but.y = maxf(but.y, lerpf(but.y, voiture.global_position.y + float(b[5]) + 0.75, _leve))
 	global_position = but + Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _secousse * 0.4; look_at(c + av * 4.0 - Vector3.UP * 0.35 * (1.0 + el)); fov = lerpf(fov, 63 + (5 if pieton.course else 0), 1 - exp(-dt * 5))
+
+## Aux commandes d'un avion : de loin, de près, depuis la dérive, ou dans la cabine.
+func _en_vol(dt: float) -> void:
+	var a: Avion = pieton.jeu.avions.pilote; var t := a.get_global_transform_interpolated(); recul = false; _repos += dt; _secousse *= exp(-dt * 4); var tr := Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _secousse
+	if not tenu and _repos > 1.6 and absf(a.v) > 3.0: var k0 := exp(-dt * 2.0); _lacet *= k0; _pente *= k0
+	if mode == 3: _lacet = clampf(_lacet, -2.2, 2.2); _pente = clampf(_pente, -0.7, 0.8); global_position = t * (a.f.oeil as Vector3) + tr * 0.1; global_basis = t.basis.orthonormalized() * Basis.from_euler(Vector3(-0.05 - _pente, _lacet, 0)); fov = 68; _pret = true; return
+	if mode == 2: global_position = t * Vector3(0, float(a.f.haut) + 1.0, float(a.f.l) * 0.5) + tr; global_basis = t.basis.orthonormalized() * Basis.from_euler(Vector3(-0.16 - _pente, _lacet, 0)); fov = 62; _pret = true; return
+	if not _pret: _cap = a.cap; _leve = 0.0
+	_cap = lerp_angle(_cap, a.cap, 1 - exp(-dt * (2.6 if a.sol else 3.4))); _leve = lerpf(_leve, a.pente, 1 - exp(-dt * 2.2)); _pret = true; var tour := _cap + _lacet; var av := Vector3(-sin(tour), 0, -cos(tour)); var l: float = a.f.l
+	var d := (l * (1.12 if mode == 0 else 0.86) + a.v * 0.05) * _zoom; var el := clampf((0.22 if mode == 0 else 0.15) + _pente - _leve * 0.7, -0.5, 1.45); var c := t.origin + Vector3.UP * (float(a.f.vent) + float(a.f.rc)); var but := c + (-av * cos(el) + Vector3.UP * sin(el)) * d; but.y = maxf(but.y, 1.2)
+	if a.position.y < 60.0: var q := PhysicsRayQueryParameters3D.create(c, but, 2 | 32); q.exclude = [a.corps.get_rid()] + pieton.jeu.avions._bords(); var h := get_world_3d().direct_space_state.intersect_ray(q); if h and h.position.distance_to(c) > l * 0.35: but = h.position + (c - h.position).normalized() * 0.6
+	global_position = but + tr; look_at(c + av * l * 0.30 + Vector3.UP * (l * 0.04 + _leve * l * 0.5)); fov = lerpf(fov, 60 + a.v * 0.07, 1 - exp(-dt * 4))
 
 ## Assis derrière le volant : on tourne la tête au curseur ou au doigt ; en marche arrière, on regarde par la lunette.
 func _au_volant(dt: float) -> void:

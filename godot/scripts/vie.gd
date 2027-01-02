@@ -145,7 +145,8 @@ func _suite(v: Vehicule) -> void: # choisit la rue suivante et arrondit le virag
 
 func a_pied() -> bool: return joueur != null and joueur.actif
 ## Là où se trouve le joueur, au volant ou à pied : la rue vit autour de lui.
-func foyer() -> Vector2: var o := joueur.global_position if a_pied() else voiture.global_position; return Vector2(o.x, o.z)
+var jeu_: Node3D
+func foyer() -> Vector2: var o: Vector3 = jeu_.foyer() if jeu_ else joueur.global_position if a_pied() else voiture.global_position; return Vector2(o.x, o.z)
 static func famille(v: Vehicule) -> String: return "moto" if v.demi < 1.5 else "camion" if v.demi > 4 else "taxi"
 
 func _naitre(v: Vehicule, mini_: float, maxi_: float) -> bool: # pose un véhicule sur une rue, ni trop près ni trop loin du joueur
@@ -517,7 +518,7 @@ var renverses := 0
 
 ## Le klaxon : ceux qui sont devant s'écartent, les peureux sursautent, les râleurs insultent, les bagarreurs viennent s'expliquer.
 func avertir() -> void:
-	if a_pied(): return
+	if a_pied() or jeu_.avions.pilote: return
 	var o := foyer(); var av := Vector2(-voiture.global_basis.z.x, -voiture.global_basis.z.z); var dr := Vector2(-av.y, av.x); var n := 0
 	for g in _gens:
 		if g.etat != 0: continue

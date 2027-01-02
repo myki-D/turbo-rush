@@ -128,7 +128,13 @@ func _decor(d: Dictionary) -> void:
 
 func _carre_loin(forme: Mesh, q: Array, part: Array) -> void:
 	var mm := _paquet(forme); mm.instance_count = part[1]; mm.buffer = _lignes.slice(part[0] * 20, (part[0] + part[1]) * 20); var o := Vector3(origine.x + q[1] * LOIN - 8, -60, origine.y + q[2] * LOIN - 8); mm.custom_aabb = AABB(o, Vector3(LOIN + 16, 260, LOIN + 16))
-	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; mi.visibility_range_end = part[2]; add_child(mi)
+	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; mi.visibility_range_end = part[2]; add_child(mi); _lointains.append(mi)
+
+## Vu d'avion, on voit plus loin et le détail change moins souvent.
+var _vol := false
+var _lointains: Array[GeometryInstance3D] = []
+func horizon(vol: bool) -> void:
+	_vol = vol; for g in _lointains: g.visibility_range_end *= 1.9 if vol else 1.0 / 1.9
 
 ## Le même modèle avec beaucoup moins de faces (celles que Godot a préparées à l'import), sans les points devenus inutiles.
 const MINCE := 0.13
@@ -236,7 +242,7 @@ func suivre(p: Vector3, tout := false, vitesse := Vector3.ZERO, dt := 0.016) -> 
 	if _fondu > 0.0 and not tout and _file.size() <= _petits: _fondu = maxf(0.0, _fondu - dt / clampf(0.45 - vitesse.length() * 0.005, 0.15, 0.45)); _mat_loin.set_shader_parameter("fondu", _fondu) # bâtiments et arbres sont là : les boîtes s'effacent
 	if _file.is_empty():
 		if _fondu > 0.0 and not tout: return
-		if not tout and c.distance_to(_centre) < 16.0: return
+		if not tout and c.distance_to(_centre) < (70.0 if _vol else 16.0): return
 		_centre = c; _fondu = 1.0; _mat_loin.set_shader_parameter("fondu", 1.0); _mat_loin.set_shader_parameter("ancien", _mat_loin.get_shader_parameter("centre")); _mat_loin.set_shader_parameter("ancien_rayon", _mat_loin.get_shader_parameter("rayon"))
 		_mat_loin.set_shader_parameter("centre", _centre); _mat_loin.set_shader_parameter("rayon", milieu) # la boîte n'est cachée que si le vrai modèle est là avant ET après
 		_choix.clear(); var r := int(ceil(milieu / CASE)) + 1; var k := Vector2i(((c - origine) / CASE).floor())

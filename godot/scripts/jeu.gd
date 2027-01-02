@@ -52,6 +52,7 @@ var _lampes: Array[OmniLight3D] = []
 var vie: Vie
 var pieton := Pieton.new()
 var vivants := Vivants.new()
+var avions := Avions.new()
 var effets := Effets.new()
 var lumiere := Lumiere.new()
 var conduite := "Facile"
@@ -82,8 +83,8 @@ func _ready() -> void:
 	AudioServer.set_bus_mute(0, not son)
 	for i in 6: var l := OmniLight3D.new(); l.omni_range = 19; l.light_color = Color("#ffc98a"); l.light_energy = 16; l.omni_attenuation = 1.3; l.visible = false; add_child(l); _lampes.append(l)
 	_ambiance(); voiture.casse = casse
-	for n: Node3D in [meteo, ambiance, missions, effets, lumiere, vivants]: n.jeu = self; add_child(n)
-	vie.vivants = vivants
+	for n: Node3D in [meteo, ambiance, missions, effets, lumiere, vivants, avions]: n.jeu = self; add_child(n)
+	vie.vivants = vivants; vie.jeu_ = self
 	if web: puce = str(JavaScriptBridge.eval("(()=>{try{const g=document.createElement('canvas').getContext('webgl2'),e=g.getExtension('WEBGL_debug_renderer_info'),n=e?String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)):'';g.getExtension('WEBGL_lose_context')?.loseContext();const m=n.match(/ANGLE \\([^,]*, *(.*?)(?: Direct3D| \\(0x|, |$)/);return (m?m[1]:n).slice(0,48)}catch(e){return ''}})()", true))
 	hud = Hud.new(); hud.jeu = self; var c := CanvasLayer.new(); c.add_child(hud); add_child(c); vie.parole.connect(hud.dire)
 	if web and not f.has_section_key("image", "niveau10") and not doigts() and RegEx.create_from_string("(?i)intel|iris|uhd|vega|radeon\\(tm\\) graphics|radeon graphics").search(puce): niveau = 1 # puce intégrée : on part léger, et on monte si ça tient
@@ -184,6 +185,7 @@ func reglage() -> void:
 	var plein := RenderingServer.get_current_rendering_method() == "forward_plus"; var v := get_viewport()
 	v.scaling_3d_scale = _echelle(); v.mesh_lod_threshold = [2.0, 2.0, 1.6, 1.4, 1.0, 1.0, 1.0][niveau]; v.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][n.msaa]
 	soleil.shadow_enabled = true; soleil.directional_shadow_mode = {1: DirectionalLight3D.SHADOW_ORTHOGONAL, 2: DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, 4: DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS}[n.coupes]
+	if avions.haut: n.r = minf(n.r, 65.0) # vue du ciel : la ville en vue d'ensemble
 	if vivants.clos: n.ombre = minf(n.ombre, 30.0) # entre des murs, la ville lointaine ne se voit presque pas
 	soleil.directional_shadow_max_distance = n.ombre; soleil.directional_shadow_split_1 = 0.22 if n.coupes == 2 else 0.07; soleil.directional_shadow_split_2 = 0.2; soleil.directional_shadow_split_3 = 0.48; soleil.directional_shadow_blend_splits = n.coupes > 1; soleil.directional_shadow_fade_start = 0.75; soleil.shadow_bias = 0.04; soleil.shadow_normal_bias = 1.4
 	RenderingServer.directional_shadow_atlas_set_size(n.atlas, true); RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW if niveau < 4 or simple else RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)
@@ -299,7 +301,7 @@ func _process(_dt: float) -> void:
 	_garde += _dt; if _garde > 90.0: _garde = 0.0; sauver()
 	if heure == "Cycle":
 		_soleil_t -= _dt; if _soleil_t <= 0: _soleil_t = 1.0; eclairer()
-	_suivre_trajet(_dt); var p := foyer(); quartier.suivre(p, false, Vector3.ZERO if pieton.actif else voiture.velocity, _dt); quartier.regarder(camera); Matieres.shader("brins").set_shader_parameter("voiture", p); _surveiller(); var but := (p / 12.0).round() * 12.0 if niveau < 6 else p
+	_suivre_trajet(_dt); var p := foyer(); quartier.suivre(p, false, Vector3.ZERO if pieton.actif else avions.pilote.avant() * avions.pilote.v if avions.pilote else voiture.velocity, _dt); quartier.regarder(camera); Matieres.shader("brins").set_shader_parameter("voiture", p); _surveiller(); var but := (p / 12.0).round() * 12.0 if niveau < 6 else p
 	but.y = 0
 	if sonde.position.distance_to(but) > 0.01: sonde.position = but
 	if _lampes[0].visible and Engine.get_process_frames() % 12 == 0: # les six lampadaires les plus proches éclairent vraiment
@@ -309,7 +311,7 @@ func _process(_dt: float) -> void:
 func _physics_process(dt: float) -> void:
 	_plouf = _plouf + dt if quartier.eau(voiture.global_position) < -1.5 else 0.0
 	if _plouf > 0: voiture.velocity *= 0.94; if _plouf > 0.9: remettre()
-	if pieton.actif: voiture.volant = 0.0; voiture.gaz = 0.0; voiture.frein = false; voiture.frein_main = true; voiture.nitro_on = false; voiture.klaxon_tenu = false; return
+	if pieton.actif or avions.pilote: voiture.volant = 0.0; voiture.gaz = 0.0; voiture.frein = false; voiture.frein_main = true; voiture.nitro_on = false; voiture.klaxon_tenu = false; return
 	var c := hud.commandes()
 	voiture.volant = clampf(_touches(KEY_RIGHT) - _touches(KEY_LEFT) + _touches(KEY_D) - _touches(KEY_A) + _axe(JOY_AXIS_LEFT_X) + c.volant, -1, 1)
 	voiture.gaz = clampf(_touches(KEY_UP) + _touches(KEY_W) + maxf(0, _axe(JOY_AXIS_TRIGGER_RIGHT)) + c.gaz, 0, 1)
@@ -320,7 +322,7 @@ func _physics_process(dt: float) -> void:
 	voiture.nitro_on = Input.is_physical_key_pressed(KEY_SHIFT) or Input.is_joy_button_pressed(0, JOY_BUTTON_A) or c.nitro
 
 ## Le joueur, au volant ou à pied.
-func foyer() -> Vector3: return pieton.global_position if pieton.actif else voiture.global_position
+func foyer() -> Vector3: return avions.pilote.position if avions.pilote else pieton.global_position if pieton.actif else voiture.global_position
 var bagarre := true # les passants en colère peuvent venir se battre
 func changer_bagarre() -> void:
 	bagarre = not bagarre; vie.bagarre = bagarre; if not bagarre: vie.apaiser()
@@ -328,7 +330,7 @@ func changer_bagarre() -> void:
 
 ## Descendre : portière du conducteur, sinon l'autre côté, sinon derrière. Rien si la voiture roule.
 func descendre(cote := -1.0, ecart := 0.75) -> bool:
-	if pieton.actif or voiture.vitesse_kmh() > 9.0: return false
+	if pieton.actif or avions.pilote or voiture.vitesse_kmh() > 9.0: return false
 	var t := voiture.global_transform; var dl: float = voiture.fiche.get("demi_l", 0.93); var z: float = voiture.siege().z - 0.1; var b: Array = voiture.fiche.boite; var sp := get_world_3d().direct_space_state; var f := SphereShape3D.new(); f.radius = 0.3
 	for l: Vector3 in [Vector3(cote * (dl + ecart), 0, z), Vector3(-cote * (dl + 0.75), 0, z), Vector3(cote * (dl + 0.6), 0, z + 1.4), Vector3(0, 0, float(b[4]) + 0.8), Vector3(0, 0, float(b[1]) - 0.8)]:
 		var o := t * l; var q := PhysicsShapeQueryParameters3D.new(); q.shape = f; q.transform = Transform3D(Basis(), Vector3(o.x, 0.95, o.z)); q.collision_mask = 7
@@ -350,11 +352,13 @@ func chez_soi() -> void:
 func proche_voiture() -> bool: # assez près pour remonter
 	var l := voiture.global_transform.affine_inverse() * pieton.global_position; var b: Array = voiture.fiche.boite; return pieton.actif and not pieton.ko and absf(l.x) < float(voiture.fiche.get("demi_l", 0.93)) + 1.7 and l.z > float(b[1]) - 1.3 and l.z < float(b[4]) + 1.3
 func monter() -> void:
+	if avions.pilote: var o := avions.pilote.porte(); avions.lacher(); pieton.sortir(o, 0.0)
 	if not pieton.actif: return
 	pieton.rentrer(); voiture.conducteur = true; voiture.voir_dedans(camera.mode == 3); if voiture._ouvre > 0.0: voiture.porte(false)
 	else: voiture.claquer()
 	camera.plan = {}; camera._pret = false; camera.recentrer(); camera.near = 0.05 if camera.mode == 3 else 0.12; hud.a_pied(false)
 func changer_place() -> void:
+	if avions.pilote: avions.sortir(); return
 	if not pieton.actif:
 		if voiture.vitesse_kmh() > 9.0: hud.annoncer("Arrête-toi pour descendre")
 		elif voiture.a_porte(): _debarquer()
@@ -408,6 +412,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		if e.physical_keycode == KEY_X and hud.telephone.page in ["sonne", "appel"]: hud.telephone.raccrocher(); return
 		if e.keycode == KEY_M: hud.carte.ouvrir(); return # la touche marquée M, sur tous les claviers
 		if e.physical_keycode in [KEY_ENTER, KEY_KP_ENTER]: changer_place(); return
+		if avions.pilote and e.physical_keycode in [KEY_K, KEY_F, KEY_J, KEY_Q, KEY_E, KEY_H, KEY_U, KEY_V, KEY_PAGEDOWN, KEY_PAGEUP]: return
 		if pieton.actif:
 			match e.physical_keycode:
 				KEY_J: pieton.frapper(); return
@@ -465,7 +470,9 @@ func _suivre_trajet(dt: float) -> void:
 	reste = 0.0; for i in trajet.size() - 1: reste += trajet[i].distance_to(trajet[i + 1])
 	if reste < 25 or p.distance_to(but) < 45: but_nom = ""; trajet = PackedVector2Array()
 func aller(p: Vector2) -> void: monter(); missions.arreter(); but_nom = ""; trajet = PackedVector2Array(); voiture.placer(quartier.retour(Vector3(p.x, 0, p.y), -voiture.global_basis.z)); camera._pret = false; camera.recentrer(); quartier.suivre(voiture.global_position, true); vie.degager(Vector2(voiture.global_position.x, voiture.global_position.z)); hud._rue_t = 0
-func remettre() -> void: monter(); voiture.placer(quartier.retour(voiture.global_position, -voiture.global_basis.z)); camera._pret = false; camera.recentrer(); quartier.suivre(voiture.global_position, true)
+func remettre() -> void:
+	if avions.pilote: avions.en_piste(); return
+	monter(); voiture.placer(quartier.retour(voiture.global_position, -voiture.global_basis.z)); camera._pret = false; camera.recentrer(); quartier.suivre(voiture.global_position, true)
 func changer_conduite() -> void: var k := Voiture.CONDUITES.keys(); conduite = k[(k.find(conduite) + 1) % k.size()]; voiture.regler(conduite); sauver()
 var gaz_auto := false # au doigt : la voiture accélère seule
 var grands := false # grandes touches
