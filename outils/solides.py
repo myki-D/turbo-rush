@@ -9,7 +9,7 @@ src = open(os.path.join(ICI, "grandir.py"), encoding="utf8").read(); arbre = ast
 T = {5126: "<f4", 5123: "<u2", 5125: "<u4", 5121: "u1"}; C = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 exec(compile(ast.Module([n for n in arbre.body if isinstance(n, ast.FunctionDef) and n.name == "lire"], []), "grandir", "exec"))
 PAS = .25
-LIBRES = ("herbe", "haie", "pirogue", "cable", "lampe", "feu", "poteau", "manguier", "flamboyant", "cocotier", "palmier", "v", "p", "o", "g", "ballon", "moto") # gérés à part
+LIBRES = ("herbe", "haie", "pirogue", "cable", "lampe", "feu", "poteau", "manguier", "flamboyant", "cocotier", "palmier", "v", "p", "o", "g", "av", "t", "c", "ballon", "moto") # gérés à part
 def coupes(P, I, hauteurs): # segments (x0, z0, x1, z1) des triangles coupés par des plans horizontaux
     S, Y = [], []; t = P[I]
     for h in hauteurs:

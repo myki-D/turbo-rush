@@ -28,6 +28,30 @@ vec3 bande(float s, float g) { return mix(lin(vec3(0.72, 0.20, 0.14)), lin(vec3(
 #define TERRE2 texture(terre, p / 23.0 + 0.37)
 #define B2 texture(bitume, q / 11.0)
 #endif
+// L'aéroport : repère de la piste (outils/aeroport.py), marquages blancs, jaunes et rouges calculés ici, sans texture ni maille.
+const vec2 AU = vec2(0.62033, -0.78434); const vec2 AN = vec2(-0.78434, -0.62033); const vec2 AEO = vec2(273.235, -254.305);
+float cad(vec2 q, vec2 a, vec2 b, float px) { vec2 k = max(a - q, q - b); return 1.0 - smoothstep(-px * 0.5, px * 0.5, max(k.x, k.y)); }
+float trait(vec2 q, vec2 a, vec2 b, float l, float px) { vec2 d = b - a; float t = clamp(dot(q - a, d) / dot(d, d), 0.0, 1.0); return 1.0 - smoothstep(l - px * 0.5, l + px * 0.5, length(q - a - d * t)); }
+float chiffre(vec2 q, int n, float px) { // 0, 2 ou 4, sept segments, 7 m sur 20
+	float r = n == 4 ? 0.0 : max(cad(q, vec2(0.0, 18.2), vec2(7.0, 20.0), px), cad(q, vec2(0.0), vec2(7.0, 1.8), px)); r = max(r, cad(q, vec2(5.2, 9.1), vec2(7.0, 20.0), px)); if (n != 0) { r = max(r, cad(q, vec2(0.0, 9.1), vec2(7.0, 10.9), px)); }
+	if (n != 2) { r = max(r, max(cad(q, vec2(0.0, 9.1), vec2(1.8, 20.0), px), cad(q, vec2(5.2, 0.0), vec2(7.0, 10.9), px))); } if (n != 4) { r = max(r, cad(q, vec2(0.0), vec2(1.8, 10.9), px)); } return r; }
+vec3 marques(vec2 q, float px) { // blanc, jaune, rouge
+	vec3 m = vec3(0.0); float s = q.x, w = q.y, aw = abs(w);
+	if (aw < 34.0 && s > 60.0 && s < 1530.0) { float b = min(s - 90.0, 1500.0 - s); vec2 k = vec2(aw, b); m.r = 1.0 - smoothstep(0.45, 0.45 + px, abs(aw - 29.0)); m.r *= step(0.0, b);
+		if (b > 6.0 && b < 42.0) { m.r = max(m.r, cad(vec2(mod(aw, 3.6), b), vec2(0.9, 6.0), vec2(2.7, 42.0), px) * step(aw, 27.0)); }
+		if (b > 52.0 && b < 76.0 && aw < 12.0) { bool sud = s < 800.0; float x = sud ? -w : w; m.r = max(m.r, max(chiffre(vec2(x + 9.0, b - 54.0), sud ? 0 : 2, px), chiffre(vec2(x - 2.0, b - 54.0), sud ? 4 : 2, px))); }
+		if (b > 88.0) { m.r = max(m.r, (1.0 - smoothstep(0.45, 0.45 + px, aw)) * step(fract((b - 88.0) / 50.0), 0.6)); }
+		m.r = max(m.r, cad(k, vec2(9.0, 300.0), vec2(17.0, 350.0), px)); for (int i = 0; i < 3; i++) { float y = i == 0 ? 170.0 : i == 1 ? 235.0 : 420.0; int nb = 3 - i; if (b > y && b < y + 24.0 && aw > 9.0 && aw < 9.0 + 3.6 * float(nb)) { m.r = max(m.r, cad(vec2(mod(aw - 9.0, 3.6), b), vec2(0.5, y), vec2(3.1, y + 22.5), px)); } } }
+	if (w > 0.0) { float l = 0.22; // voies de circulation
+		float j = trait(q, vec2(322.0, 120.0), vec2(1478.0, 120.0), l, px); float sb[4] = float[](322.0, 690.0, 1090.0, 1478.0); for (int i = 0; i < 4; i++) { j = max(j, trait(q, vec2(sb[i], 2.0), vec2(sb[i], 120.0), l, px)); float ds = abs(s - sb[i]); if (ds < 13.0 && abs(w - 66.0) < 2.6) { j = max(j, max(1.0 - smoothstep(0.15, 0.15 + px, min(abs(w - 67.6), abs(w - 66.7))), (1.0 - smoothstep(0.15, 0.15 + px, min(abs(w - 65.6), abs(w - 64.7)))) * step(fract(s / 1.8), 0.5))); } }
+		j = max(j, max(trait(q, vec2(470.0, 2.0), vec2(610.0, 120.0), l, px), trait(q, vec2(1290.0, 2.0), vec2(1150.0, 120.0), l, px))); j = max(j, (1.0 - smoothstep(0.12, 0.12 + px, min(abs(w - 108.8), abs(w - 109.3)))) * step(309.0, s) * step(s, 1491.0) * step(13.5, min(min(abs(s - 322.0), abs(s - 690.0)), min(abs(s - 1090.0), abs(s - 1478.0)))));
+		if (w > 119.0) { j = max(j, trait(q, vec2(385.0, 186.0), vec2(1330.0, 186.0), l, px)); j = max(j, trait(q, vec2(512.0, 120.0), vec2(512.0, 186.0), l, px)); j = max(j, trait(q, vec2(1060.0, 120.0), vec2(1060.0, 186.0), l, px)); float sh = s < 448.0 ? 385.0 : s < 556.0 ? 512.0 : 600.0; if (s < 640.0) { j = max(j, trait(q, vec2(sh, 186.0), vec2(sh, 286.0), l, px)); }
+			if (s > 688.0 && s < 1052.0) { float x = mod(s - 688.0, 52.0) - 26.0; j = max(j, trait(vec2(x, w), vec2(0.0, 186.0), vec2(0.0, 262.0), l, px)); j = max(j, trait(vec2(x, w), vec2(-4.0, 261.0), vec2(4.0, 261.0), 0.2, px)); j = max(j, trait(vec2(x, w), vec2(-3.0, 244.3), vec2(3.0, 244.3), 0.15, px));
+				float bx = abs(abs(x) - 22.0); m.b = max(m.b, (1.0 - smoothstep(0.16, 0.16 + px, bx)) * step(204.0, w) * step(w, 272.0)); m.b = max(m.b, (1.0 - smoothstep(0.16, 0.16 + px, min(abs(w - 204.0), abs(w - 272.0)))) * step(abs(x), 22.0)); float hx = abs(x) - 22.9, zz = step(22.6, abs(x)) * step(abs(x), 25.4) * step(210.0, w) * step(w, 268.0); m.r = max(m.r, zz * step(fract((w + hx) / 3.0), 0.18)); }
+			if (s > 1078.0 && s < 1302.0) { float x = mod(s - 1077.5, 55.0) - 27.5; if (s > 1297.5) { x = 40.0; } j = max(j, trait(vec2(x, w), vec2(0.0, 186.0), vec2(0.0, 222.0), l, px)); m.b = max(m.b, (1.0 - smoothstep(0.16, 0.16 + px, abs(length(vec2(x, w - 206.0)) - 22.0)))); }
+			if (abs(w - 281.0) < 4.2 && s > 345.0 && s < 1340.0) { m.r = max(m.r, 1.0 - smoothstep(0.12, 0.12 + px, abs(abs(w - 280.8) - 3.4))); m.r = max(m.r, (1.0 - smoothstep(0.08, 0.08 + px, abs(w - 280.8))) * step(fract(s / 6.0), 0.5)); } }
+		m.g = j; }
+	return m; }
 void fragment() {
 	vec2 p = monde.xz; vec3 v = CAMERA_POSITION_WORLD - monde; float d = length(v); v /= d; vec2 uz = (p - origine) / etendue;
 	vec4 c = texture(carte, uz), z = texture(zones, uz); { vec4 k = texelFetch(carte, clamp(ivec2(uz * vec2(textureSize(carte, 0))), ivec2(0), textureSize(carte, 0) - 1), 0); if (abs(k.a - c.a) > 2.0 || abs(k.g - c.g) > 2.5 || abs(k.b - c.b) > 2.5) { c.gba = k.gba; } } // pas de mélange entre deux rues
@@ -62,10 +86,12 @@ void fragment() {
 				as = lin(vec3(0.50, 0.485, 0.47)) * (0.30 + 1.38 * b1.b) * (0.64 + 0.72 * b2.a) * (1.0 + (bf.b - 0.5) * 1.3 * prs) * (0.84 + 0.34 * g2); float voie = ty == 0 ? abs(fract((am - 1.5) / 5.6) - 0.5) : abs(am / 4.0 - 1.0); as *= 1.0 - 0.13 * smoothstep(0.30, 0.10, abs(voie - 0.17)); // traces des roues
 				as = mix(as, as * 0.8, smoothstep(0.64, 0.67, bruit(grain, p / 13.0 + 40.0)) * 0.6); as = mix(as, laterite * (0.55 + 0.6 * t1.b), poussiere * 0.6);
 				float us = 0.45 + 0.55 * smoothstep(0.32, 0.6, b1.b + g2 - 0.45), li = 0.0;
-				if (aut > 1.0) {
+				if (ty == 4) { vec2 aq = vec2(dot(p - AEO, AU), dot(p - AEO, AN)); vec3 mq = marques(aq, px); float be = smoothstep(131.0 - px, 131.0 + px, aq.y); vec2 dl = abs(fract(aq / 7.5) - 0.5) * 7.5; float jd = smoothstep(3.69 - px * 0.5, 3.71 + px * 0.5, max(dl.x, dl.y)) * (1.0 - smoothstep(0.10, 0.5, px)); // dalles de béton du tarmac, gomme des roues sur la piste
+					as = mix(as, lin(vec3(0.66, 0.65, 0.62)) * (0.45 + 1.0 * b1.b) * (0.80 + 0.36 * g2) * (0.90 + 0.2 * bruit(grain, floor(aq / 7.5) * 5.3)) * (1.0 - 0.55 * jd), be); float aw = abs(aq.y), bt = min(aq.x - 90.0, 1500.0 - aq.x); as *= 1.0 - (1.0 - be) * 0.52 * smoothstep(13.0, 3.0, aw) * smoothstep(120.0, 260.0, bt) * smoothstep(620.0, 380.0, bt) * (0.55 + 0.6 * bruit(grain, vec2(aq.y * 3.0, aq.x * 0.05))); as *= 1.0 - be * 0.30 * smoothstep(0.55, 0.85, g3) * step(190.0, aq.y);
+					as = mix(as, vec3(0.74, 0.73, 0.70), mq.r * (0.55 + 0.45 * us)); as = mix(as, lin(vec3(0.95, 0.74, 0.10)), mq.g * (0.6 + 0.4 * us)); as = mix(as, lin(vec3(0.80, 0.13, 0.10)), mq.b * (0.6 + 0.4 * us)); }
+				else if (aut > 1.0) {
 					if (ty == 0) { li = (1.0 - smoothstep(0.07, 0.07 + px, abs(am - 7.2))) * step(fract(c.g / 9.0), 0.36); li = max(li, 1.0 - smoothstep(0.07, 0.07 + px, abs(e + 0.6))); }
 					else if (ty == 1) { li = (1.0 - smoothstep(0.07, 0.07 + px, am)) * step(fract(c.g / 9.0), 0.4); }
-					else { li = (1.0 - smoothstep(0.4, 0.4 + px, am)) * step(fract(c.g / 60.0), 0.5); li = max(li, 1.0 - smoothstep(0.4, 0.4 + px, abs(e + 2.0))); }
 					if (ty < 2 && aut < 7.2) { li = step(2.4, aut) * step(aut, 5.6) * step(fract(c.b / 1.1), 0.5) * step(e, -0.7); li = max(li, step(6.3, aut) * step(aut, 6.75) * step(0.15, c.b) * step(e, -0.7)); } // passages piétons et ligne d'arrêt
 				}
 				as = mix(as, vec3(0.72, 0.70, 0.64), li * us * 0.85); float trou = smoothstep(0.12, 0.42, r.g * k) * loin; as = mix(as, laterite * (0.16 + 0.75 * t1.b * t2.b * 1.6) * (0.65 + 0.5 * g3), trou); as = mix(as, orange * (0.30 + 0.75 * t1.b), smoothstep(0.46, 0.74, g3 * 0.55 + g2 * 0.45 + 0.10 * poussiere) * 0.42 * (1.0 - trou)); // poussière de latérite que le vent pose sur le goudron

@@ -11,7 +11,8 @@ BD, AV, PA, SA, PI = 0, 1, 2, 3, 4; LARG = {BD: 13., AV: 8., PA: 5.6, SA: 4.4, P
 JUSTE = {"Voix Express de la CEDEAO": "Voie express de la CEDEAO", "Rue Abgodeka": "Rue Agbodeka", "Rue Abgogeka": "Rue Agbodeka", "Boulevard Eyadema": "Boulevard Eyadéma", "Boulevard Gnassingbe Eyadema": "Boulevard Eyadéma", "Boulevard Houphouet Boigny": "Boulevard Houphouët-Boigny", "Boulevard Félix Houphouët-Boigny": "Boulevard Houphouët-Boigny", "Route vers Segbe": "Route de Ségbé"}
 def genre(n, k, P): # type de rue d'après son rang réel
     l = sum(math.dist(a, b) for a, b in zip(P, P[1:])); return BD if k == 0 else AV if k == 1 or (k == 2 and (l > 230 or re.match("Avenue|Boulevard|Route", n or ""))) else PA if k in (2, 3) else SA
-ROUTES = [(JUSTE.get(n, n) or "", genre(n, k, P), P) for n, k, P in LR["rues"]] + [("Piste", PI, [(1009, 254), (961, 315), (901, 391), (834, 475), (790, 531)])]
+sys.path.insert(0, ICI); import aeroport as AE
+ROUTES = AE.rues([(JUSTE.get(n, n) or "", genre(n, k, P), P) for n, k, P in LR["rues"]], T, E, OX, OY, BD, AV, PA, PI) # les rues coupées par l'aéroport rejoignent la nouvelle voie express
 RONDS = [("colombe", (598.5, 596.5), 13., 8.), ("lions", (248, 377.5), 14., 8.5)] # monument, centre, rayon de l'îlot, demi-largeur de l'anneau
 CARREFOURS = [("Carrefour GTA", 336.6, 103.6), ("Agoè Demakpoè", 352, -295), ("Agoè Assiyéyé", 187, -187), ("Carrefour Totsi", 131, 100), ("Adidogomé", -112, 146), ("Avénou", 118, 298), ("Les Lions", 248, 377), ("Colombe de la Paix", 598.5, 596.5), ("Dékon", 499, 756), ("Hédzranawoé", 728, 209), ("Kégué", 715, 31), ("Bè Kpota", 1036, 489), ("Akodésséwa", 1049, 504), ("Djidjolé", 184, 218), ("Agbalépédogan", 236, 99), ("Tokoin", 445, 559), ("Ramco", 455, 604), ("Forever", 500, 440), ("Gbossimé", 301, 494), ("Bè", 760, 650), ("Port de Lomé", 1190, 655), ("Baguida", 1500, 440), ("Kodjoviakopé", 299, 935), ("Nyékonakpoè", 330, 867), ("Hanoukopé", 426, 766), ("Amoutivé", 600, 720), ("Avédji", 13, 90), ("Cacavéli", 215, 0), ("Klikamé", 290, 313), ("Adakpamé", 1323, 341), ("Attiégou", 1068, 245), ("Doumasséssé", 439, 469), ("Atikoumé", 241, 420), ("Wuiti", 632, 363), ("Soviépé", 50, 234), ("Kélégougan", 691, -87), ("Lomé II", 430, 498), ("Vakpossito", -47, -113), ("Sogbossito", 29, -383), ("Togo 2000", 932, 159), ("Ablogamé", 952, 698), ("Assivito", 436, 690), ("Casablanca", 380, 560), ("Assigamé", 540, 850), ("Aflao, la frontière", 250, 960)]
 def courbe(P, pas=4.): # courbe de Catmull-Rom échantillonnée
@@ -37,6 +38,7 @@ k = 9.; h = np.clip(k - np.abs(e2 - e1), 0, k) / k; e = e1 - h * h * k * .25; e 
 X, Y = np.meshgrid(gx, gy)
 for n, c, r, hw in RONDS:
     c = T(c); d = np.hypot(X - c[0], Y - c[1]); an = np.abs(d - r - hw) - hw; dedans = d < r + hw; e = np.where(dedans, an, np.minimum(e, an)); ici = d < r + 2 * hw + .5; aut = np.where(ici, -5, np.minimum(aut, np.maximum(an, -5))); ty = np.where(ici, AV, ty); al = np.where(ici, np.arctan2(Y - c[1], X - c[0]) * (r + hw), al); mi = np.where(ici, d - r - hw, mi)
+gs, gw = (X - AE.O[0]) * AE.U[0] + (Y - AE.O[1]) * AE.U[1], (X - AE.O[0]) * AE.N[0] + (Y - AE.O[1]) * AE.N[1]; ga = AE.goudron(gs, gw); q = ga < e; e, ty, al, mi, aut = np.where(q, ga, e), np.where(q & (ga < 14), PI, ty), np.where(q, gs, al), np.where(q, np.clip(gw, -60, 60), mi), np.where(q, 20, aut) # pistes et tarmac
 carte = np.stack([np.clip(e, -24, 40), np.where(e < 14, al, 0), np.where(e < 14, mi, 60), ty * 32 + np.clip(np.round((aut + 6) * 4) / 4, 0, 30)], -1); carte[..., 1] = np.round(carte[..., 1] * np.where(e < 5, 8, 1)) / np.where(e < 5, 8, 1); carte[..., 2] = np.where(e < 5, np.round(carte[..., 2] * 16) / 16, 60); carte[..., 0] = np.round(carte[..., 0] * 16) / 16; carte[..., 0] = np.where(carte[..., 0] > 14, np.round(carte[..., 0] / 2) * 2, carte[..., 0])
 open(os.path.join(G, "donnees", "lome.bin"), "wb").write(zlib.compress(carte.astype("<f2").tobytes(), 9))
 # ------------------------------------------------------------------ zones : eau (distance au bord), sable, herbe, quartier dense
@@ -45,7 +47,7 @@ zx, zy = np.meshgrid(X0 + (np.arange(w) + .5) * RZ, Y0 + (np.arange(h_) + .5) * 
 doux = lambda M_, k=2: np.array(Image.fromarray((M_ * 255).astype("u1")).filter(ImageFilter.GaussianBlur(k)), "f4") / 255
 lac = z_["lac"][:h_, :w].astype("f4") * E; mer = z_["mer"][:h_, :w].astype("f4") * E; port = (zx > T((1070, 0))[0]) & (zx < T((1330, 0))[0]) & (zy < T((0, 790))[1])
 mer = np.where(port, mer, np.maximum(mer, 30 - ez)); mer = np.maximum(mer, np.where(ez < 9, 9 - ez, -1e3)); eau = np.minimum(lac, mer) # la plage passe toujours entre la route et la mer
-sable = np.where(port, 0, np.clip((58 - mer) / 24, 0, 1)); sable = np.where(mer < 0, 1, sable); herbe = np.maximum(doux(so_["herbe"]) * (sable < .5), np.clip((13 - lac) / 9, 0, 1)); usine = doux(so_["usine"], 3); aero = doux(so_["aero"] | (np.hypot(0, 0) > 1), 1)
+sable = np.where(port, 0, np.clip((58 - mer) / 24, 0, 1)); sable = np.where(mer < 0, 1, sable); herbe = np.maximum(doux(so_["herbe"]) * (sable < .5), np.clip((13 - lac) / 9, 0, 1)); zs_, zw_ = (zx - AE.O[0]) * AE.U[0] + (zy - AE.O[1]) * AE.U[1], (zx - AE.O[0]) * AE.N[0] + (zy - AE.O[1]) * AE.N[1]; terrain = AE.dedans(AE.ENCEINTE, zs_, zw_); herbe = np.where(terrain, .78, herbe); herbe = np.where(terrain & ((zw_ > 276) & (zw_ < 362) | (zw_ > 380) & (zw_ < 442) & ((zs_ < 838) | (zs_ > 940))), 0, herbe); usine = doux(so_["usine"], 3); aero = doux(so_["aero"] | (np.hypot(0, 0) > 1), 1)
 Image.fromarray(np.stack([np.clip(128 - eau * 4, 0, 255), sable * 255, herbe * 255], -1).astype("u1"), "RGB").save(os.path.join(G, "textures", "zones.png"))
 lit = lambda M_, x, y, r: M_[int(np.clip((y - Y0) / r, 0, M_.shape[0] - 1)), int(np.clip((x - X0) / r, 0, M_.shape[1] - 1))]
 # ------------------------------------------------------------------ réseau : carrefours et tronçons pour la circulation
@@ -72,6 +74,7 @@ for q in tr: deg[q["a"]] += 1; deg[q["b"]] += 1
 print("réseau : %d carrefours, %d tronçons, %.1f km, impasses : %d" % (len(noeuds), len(tr), sum(len(P) * 4 for _, _, P in L) / 1000, deg.count(1)))
 # ------------------------------------------------------------------ occupation du sol et placement
 F = json.load(open(os.path.join(G, "donnees", "lieux.json"))); occ = np.zeros((int(Y1 - Y0), int(X1 - X0)), bool); B, PL, OB = [], [], []
+ox_, oy_ = np.meshgrid(X0 + np.arange(occ.shape[1]) + .5, Y0 + np.arange(occ.shape[0]) + .5); TERRAIN = AE.dedans(AE.ENCEINTE, (ox_ - AE.O[0]) * AE.U[0] + (oy_ - AE.O[1]) * AE.U[1], (ox_ - AE.O[0]) * AE.N[0] + (oy_ - AE.O[1]) * AE.N[1]); occ |= TERRAIN; del ox_, oy_ # l'aéroport est placé à la main
 def cases(x, y, a, f, g=0.): # points d'une emprise tournée ; façade vers (sin a, cos a)
     u, v = np.meshgrid(np.arange(f[0] - g, f[2] + g + .7, .8), np.arange(-f[3] - g, -f[1] + g + .7, .8)); c, s = math.cos(a), math.sin(a); return x + c * u + s * v, y - s * u + c * v
 def libre(x, y, a, f, ecart, g=.5):
@@ -179,9 +182,9 @@ rate = []; GRAND = {"stade": 420, "hotel_tour": 300, "siege_gta": 600, "palais":
 LIEUX.append(["Ma villa", round(float(VILLA[0]), 1), round(float(VILLA[1]), 1), "villa", 3])
 for p_ in POSES: lieu(*p_)
 for nom, x, y, a in PAIL: lieu("paillote", "paillote", nom, (x, y, a), 2)
-for k, c, a in (("aerogare", (895, 372), math.atan2(-.79, -.62)),): # l'aérogare donne sur les pistes d'un côté, sur la route de l'autre
-    q = cherche(k, c, 4, 220, a); q and LIEUX.append(["Aéroport de Lomé-Tokoin", round(q[0], 1), round(q[1], 1), "aeroport", 3])
-for x, y, a in ((943, 318, .9), (962, 296, .9), (925, 341, .9)): c = T((x, y)); pose("avion", c[0], c[1], a, -30, True)
+AEP = lambda k, s, w, a=0.: B.append([k, *[round(float(v), 2) for v in AE.M(s, w)], round(AE.ANGLE + a, 4)])
+AEP("aeroport", *AE.AEROGARE); AEP("aero_tour", *AE.TOUR); [AEP(k, s, w, math.pi) for k, (s, w) in zip(("hangar_ligne", "hangar_jet", "hangar_bois"), AE.HANGARS)] # l'aérogare donne sur la ville d'un côté, sur les avions de l'autre
+for nom, as_, aw_, imp in (("Aéroport international Gnassingbé Eyadéma", *AE.AEROGARE, 4), ("Tour de contrôle", *AE.TOUR, 1), ("Hangar de maintenance", 600, 285, 1), ("Hangar des jets privés", 512, 285, 2), ("Hangar Bois", 385, 285, 1)): LIEUX.append([nom, *[round(float(v), 1) for v in AE.M(as_, aw_)], "aeroport", imp])
 for i, (g, nom, x, y, imp) in sorted(enumerate(LX), key=lambda q: (-(q[1][0] in ("siege_gta", "ceet_siege", "cours_lumiere", "cours_lumiere_2", "yas_agence", "ceet_agence")), -(q[1][0] in ("hopital", "banque_tour")), -max(q[1][4], 1.5 * (q[1][0] in ("lounge", "restaurant"))), -(F[MODELE(q[1][0], q[0])][2] - F[MODELE(q[1][0], q[0])][0]))):
     if nom.startswith("Port autonome"): x, y = 1185, 640
     k = MODELE(g, i); q = ecole_(k, (x, y)) if k.startswith("cours_") else borde(k, (x, y), GRAND.get(k, 170), 26 if imp > 1 else 12) or (borde({"hotel_grand": "hotel_petit", "hotel": "hotel_petit"}.get(k, k), (x, y), 330) if imp > 1 or k.startswith("hotel") else None)
@@ -218,7 +221,7 @@ print("lieux placés :", len(LIEUX), "sans place :", rate)
 for k, c, nom in (("tour_bceao", (390, 905), "Siège de la BCEAO"), ("tour_cedeao", (505, 700), "Siège de la CEDEAO"), ("banque_lames", (475, 800), "Banque centrale"), ("pharmacie", (300, 470), "Pharmacie du Boulevard"), ("immeuble_djidjole", (200, 218), "Résidence Djidjolé"), ("coin_orange", (505, 760), ""), ("hotel_brique", (262, 400), ""), ("immeuble_carrele", (430, 540), "")):
     q = borde(k, c, 330); q and nom and LIEUX.append([nom, round(q[0], 1), round(q[1], 1), "siege", 2])
 for nom, x, y in CARREFOURS: q = min(noeuds, key=lambda q: math.dist(q[:2], T((x, y)))); d = math.dist(q[:2], T((x, y))); LIEUX.append([nom, *([round(v, 1) for v in (q[:2] if d < 90 else T((x, y)))]), "quartier", 4])
-LIEUX.append(["Piste de l'aéroport", *[round(v, 1) for v in T((901, 391))], "aeroport", 1]); LIEUX.append(["Plage de Lomé", *[round(v, 1) for v in T((600, 925))], "plage", 2]); LIEUX.append(["Lagune de Bè", *[round(v, 1) for v in T((740, 610))], "plage", 1])
+LIEUX.append(["Piste 04 · 22", *[round(float(v), 1) for v in AE.M(800, 0)], "aeroport", 1]); LIEUX.append(["Plage de Lomé", *[round(v, 1) for v in T((600, 925))], "plage", 2]); LIEUX.append(["Lagune de Bè", *[round(v, 1) for v in T((740, 610))], "plage", 1])
 def passe(c, rayon=70, long_=26): # passerelle au-dessus d'un boulevard, à l'écart du carrefour
     c = T(c)
     for r_ in tr:
@@ -285,6 +288,30 @@ for n, t, P in L: # murs de clôture entre les maisons
             if len(suite) >= 3:
                 for m in suite: pose("cloture", *m, 3.2, True)
             suite = []
+occ &= ~TERRAIN # dehors devant l'aérogare : lampadaires, palmiers, voitures
+def aero_():
+    def suite(P): # clôture grillagée, par panneaux de huit mètres
+        for a, b in zip(P, P[1:]):
+            l = math.dist(a, b); n = max(1, round(l / 8)); k_ = l / n / 8
+            for i in range(n): u = (i + .5) / n; x, y = AE.M(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u); p, q = AE.M(*a), AE.M(*b); PL.append(["grillage", round(float(x), 2), round(float(y), 2), round(math.atan2(-(q[1] - p[1]), q[0] - p[0]), 3), 1.]); occuper(x, y, PL[-1][3], [-4, -.4, 4, .4])
+    c = []
+    for q in AE.CLOTURE + [None]:
+        if q is None: suite(c); c = []
+        else: c.append(q)
+    for b in B:
+        if b[0] in ("aeroport", "aero_tour") or b[0].startswith("hangar_"): occuper(b[1], b[2], b[3], F[b[0]], 1)
+    al_ = lambda s, w, a: (*[round(float(v), 2) for v in AE.M(s, w)], round(AE.ANGLE + a, 3))
+    for s in range(706, 1060, 4): # deux grands parkings dans la boucle, de part et d'autre du jardin
+        for w, a in ((388, 0.), (399, math.pi), (424, 0.), (435, math.pi)):
+            if not 838 < s < 942 and R.random() < .72: x, y, a_ = al_(s * .998 + R.uniform(-.1, .1), w, a); PL.append([R.choice(["v_berline", "v_berline", "v_break", "v_taxi", "v_minibus"]), x, y, a_, 1.])
+    for s in range(846, 940, 13): # palmiers royaux, haies et flamboyants du jardin
+        for w in (383, 411, 441): x, y, a_ = al_(s, w, 0); PL.append(["palmier_royal" if w != 411 else "flamboyant", x, y, R.uniform(0, 6), round(R.uniform(.95, 1.2), 2)])
+        for w in (394, 428): x, y, a_ = al_(s + 6, w, 0); PL.append(["haie_2" if s % 2 else "haie_1", x, y, a_, 1.2])
+    for s in list(range(706, 838, 22)) + list(range(950, 1060, 22)): x, y, a_ = al_(s, 411, 0); PL.append(["lampe_double", x, y, a_ + math.pi / 2, 1.]); x, y, a_ = al_(s + 11, 411, 0); PL.append(["palmier_royal", x, y, 1., 1.])
+    x, y, a_ = al_(870, 411, 0); PL.append(["aero_parking", x, y, a_, 1.]) # parking, jardin, drapeaux
+    for s, w in ((688, 272), (740, 274), (792, 274), (844, 274), (896, 274), (948, 274), (1000, 274), (1052, 274), (1078, 262), (1132, 262), (1187, 262), (1242, 262), (1300, 262), (640, 262), (556, 276), (448, 276), (362, 262)): x, y, a_ = al_(s, w, 0); PL.append(["mat_lum", x, y, a_, 1.]); occuper(x, y, a_, [-1, -1, 1, 1])
+    for k, s, w, a in (("e_bus", 1092, 275, 1.57), ("e_bus", 1106, 275, 1.57), ("e_tracteur", 700, 268, .1), ("e_tracteur", 804, 269, 0), ("e_tracteur", 908, 269, -.1), ("e_tracteur", 1012, 269, 0), ("e_bagages", 731, 262, .2), ("e_bagages", 834, 262, 0), ("e_bagages", 939, 262, -.2), ("e_bagages", 990, 274, 1.57), ("e_citerne", 751, 236, .3), ("e_citerne", 959, 234, 0), ("e_citerne", 1310, 262, 0), ("e_pompier", 672, 268, 0), ("e_pompier", 665, 268, 0), ("e_escabeau", 1290, 266, .4), ("e_escabeau", 1284, 266, .3), ("e_bagages", 1172, 268, 1.57)): x, y, a_ = al_(s, w, a); PL.append([k, x, y, a_, 1.]); occuper(x, y, a_, [-1.5, -5.5, 1.5, 5.5])
+aero_()
 om = Image.fromarray((occ * 255).astype("u1")).resize((occ.shape[1] // 2 * 2, occ.shape[0] // 2 * 2)); o1, o2 = (np.asarray(om.filter(ImageFilter.GaussianBlur(k)), float) / 255 for k in (1.1, 3.2)); Image.fromarray((np.round(np.clip(o1 * .75 + o2 * .45, 0, 1) * 24) / 24 * 255).astype("u1"), "L").resize((int(occ.shape[1] / 1.5), int(occ.shape[0] / 1.5)), Image.BOX).quantize(32).convert("L").save(os.path.join(G, "textures", "ombre.png")) # le ciel est caché au pied des murs
 # plantes et mobilier
 def plante(k, x, y, sc, ecart, r=1.6, a=None):
@@ -397,7 +424,7 @@ avant = len(PL); PL = [b for b in PL if not (b[0].split("_")[0] in ("manguier", 
 avant = len(PL); PL = [b for b in PL if not (b[0] in ("lampe_double", "palmier_nain", "haie_1") and gene(b[1], b[2]))]; print("gênants retirés :", avant - len(PL))
 # ------------------------------------------------------------------ décor en binaire : un modèle = une suite de lignes de 20 nombres, rangées par case de 48 m ; puis le lointain par grands carrés
 CASE, LOIN = 48., 640.; lin = lambda h: [((int(h[i:i + 2], 16) / 255 + .055) / 1.055) ** 2.4 for i in (1, 3, 5)]; TEINTES = [lin(h) for h in ("#f3e3c3", "#e9c9a0", "#d6e0d4", "#f0cfbf", "#ece8dc", "#cfdce4", "#efe0ac", "#dda68a", "#f7f4ec", "#d8c3a5", "#e8d5c0", "#c9b795")]
-REP = "tour_bceao tour_cedeao banque_lames aerogare lions colombe grue avion cathedrale independance marche hotel_tour siege_gta stade grande_roue palais banque_tour usine cargo mosquee ceet_siege cours_lumiere cours_lumiere_2 ceet_agence yas_agence villa restaurant lounge paillote bar hopital banque siege salle_sport paquebot grue_rouge grue_verte porte_terminal palais_lome port_siege sarakawa elfa patio ambassadors harmonie bruschetta gourmet fetiches cascade".split(); FL = json.load(open(os.path.join(G, "donnees", "loin.json"))); reperes, V, VL, RH = [], {}, {}, random.Random(3)
+REP = "aeroport aero_tour hangar_ligne hangar_jet hangar_bois tour_bceao tour_cedeao banque_lames aerogare lions colombe grue avion cathedrale independance marche hotel_tour siege_gta stade grande_roue palais banque_tour usine cargo mosquee ceet_siege cours_lumiere cours_lumiere_2 ceet_agence yas_agence villa restaurant lounge paillote bar hopital banque siege salle_sport paquebot grue_rouge grue_verte porte_terminal palais_lome port_siege sarakawa elfa patio ambassadors harmonie bruschetta gourmet fetiches cascade".split(); FL = json.load(open(os.path.join(G, "donnees", "loin.json"))); reperes, V, VL, RH = [], {}, {}, random.Random(3)
 for groupe, plante_ in ((B, 0), (PL, 1)):
     for b in groupe:
         k, x, y, a = b[:4]; s_ = b[4] if len(b) > 4 else 1.; cx, cy = int((x - X0) // CASE), int((y - Y0) // CASE); te, gr = RH.choice(TEINTES), RH.random(); c, s = math.cos(a), math.sin(a)
@@ -438,6 +465,7 @@ def ligne_ens(q): i = noms_.index(q[7]); f, t_ = (lin(c) for c in COUL.get(q[6],
 F2 = 2; im = np.zeros((H // F2, W // F2, 4), "u1"); ii, jj = np.arange(W // F2) * F2, np.arange(H // F2) * F2; e_ = np.minimum.reduce([e[jj + a][:, ii + b] for a in (0, 1) for b in (0, 1)]); ty_ = ty[jj][:, ii]; Z = lambda M_: M_[((jj + 1) * RES / RZ).astype(int).clip(0, h_ - 1)][:, ((ii + 1) * RES / RZ).astype(int).clip(0, w - 1)]
 im[Z(herbe) > .5] = (96, 140, 92, 120); im[Z(sable) > .5] = (237, 214, 158, 130); im[Z(eau) < 0] = (76, 140, 204, 190); r_ = e_ < 1; im[r_] = (255, 255, 255, 150); im[r_ & (ty_ == AV)] = (255, 255, 255, 235); im[r_ & (ty_ == BD)] = (255, 214, 120, 255); im[r_ & (ty_ == PI)] = (200, 206, 220, 220); Image.fromarray(im, "RGBA").save(os.path.join(G, "textures", "plan.png"))
 json.dump(dict(origine=[X0, Y0], taille=[W, H], resolution=RES, zones=RZ, etendue=[X1 - X0, Y1 - Y0], depart=[round(float(dx[0]), 2), round(float(dx[1]), 2), round(math.atan2(-d[0], -d[1]), 4)], lieux=LIEUX, noeuds=noeuds, troncons=tr, circuit=CI, reperes=reperes, places=[b[:4] for b in B if b[0] in INT], decor=idx, loin=loin_, lignes=n_, enseignes=dict(rangs=nl, h=CH, l=CW, liste=[ligne_ens(q) for q in ENS]), objets=OB, feux=FEUX), open(os.path.join(G, "donnees", "lome.json"), "w"), separators=(",", ":"), ensure_ascii=False)
+json.dump(dict(o=[*AE.O], u=[*AE.U], n=[*AE.N], angle=AE.ANGLE, piste=AE.PISTE, voie=AE.VOIE, tarmac=AE.TARMAC, aerogare=AE.AEROGARE, tour=AE.TOUR, hangars=AE.HANGARS, bretelles=AE.BRETELLES, biais=AE.BIAIS, postes=AE.POSTES, aularge=AE.AULARGE), open(os.path.join(G, "donnees", "aeroport.json"), "w"), separators=(",", ":"))
 if len(sys.argv) > 1: # aperçu du plan
     im = np.zeros((H, W, 3), "u1"); im[:] = (196, 150, 110); Z = lambda M_: M_[(np.arange(H) * RES / RZ).astype(int).clip(0, h_ - 1)][:, (np.arange(W) * RES / RZ).astype(int).clip(0, w - 1)]
     im[Z(herbe) > .5] = (120, 150, 80); im[Z(sable) > .5] = (235, 214, 160); im[Z(eau) < 0] = (70, 130, 190); im[e < 0] = (60, 60, 64); im[(e < 0) & (ty == PA)] = (130, 120, 110); im[(e < 0) & (ty == SA)] = (216, 176, 130); o = occ[(np.arange(H) * RES).astype(int).clip(0, occ.shape[0] - 1)][:, (np.arange(W) * RES).astype(int).clip(0, occ.shape[1] - 1)]; im[o & (e > 0)] = (240, 236, 226); Image.fromarray(im).save(sys.argv[1])

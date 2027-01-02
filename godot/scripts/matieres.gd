@@ -1,7 +1,7 @@
 class_name Matieres
 ## Matières partagées par toute la ville.
 static var m := {}
-const TEXTURES := {"bati": ["murs", "affiches"], "facade": ["murs", "affiches"], "sol": ["terre", "relief", "bitume", "ombre"], "gens": [], "feuillage": [], "brins": ["ombre"], "rochers": ["ombre", "terre"], "habitacle": [], "vitre": [], "vitrage": [], "piscine": []}
+const TEXTURES := {"bati": ["murs", "affiches"], "facade": ["murs", "affiches"], "sol": ["terre", "relief", "bitume", "ombre"], "gens": [], "feuillage": [], "brins": ["ombre"], "rochers": ["ombre", "terre"], "habitacle": [], "vitre": [], "vitrage": [], "piscine": [], "avion": []}
 
 static func shader(nom: String) -> ShaderMaterial:
 	if not m.has(nom):
