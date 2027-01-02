@@ -37,7 +37,11 @@ func eclairer(h: Dictionary, g: float) -> void:
 	var m: ShaderMaterial = air.material_override; m.set_shader_parameter("clair", h.halo.lerp(Color.WHITE, 0.10)); m.set_shader_parameter("sombre", h.brume); m.set_shader_parameter("dense", h.poudre * (1.0 + 1.2 * g)); m.set_shader_parameter("rais", h.rais * (1.0 - g))
 	jeu.env.fog_density += h.poudre * (0.12 if air.visible else 0.45); jeu.env.fog_sun_scatter = 0.18 if air.visible else 0.18 + 0.35 * h.contre * (1.0 - g)
 	_astre.rotation = jeu.soleil.rotation; _astre.light_energy = jeu.soleil.light_energy; _astre.light_color = jeu.soleil.light_color
-	var e: Environment = jeu.env; _env.ambient_light_color = e.ambient_light_color; _env.ambient_light_energy = e.ambient_light_energy; _env.fog_light_color = e.fog_light_color; _env.fog_light_energy = e.fog_light_energy; _env.fog_density = e.fog_density * 1.4; _env.fog_sun_scatter = e.fog_sun_scatter
+	var e: Environment = jeu.env; _env.ambient_light_color = e.ambient_light_color; _env.ambient_light_energy = e.ambient_light_energy; _env.fog_light_color = e.fog_light_color; _env.fog_light_energy = e.fog_light_energy; _brume = e.fog_density; _env.fog_density = _brume * 1.4; _env.fog_sun_scatter = e.fog_sun_scatter
+
+var _brume := 0.0
+## Vue d'en haut, l'air est plus clair : la ville reste nette depuis un avion.
+func altitude(y: float) -> void: if _brume > 0.0: jeu.env.fog_density = _brume * lerpf(1.0, 0.36, smoothstep(18.0, 130.0, y))
 
 ## Le reflet ne se dessine que s'il y a de l'eau devant : lagune, mer, flaques ou route mouillée.
 var _bruit: Image

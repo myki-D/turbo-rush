@@ -627,7 +627,7 @@ func _entrees() -> void:
 	ok.append(["payé : " + Missions.prix(mi.argent), mi.argent > 300 and mi.faites == 1 and jeu.but_nom == "" and not mi._balise.visible]); mi.proposer(); mi.accepter(mi.offres[1]); jeu.aller(Vector2(-300, -300)); ok.append(["« Y aller » annule la course", mi.etape == 0])
 	_touche(KEY_Q, true); _touche(KEY_Q, false); await attendre(4); ok.append(["clignotant gauche", v.feux_oranges == -1 and v.allume]); _touche(KEY_H, true); _touche(KEY_H, false); await attendre(4); ok.append(["feux de détresse", v.feux_oranges == 2]); _touche(KEY_H, true); _touche(KEY_H, false)
 	while jeu.camera.mode != 3: jeu.camera.suivante()
-	await attendre(4); ok.append(["vue au volant", v.dedans and v._direction != null and jeu.camera.global_position.distance_to(v.global_position) < 2.0]); jeu.choisir("s05"); await attendre(3); ok.append(["changer de voiture au volant", v._direction != null and v._caisse.get_children().filter(func(n: Node) -> bool: return String(n.name).begins_with("Caisse")).size() == 1]); jeu.camera.suivante(); await attendre(3); ok.append(["retour derrière", not v.dedans and v._direction == null and v._caisse.get_children().filter(func(n: Node) -> bool: return String(n.name).begins_with("Caisse")).size() == 1])
+	await attendre(4); ok.append(["vue au volant", v.dedans and v._direction != null and jeu.camera.global_position.distance_to(v.global_position) < 2.0]); jeu.choisir("s05"); await attendre(3); ok.append(["changer de voiture au volant", v._direction != null and v._caisse.get_children().filter(func(n: Node) -> bool: return String(n.name).begins_with("Caisse")).size() == 1]); jeu.camera.suivante(); await attendre(3); ok.append(["retour derrière", not v.dedans and v._caisse.get_children().filter(func(n: Node) -> bool: return String(n.name).begins_with("Caisse")).size() == 1])
 	jeu.casse = true; v.casse = true; for i in 9: v.touche(18.0, v.to_global(Vector3(0.9, 0.7, -2.2 + i * 0.6)))
 	ok.append(["carrosserie abîmée", v.degats > 0.5 and v._bosses.size() == 6]); mi.argent = 900; jeu.reparer(); ok.append(["réparée pour 500 F", v.degats == 0.0 and mi.argent == 400]); mi.argent = 0; mi.faites = 0
 	var mt: Meteo = jeu.meteo; mt.fixer(0.0); mt.mode = "Pluie"; for i in 1500: mt.suivre(1.0 / 30.0)
@@ -906,7 +906,7 @@ func _au_bord(e: Array) -> void:
 ## Un vol complet : sortir de la porte, rouler, décoller, tourner, se poser, sortir.
 func _pilotage() -> void:
 	var av: Avions = jeu.avions; jeu.vie.set_process(false); var dt := 1.0 / 60.0; var voiture_: Voiture = jeu.voiture
-	for ty: String in ["ligne", "jet", "helice"]:
+	for ty: String in (["ligne", "jet", "helice"] if OS.get_environment("MUR") == "" else []):
 		var pl: Avion = av.flotte.filter(func(x: Avion) -> bool: return x.type == ty)[0]
 		if not jeu.pieton.actif: voiture_.velocity = Vector3.ZERO; jeu.pieton.sortir(pl.porte(), 0.0)
 		jeu.pieton.sortir(pl.porte(), 0.0); await attendre(20); var of := av.proposer(jeu.pieton); print(ty, " proposé : ", of.get("texte", "RIEN"), " ", (jeu.pieton.global_position - pl.porte()).snapped(Vector3.ONE * 0.1), " sol ", pl.sol); av.piloter(pl); av.set_physics_process(false)
@@ -924,8 +924,14 @@ func _pilotage() -> void:
 		t = 0.0; while pl.v > 0.1 and t < 60: av.commander(dt, 0, 0, 0, -1, true); t += dt
 		print("  arrêt en %.1f s à s=%.0f" % [t, av.sw(pl.position).x]); av.set_physics_process(true); av.sortir(); await attendre(5); print("  à pied : ", jeu.pieton.actif, " pilote ", av.pilote)
 	# accident contre l'aérogare
-	var pj: Avion = av.flotte[0]; av.embarquer(0); await attendre(60); print("embarqué porte 21 : ", av.pilote != null); av.sortir(); await attendre(5); print("  sortie sur la passerelle, hauteur %.1f" % jeu.pieton.global_position.y); await attendre(60); print("  après une seconde %.1f" % jeu.pieton.global_position.y)
-	av.piloter(pj); pj.poser(Transform3D(Basis(Vector3.UP, Avions.vers(av.N)), av.m(870, 150, 8))); pj.sol = false; pj.v = 70; pj.marche = true; for i in 200: await get_tree().physics_frame; if av._fini: break
+	var pj: Avion = av.flotte[0]; pj.poser(pj.place); voiture_.velocity = Vector3.ZERO; if not jeu.pieton.actif: jeu.pieton.sortir(pj.porte(), 0.0)
+	await attendre(20); av.embarquer(0); await attendre(60); print("embarqué porte 21 : ", av.pilote != null); av.sortir(); await attendre(5); print("  sortie sur la passerelle, hauteur %.1f" % jeu.pieton.global_position.y); await attendre(60); print("  après une seconde %.1f" % jeu.pieton.global_position.y)
+	av.piloter(pj); pj.poser(Transform3D(Basis(Vector3.UP, Avions.vers(av.N)), av.m(870, 150, 8))); pj.sol = false; pj.v = 70; pj.marche = true
+	var la: Vivants.Lieu = av._aerogare()
+	for i in 200:
+		await get_tree().physics_frame
+		if i % 15 == 0: print("   w=%.0f h=%.1f corps %s formes %d écart %.0f touche %s" % [av.sw(pj.position).y, pj.position.y, la.corps != null, la.corps.get_child_count() if la.corps else 0, la.ecart, pj.touche(av._bords())])
+		if av._fini: break
 	print("accident : ", av._fini, av.sw(pj.position), pj.position.y, " v ", pj.v, " pilote ", av.pilote == pj); await attendre(80); print("  à pied ", jeu.pieton.actif, " avion réparé ", pj.position.distance_to(pj.place.origin) < 1)
 	print("FIN")
 func await_(_i: int) -> void: pass

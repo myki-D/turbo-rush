@@ -169,7 +169,7 @@ func _physics_process(dt: float) -> void:
 	else:
 		_vy -= 14.0 * dt; ny = av.y + _vy * dt
 		if ny <= sol: _vy = 0.0; ny = minf(sol, av.y + dt * 3.4) if sol > av.y else sol
-	if surface > -5.0 and _vy < -2.0 and av.y > surface - 0.55 and ny <= surface - 0.55 and prof > 0.5: _bruit("plouf"); jeu.effets.exploser(Vector3(global_position.x, surface + 0.1, global_position.z), 2.2, Color(0.93, 0.97, 1.0)); if prof < 1.1: _vy = 0.0
+	if surface > -5.0 and _vy < -2.0 and av.y > surface - 0.55 and ny <= surface - 0.55 and prof > 0.5: _bruit("plouf"); jeu.effets.exploser(Vector3(global_position.x, surface + 0.1, global_position.z), 2.2, Color(0.93, 0.97, 1.0)); _vy = 0.0 if prof < 1.1 else _vy
 	elif surface > -5.0 and not mouille and ny < surface - 0.25: _bruit("brasse", 1.1)
 	global_position.y = ny
 	corps.pos = Vector2(global_position.x, global_position.z); var v := Vector2(velocity.x, velocity.z).length(); cadence = 1.0

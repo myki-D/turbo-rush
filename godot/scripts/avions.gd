@@ -75,7 +75,7 @@ func _tous() -> Array[Avion]: var l: Array[Avion] = flotte.duplicate(); l.append
 func _process(dt: float) -> void:
 	_im += 1; var c: Vector3 = jeu.camera.global_position; _feux_mat.set_shader_parameter("nuit", clampf(maxf(jeu.nuit, jeu.meteo.ciel * 0.5), 0.0, 1.0)); _pres = jeu.foyer().distance_to(m(870, 200))
 	for a in _tous(): if a.visible: a.vivre(dt, a.position.distance_to(c))
-	_navigation(); _avis_t = maxf(0.0, _avis_t - dt)
+	_navigation(); jeu.lumiere.altitude(c.y); _avis_t = maxf(0.0, _avis_t - dt)
 	if _pres < 900.0 and not _accueil: _accueil = true; var v := vols[0]; if v.phase == "loin": v.attente = minf(v.attente, 9.0) # on arrive : un avion se présente
 	if haut != (pilote != null and pilote.position.y > (35.0 if haut else 55.0)): haut = not haut; jeu.quartier.horizon(haut); jeu.reglage()
 func _physics_process(dt: float) -> void:
@@ -143,8 +143,10 @@ func commander(dt: float, x: float, y: float, pied: float, g: float, frein: bool
 		var d := q.origine + q.etendue * 0.5 - Vector2(a.position.x, a.position.z); x = clampf(-angle_difference(a.cap, vers(d)) * 1.6, -1.0, 1.0); y = 0.25 if a.position.y < 120.0 else 0.0; _dire("Fin de la zone de vol · demi-tour automatique", 1.0)
 	var t0 := a.transform; var c0 := a.cap; var evt := a.piloter(dt, x, y, pied, g, frein)
 	if (_im % 2 == 0 or a.v > 30.0) and a.position.y < 120.0 and a.touche(_bords()):
-		if a.sol and absf(a.v) < 14.0: a.transform = t0; a.cap = c0; a.v = -signf(a.v) * 0.4 if absf(a.v) > 1.0 else 0.0; if _avis_t <= 0.0: _dire("Obstacle · recule" if a.v <= 0.0 else "Obstacle derrière", 2.0)
-		else: evt = "crash"
+		if not a.sol or absf(a.v) >= 14.0: evt = "crash"
+		else:
+			a.transform = t0; a.cap = c0; a.v = -signf(a.v) * 0.4 if absf(a.v) > 1.0 else 0.0
+			if _avis_t <= 0.0: _dire("Obstacle · recule" if a.v <= 0.0 else "Obstacle derrière", 2.0)
 	if a.sol and q.eau(a.position) < -2.0: evt = "crash"
 	match evt:
 		"crash": _accident()

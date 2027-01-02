@@ -126,7 +126,7 @@ func annoncer(t: String) -> void: _avis.text = t; _avis_t = 4.0; _avis.visible =
 func gain() -> void: _avis_t = 6.0; if tactile: Input.vibrate_handheld(60)
 
 func _faire_missions() -> void:
-	_avis.visible = false; _avis.mouse_filter = MOUSE_FILTER_IGNORE; _avis.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; _avis.add_theme_font_size_override("font_size", 24); _avis.add_theme_color_override("font_color", Color("#ffe2b8")); _avis.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.75)); _avis.add_theme_constant_override("outline_size", 8); add_child(_avis)
+	_avis.visible = false; _avis.mouse_filter = MOUSE_FILTER_IGNORE; _avis.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; _avis.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; _avis.add_theme_font_size_override("font_size", 24); _avis.add_theme_color_override("font_color", Color("#ffe2b8")); _avis.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.75)); _avis.add_theme_constant_override("outline_size", 8); add_child(_avis)
 	_bureau = PanelContainer.new(); _bureau.visible = false; var st := StyleBoxFlat.new(); st.bg_color = Color(0.047, 0.059, 0.078, 0.78); st.set_corner_radius_all(18); st.set_content_margin_all(12); st.border_color = Color(1, 1, 1, 0.13); st.set_border_width_all(1); _bureau.add_theme_stylebox_override("panel", st); add_child(_bureau); _bureau_v = VBoxContainer.new(); _bureau_v.add_theme_constant_override("separation", 7); _bureau.add_child(_bureau_v)
 
 func missions_ouvertes() -> bool: return _bureau.visible
@@ -316,7 +316,7 @@ func _process(dt: float) -> void:
 		if _reste <= 0: _choix.visible = false
 	elif jeu.camera.vitrine: jeu.camera.vitrine = false
 	if _bureau.visible: _bureau.scale = Vector2.ONE * _k; _bureau.size = Vector2.ZERO; _bureau.position = Vector2(20, 72) * _k
-	if _avis_t > 0: _avis_t -= dt; _avis.modulate.a = clampf(_avis_t * 1.6, 0, 1); _avis.scale = Vector2.ONE * _k; _avis.size = Vector2(size.x / _k, 0); _avis.position = Vector2(0, size.y * 0.21); _avis.visible = _avis_t > 0
+	if _avis_t > 0: _avis_t -= dt; _avis.modulate.a = clampf(_avis_t * 1.6, 0, 1); _avis.scale = Vector2.ONE * _k; _avis.size = Vector2(size.x * 0.72 / _k, 0); _avis.position = Vector2(size.x * 0.14, size.y * 0.21); _avis.visible = _avis_t > 0
 
 func _lieu() -> String: # le lieu tout proche, sinon le grand carrefour, sinon la rue où l'on roule
 	_rue_t -= 1
