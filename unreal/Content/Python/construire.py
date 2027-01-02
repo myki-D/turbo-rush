@@ -1,7 +1,7 @@
 # Construit Lomé dans Unreal Engine 5. Dans la barre Cmd de l'éditeur :   py construire.py            (tout)
 #                                                                         py construire.py quartier   (400 m autour du départ : pour essayer)
 #                                                                         py construire.py monter     (remonte la carte sans réimporter)
-import unreal, json, os, sys, glob, math
+import unreal, json, os, sys, glob, math, struct
 SRC = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Sources"); R = "/Game/Lome"; MODE = set(sys.argv[1:])
 P = json.load(open(os.path.join(SRC, "placements.json"), encoding="utf-8")); EAL = unreal.EditorAssetLibrary; MEL = unreal.MaterialEditingLibrary; AT = unreal.AssetToolsHelpers.get_asset_tools()
 SME = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem); ACT = unreal.get_editor_subsystem(unreal.EditorActorSubsystem); NIV = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
@@ -62,7 +62,7 @@ def nature(): # terrain : terre, herbe, sable selon la couleur des sommets (R sa
         a = noeud(m, E.MaterialExpressionLinearInterpolate, -800, 300 if k == "N" else 0); lier(ec["laterite" + k], "RGB", a, "A"); lier(ec["herbe" + k], "RGB", a, "B"); lier(v, "G", a, "Alpha"); b = noeud(m, E.MaterialExpressionLinearInterpolate, -500, 300 if k == "N" else 0); lier(a, "", b, "A"); lier(ec["sable" + k], "RGB", b, "B"); lier(v, "R", b, "Alpha"); sortie(b, "", p)
     r = noeud(m, E.MaterialExpressionConstant, -500, 700, r=.95); sortie(r, "", MP.MP_ROUGHNESS); fini(m)
     w = neuf("M_Eau"); c = noeud(w, E.MaterialExpressionConstant3Vector, -400, 0, constant=E.LinearColor(.008, .05, .06, 1)); sortie(c, "", MP.MP_BASE_COLOR); r = noeud(w, E.MaterialExpressionConstant, -400, 150, r=.06); sortie(r, "", MP.MP_ROUGHNESS); somme = None # deux vagues qui se croisent
-    for i, (vx, vy, t) in enumerate(((.012, .018, 90.), (-.02, .008, 37.))): q = noeud(w, E.MaterialExpressionTextureCoordinate, -1300, 300 + i * 300, u_tiling=t * 4, v_tiling=t * 4); p = noeud(w, E.MaterialExpressionPanner, -1100, 300 + i * 300, speed_x=vx, speed_y=vy); lier(q, "", p, "Coordinate"); e = noeud(w, E.MaterialExpressionTextureSample, -900, 300 + i * 300, texture=EAL.load_asset(f"{R}/Textures/T_sable_N"), sampler_type=E.MaterialSamplerType.SAMPLERTYPE_NORMAL); lier(p, "", e, "UVs"); s = e if somme is None else noeud(w, E.MaterialExpressionAdd, -600, 400); somme is not None and (lier(somme, "RGB", s, "A"), lier(e, "RGB", s, "B")); somme = s
+    for i, (vx, vy, t) in enumerate(((.012, .018, 90.), (-.02, .008, 37.))): q = noeud(w, E.MaterialExpressionTextureCoordinate, -1300, 300 + i * 300, u_tiling=t * 4 * LOIN / 4500, v_tiling=t * 4 * LOIN / 4500); p = noeud(w, E.MaterialExpressionPanner, -1100, 300 + i * 300, speed_x=vx, speed_y=vy); lier(q, "", p, "Coordinate"); e = noeud(w, E.MaterialExpressionTextureSample, -900, 300 + i * 300, texture=EAL.load_asset(f"{R}/Textures/T_sable_N"), sampler_type=E.MaterialSamplerType.SAMPLERTYPE_NORMAL); lier(p, "", e, "UVs"); s = e if somme is None else noeud(w, E.MaterialExpressionAdd, -600, 400); somme is not None and (lier(somme, "RGB", s, "A"), lier(e, "RGB", s, "B")); somme = s
     k = noeud(w, E.MaterialExpressionNormalize, -400, 400); lier(somme, "", k, "VectorInput"); sortie(k, "", MP.MP_NORMAL); fini(w)
 def matieres():
     M = mere(); images(); nature()
@@ -95,7 +95,7 @@ def maillages(noms, sous):
             me = EAL.load_asset(la[n]); o[n] = me
             if n in manque or "matieres" in MODE:
                 for i, s in enumerate(me.get_editor_property("static_materials")): me.set_material(i, matiere(str(s.get_editor_property("imported_material_slot_name")) or str(s.get_editor_property("material_slot_name"))))
-                na = me.get_editor_property("nanite_settings"); na.set_editor_property("enabled", True); SME.set_nanite_settings(me, na, True) if hasattr(SME, "set_nanite_settings") else me.set_editor_property("nanite_settings", na)
+                na = me.get_editor_property("nanite_settings"); na.set_editor_property("enabled", n != "pays"); SME.set_nanite_settings(me, na, True) if hasattr(SME, "set_nanite_settings") else me.set_editor_property("nanite_settings", na)
                 me.get_editor_property("body_setup").set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE); EAL.save_loaded_asset(me)
     return o
 def verifier(o): # le fichier (x, y haut, z sud, mètres) doit arriver en (x, z, y haut) et en centimètres
@@ -109,9 +109,30 @@ def paquet(nom, me, T, D): # un acteur, un composant d'exemplaires
     c.set_static_mesh(me); c.set_mobility(unreal.ComponentMobility.STATIC) if hasattr(c, "set_mobility") else None; c.set_editor_property("num_custom_data_floats", 4); c.add_instances(T, False, True)
     for i, q in enumerate(D): [c.set_custom_data_value(i, k, v, False) for k, v in enumerate(q)]
     a.set_folder_path("Lome/" + nom.split("_")[0]); return a
+LOIN = 12000 # mètres : jusqu'où vont la mer et la terre autour de la carte
+def pays(f): # la terre au-delà de la carte (nord, ouest, est) et la plage prolongée : sans elle la mer entoure la ville
+    O, E_, N, S = -1781.5, 1740.7, -2047.5, 779.3 # bords du terrain exporté, rentrés de 3 m
+    ouest = lambda x: 787 + .3 * (-817 - x); est = lambda x: -274 - .4 * (x - 1748) # la côte, là où elle sort de la carte
+    def profil(d): # d : mètres vers le large -> hauteur, sable
+        for (a, h, s), (b, i, t) in zip(R_, R_[1:]):
+            if d <= b: k = max(0, (d - a) / (b - a)); return h + (i - h) * k, s + (t - s) * k
+        return R_[-1][1:]
+    R_ = ((-90, -.08, 0), (-60, -.08, 1), (0, -.35, 1), (35, -6, 1)); V = []; T = []
+    def bande(X, haut, cote): # une colonne de points par abscisse, du nord vers le large
+        for n, x in enumerate(X):
+            i = len(V)
+            for z in [haut] + [max(haut, cote(x) + r[0]) for r in R_]: V.append((x, *profil(z - cote(x)), z))
+            if n: T.extend(t for k in range(4) for t in ((i - 5 + k, i - 4 + k, i + 1 + k), (i - 5 + k, i + 1 + k, i + k)))
+    bande([-LOIN, -6000, -3000, O], -LOIN, ouest); bande([O + (-690 - O) * k / 24 for k in range(25)], S, ouest); bande([E_, 3000, 6000, LOIN], -LOIN, est)
+    i = len(V); V.extend((x, -.08, 0, z) for x, z in ((O, -LOIN), (O, N), (E_, N), (E_, -LOIN))); T.extend(((i, i + 1, i + 2), (i, i + 2, i + 3)))
+    aire = lambda t: (V[t[1]][0] - V[t[0]][0]) * (V[t[2]][3] - V[t[0]][3]) - (V[t[1]][3] - V[t[0]][3]) * (V[t[2]][0] - V[t[0]][0]); T = [t for t in T if abs(aire(t)) > .01]
+    D = (b"".join(struct.pack("<3f", x, h, z) for x, h, s, z in V), struct.pack("<3f", 0, 1, 0) * len(V), b"".join(struct.pack("<2f", x, z) for x, h, s, z in V), b"".join(struct.pack("<4f", s, 0, 0, 1) for x, h, s, z in V), b"".join(struct.pack("<3I", *t) for t in T)); B = b"".join(D)
+    p = [v[:2] + v[3:] for v in V]; A = [dict(bufferView=k, componentType=5126, count=len(V), type=t) for k, t in enumerate(("VEC3", "VEC3", "VEC2", "VEC4"))] + [dict(bufferView=4, componentType=5125, count=3 * len(T), type="SCALAR")]; A[0].update(min=[min(c) for c in zip(*p)], max=[max(c) for c in zip(*p)])
+    j = json.dumps(dict(asset=dict(version="2.0"), scene=0, scenes=[dict(nodes=[0])], nodes=[dict(mesh=0, name="pays")], materials=[dict(name="terrain")], meshes=[dict(name="pays", primitives=[dict(attributes=dict(POSITION=0, NORMAL=1, TEXCOORD_0=2, COLOR_0=3), indices=4, material=0)])], accessors=A, bufferViews=[dict(buffer=0, byteOffset=sum(map(len, D[:k])), byteLength=len(d)) for k, d in enumerate(D)], buffers=[dict(byteLength=len(B))])).encode(); j += b" " * (-len(j) % 4)
+    with open(f, "wb") as o: o.write(struct.pack("<5I", 0x46546C67, 2, 28 + len(j) + len(B), len(j), 0x4E4F534A) + j + struct.pack("<2I", len(B), 0x004E4942) + B)
 def monter():
     c = R + "/Carte_Lome"; dep = P["depart"]; pres = (lambda x, z: math.hypot(x - dep[0], z - dep[1]) < 400) if "quartier" in MODE else (lambda x, z: True); sol = {n: q for n, q in P["sol"].items() if pres(*q) or math.hypot(q[0] - dep[0], q[1] - dep[1]) < 600 and "quartier" in MODE}; D = {m: [q for q in l if pres(q[0], q[2])] for m, l in P["modeles"].items()}; D = {m: l for m, l in D.items() if l}
-    me = maillages(sorted(D), "Modeles"); verifier(me); ds = maillages(sorted(sol), "Sol")
+    me = maillages(sorted(D), "Modeles"); verifier(me); pays(os.path.join(SRC, "sol", "pays.glb")); sol["pays"] = (0, 0); ds = maillages(sorted(sol), "Sol")
     if EAL.does_asset_exist(c): NIV.load_level(c); [ACT.destroy_actor(a) for a in ACT.get_all_level_actors() if str(a.get_folder_path()).startswith("Lome") or str(a.get_folder_path()).startswith("Ciel")]
     else: NIV.new_level(c)
     for n, q in sol.items():
@@ -138,7 +159,7 @@ def ciel(dep): # fin d'après-midi : soleil bas et chaud, atmosphère, nuages, b
     for n, x in dict(auto_exposure_bias=0., lumen_scene_lighting_quality=2., lumen_final_gather_quality=2., lumen_reflection_quality=2., bloom_intensity=.5, motion_blur_amount=.3, vignette_intensity=.25, ambient_occlusion_intensity=.6).items():
         try: q.set_editor_property("override_" + n, True); q.set_editor_property(n, x)
         except Exception as e: unreal.log_warning(f"LOMÉ  réglage absent ici : {n}")
-    v.set_editor_property("settings", q); e = ACT.spawn_actor_from_object(EAL.load_asset("/Engine/BasicShapes/Plane"), unreal.Vector(0, -60000, -45)); e.set_actor_scale3d(unreal.Vector(9000, 9000, 1)); e.static_mesh_component.set_material(0, EAL.load_asset(f"{R}/Matieres/M_Eau")); e.static_mesh_component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION); e.set_actor_label("Mer"); e.set_folder_path("Ciel")
+    v.set_editor_property("settings", q); e = ACT.spawn_actor_from_object(EAL.load_asset("/Engine/BasicShapes/Plane"), unreal.Vector(0, 0, -45)); e.set_actor_scale3d(unreal.Vector(LOIN * 2, LOIN * 2, 1)); e.static_mesh_component.set_material(0, EAL.load_asset(f"{R}/Matieres/M_Eau")); e.static_mesh_component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION); e.set_actor_label("Mer"); e.set_folder_path("Ciel")
     pose(unreal.PlayerStart, "Départ", dep[0], dep[1], 2.5, unreal.Rotator(roll=0, pitch=0, yaw=-math.degrees(dep[2]) - 90)); unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).set_level_viewport_camera_info(unreal.Vector(dep[0] * 100, dep[1] * 100, 600), unreal.Rotator(roll=0, pitch=-8, yaw=-math.degrees(dep[2]) - 90))
 if "monter" not in MODE: textures(); matieres()
 monter(); dire("TERMINÉ. Appuie sur Jouer (Alt+P) : tu voles avec ZQSD/WASD et la souris.")
