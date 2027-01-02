@@ -172,7 +172,7 @@ func eclairer() -> void:
 	for k in ["haut", "bas", "halo"]: ciel.set_shader_parameter(k, h[k])
 	ciel.set_shader_parameter("energie", h.ciel); ciel.set_shader_parameter("etoiles", h.etoiles * (1.0 - g)); ciel.set_shader_parameter("couvert", lerpf(h.nues, 0.86, g)); ciel.set_shader_parameter("gris", g)
 	env.tonemap_exposure = h.expo; env.fog_light_color = h.brume; env.fog_light_energy = lerpf(1.0, 0.5, smoothstep(0.55, 1.0, h.nuit)); env.fog_density = 0.00055 + 0.0022 * g; env.volumetric_fog_albedo = h.brume.lightened(0.4)
-	if RenderingServer.get_current_rendering_method() == "gl_compatibility": env.ambient_light_color = h.haut.lerp(h.bas, 0.82).lerp(Color("#e6d3bd"), 0.25 * (1.0 - smoothstep(0.0, 0.3, h.nuit)) * (1.0 - g)); env.ambient_light_energy = h.douce * (1.0 + (0.12 + 1.1 * h.nuit) * g)
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility": env.ambient_light_color = h.haut.lerp(h.bas, 0.82).lerp(Color("#e6d3bd"), 0.25 * (1.0 - smoothstep(0.0, 0.3, h.nuit)) * (1.0 - g)); env.ambient_light_color.s *= 1.0 - 0.55 * h.nuit; env.ambient_light_color.v *= 1.0 - 0.22 * h.nuit; env.ambient_light_energy = h.douce * (1.0 + (0.12 + 1.1 * h.nuit) * g)
 	else: env.ambient_light_energy = h.ambiant
 	Matieres.nuit(h.nuit); quartier.nuit(h.nuit); Matieres.shader("sol").set_shader_parameter("nuit", h.nuit); Matieres.ciel(h.haut.lightened(0.15), h.bas)
 	voiture.phares(h.nuit > 0.2 or g > 0.6); effets.eclairer(h.couleur, maxf(h.nuit, g * 0.4)); Matieres.shader("sol").set_shader_parameter("soleil", soleil.global_basis.z); var ec: Color = h.couleur.srgb_to_linear() * minf(h.force, 1.6); Matieres.shader("sol").set_shader_parameter("eclat", Vector3(ec.r, ec.g, ec.b))

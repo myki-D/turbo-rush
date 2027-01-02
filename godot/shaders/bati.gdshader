@@ -2,4 +2,5 @@
 shader_type spatial;
 render_mode cull_disabled;
 #define LEGER
+#define PIECES
 #include "bati.gdshaderinc"

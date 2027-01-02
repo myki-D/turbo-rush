@@ -45,7 +45,7 @@ def modeles():
         for mat, A, idx in lire(f):
             if "COLOR_0" in A and A["COLOR_0"].shape[1] == 3: A["COLOR_0"] = np.c_[A["COLOR_0"], np.ones(len(A["COLOR_0"]), "f4")]
             if mat in ("bati", "facade", "vitrage") and "TEXCOORD_1" in A: # une matière Unreal par genre de surface
-                g = np.floor(A["TEXCOORD_1"][:, 0] * 32 + 1e-4).astype(int)[idx.reshape(-1, 3)[:, 0]]
+                g = np.floor(A["TEXCOORD_1"][:, 0] * 32 + 1e-4).astype(int)[idx.reshape(-1, 3)[:, 0]]; g = np.where(g > 27, np.take([1, 2, 7, 6], np.clip(g - 28, 0, 3)), g) # murs aveugles : voir murs_aveugles.py
                 for k in np.unique(g): m = "vitre" if mat == "vitrage" else GENRES.get(int(k), "uni"); out.append((m, A, idx.reshape(-1, 3)[g == k].ravel()))
             else: out.append((mat, A, idx))
         for m, _, i in out: mats[m] = mats.get(m, 0) + len(i) // 3
