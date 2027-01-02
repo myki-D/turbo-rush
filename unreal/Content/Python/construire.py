@@ -168,6 +168,8 @@ def lampes(): # un projecteur sous chaque lampadaire, éteint au loin
                 co, si = math.cos(q[3]), math.sin(q[3]); a = pose(unreal.SpotLight, "Lampe", q[0] + x * co + z * si, q[2] - x * si + z * co, q[1] + y, unreal.Rotator(roll=0, pitch=-90, yaw=0)); a.set_folder_path("Ciel/Lampes"); c = a.get_component_by_class(unreal.SpotLightComponent); c.set_mobility(unreal.ComponentMobility.MOVABLE); nb += 1
                 for k, v in dict(intensity_units=unreal.LightUnits.LUMENS, intensity=9000., attenuation_radius=2400., outer_cone_angle=72., inner_cone_angle=35., use_temperature=True, temperature=3100., cast_shadows=False, max_draw_distance=26000., max_distance_fade_range=6000., volumetric_scattering_intensity=.6).items(): c.set_editor_property(k, v)
     dire("lampadaires allumés :", nb)
+try: LUM = {"120": 1., "200": .5}.get(open(os.path.join(os.path.dirname(SRC), "Saved", "lome_fluide.txt")).read().strip(), 2.) # choix fait avec fluide.py
+except OSError: LUM = 2.
 def ciel(dep): # soleil selon l'heure, atmosphère, nuages, brume, Lumen au mieux
     s = pose(unreal.DirectionalLight, "Soleil", rot=unreal.Rotator(roll=0, pitch=-H[0], yaw=H[1])); c = s.get_component_by_class(unreal.DirectionalLightComponent); c.set_mobility(unreal.ComponentMobility.MOVABLE)
     for k, v in dict(intensity=float(H[2]), use_temperature=True, temperature=7800. if HEURE == "nuit" else 5600., atmosphere_sun_light=True, light_source_angle=.55, cast_cloud_shadows=True, volumetric_scattering_intensity=1.).items(): c.set_editor_property(k, v)
@@ -177,7 +179,7 @@ def ciel(dep): # soleil selon l'heure, atmosphère, nuages, brume, Lumen au mieu
         try: f.set_editor_property(n, v)
         except Exception: pass # le nom a changé selon la version d'Unreal
     v = pose(unreal.PostProcessVolume, "Image"); v.set_editor_property("unbound", True); q = v.get_editor_property("settings")
-    for n, x in dict(auto_exposure_bias=H[7], auto_exposure_min_brightness=1., auto_exposure_max_brightness=15., local_exposure_highlight_contrast_scale=.8, local_exposure_shadow_contrast_scale=.8, film_grain_intensity=.08, lumen_scene_lighting_quality=2., lumen_final_gather_quality=2., lumen_reflection_quality=2., bloom_intensity=.5, motion_blur_amount=.3, vignette_intensity=.25, ambient_occlusion_intensity=.6).items():
+    for n, x in dict(auto_exposure_bias=H[7], auto_exposure_min_brightness=1., auto_exposure_max_brightness=15., local_exposure_highlight_contrast_scale=.8, local_exposure_shadow_contrast_scale=.8, film_grain_intensity=.08, lumen_scene_lighting_quality=LUM, lumen_final_gather_quality=LUM, lumen_reflection_quality=LUM, bloom_intensity=.5, motion_blur_amount=.3, vignette_intensity=.25, ambient_occlusion_intensity=.6).items():
         try: q.set_editor_property("override_" + n, True); q.set_editor_property(n, x)
         except Exception as e: unreal.log_warning(f"LOMÉ  réglage absent ici : {n}")
     v.set_editor_property("settings", q); e = ACT.spawn_actor_from_object(EAL.load_asset("/Engine/BasicShapes/Plane"), unreal.Vector(0, 0, -45)); e.set_actor_scale3d(unreal.Vector(LOIN * 2, LOIN * 2, 1)); e.static_mesh_component.set_material(0, EAL.load_asset(f"{R}/Matieres/M_Eau")); e.static_mesh_component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION); e.set_actor_label("Mer"); e.set_folder_path("Ciel"); H[3] and lampes()
