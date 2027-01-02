@@ -1,0 +1,14 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "",
+	"Category": "",
+	"Description": "Lomé Driving",
+	"Plugins": [
+		{ "Name": "PythonScriptPlugin", "Enabled": true },
+		{ "Name": "EditorScriptingUtilities", "Enabled": true },
+		{ "Name": "SunPosition", "Enabled": true, "Optional": true },
+		{ "Name": "ChaosVehiclesPlugin", "Enabled": true, "Optional": true },
+		{ "Name": "ModelContextProtocol", "Enabled": true, "Optional": true },
+		{ "Name": "AllToolsets", "Enabled": true, "Optional": true }
+	]
+}
