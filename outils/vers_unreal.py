@@ -147,6 +147,9 @@ def voitures(): # caisse et roues à part, avant vers +X dans Unreal ; les roues
         for c, n in zip("gd", av): ecrire(os.path.join(o, f"{nom}_roue_{c}.glb"), joindre(morceaux([n], False)), f"{nom}_roue_{c}", mats)
         fiche[nom] = dict(rayon=round(ray, 3), roues=[[round(-n["translation"][2], 3), round(n["translation"][0], 3), round(n["translation"][1], 3)] for n in roues])
     json.dump(fiche, open(os.path.join(o, "voitures.json"), "w"), indent=0); print("voitures :", len(fiche), fiche.get("t2"))
+def routes(d): # rues et lieux pour le code du jeu (unreal/Source) : Content/Donnees/routes.json
+    o = os.path.join(ICI, "..", "unreal", "Content", "Donnees"); os.makedirs(o, exist_ok=True); L = [[l[0], round(l[1], 1), round(l[2], 1)] for l in d["lieux"]]
+    json.dump(dict(rues=[dict(a=t["a"], b=t["b"], t=t["t"], l=t["l"], n=t["n"], p=[round(c, 2) for q in t["p"] for c in q]) for t in d["troncons"]], lieux=L), open(os.path.join(o, "routes.json"), "w", encoding="utf-8"), separators=(",", ":")); print("routes :", len(d["troncons"]), os.path.getsize(os.path.join(o, "routes.json")) // 1024, "Ko")
 def textures(N=1024): # matières qui se répètent sans couture : couleur et relief, calculées ici
     o = os.path.join(S, "textures"); os.makedirs(o, exist_ok=True); R = np.random.default_rng(7); fy, fx = np.meshgrid(np.fft.fftfreq(N) * N, np.fft.rfftfreq(N) * N, indexing="ij"); F = np.hypot(fx, fy); F[0, 0] = 1
     def bruit(a, b=1e9, p=1.0, ex=1., ey=1.): # bruit périodique entre a et b ondes par carreau, étiré
@@ -174,4 +177,4 @@ def textures(N=1024): # matières qui se répètent sans couture : couleur et re
     # feuillage : couleur et transparence du jeu
     import shutil; [shutil.copy(os.path.join(G, "textures", f + ".png"), os.path.join(o, "T_" + f + ".png")) for f in ("feuillage", "affiches", "enseignes")]; print("textures :", len(os.listdir(o)))
 if __name__ == "__main__":
-    d = json.load(open(os.path.join(G, "donnees", "lome.json"), encoding="utf-8")); os.makedirs(S, exist_ok=True); b = modeles(); voitures(); sol(d); marquages(d); placements(d, b); textures(); print("écrit dans", os.path.abspath(S))
+    d = json.load(open(os.path.join(G, "donnees", "lome.json"), encoding="utf-8")); os.makedirs(S, exist_ok=True); b = modeles(); voitures(); routes(d); sol(d); marquages(d); placements(d, b); textures(); print("écrit dans", os.path.abspath(S))
